@@ -1,0 +1,221 @@
+import type {
+  CounterPin,
+  EconomyBuyBucket,
+  OperatorAnchorProfile,
+  OperatorDuel,
+  OperatorProfileSummary,
+  RoundTelemetry,
+  WallSegment,
+} from "@/domain/types";
+import { computeSightlineOcclusion } from "@/domain/engines/sightlineRaycast";
+
+const CREDIT_BUCKETS: Array<{ label: string; min: number; max: number }> = [
+  { label: "<10k", min: 0, max: 9999 },
+  { label: "10k-15k", min: 10000, max: 14999 },
+  { label: "15k-19.5k", min: 15000, max: 19499 },
+  { label: "19.5k-24k", min: 19500, max: 23999 },
+  { label: "24k+", min: 24000, max: Number.POSITIVE_INFINITY },
+];
+
+export function buildOperatorProfile(
+  rounds: RoundTelemetry[],
+  duels: OperatorDuel[],
+  walls: WallSegment[],
+  counterPins: CounterPin[] = []
+): OperatorProfileSummary {
+  const totalRounds = rounds.length;
+  const opBuyRounds = rounds.filter((r) => r.operatorBought).length;
+  const opBuyRatePct =
+    totalRounds === 0 ? 0 : Number(((opBuyRounds / totalRounds) * 100).toFixed(1));
+
+  const economyCurve: EconomyBuyBucket[] = CREDIT_BUCKETS.map((bucket) => {
+    const bucketRounds = rounds.filter(
+      (r) => r.teamCredits >= bucket.min && r.teamCredits <= bucket.max
+    );
+    const bucketOps = bucketRounds.filter((r) => r.operatorBought).length;
+    const buyRatePct =
+      bucketRounds.length === 0
+        ? 0
+        : Number(((bucketOps / bucketRounds.length) * 100).toFixed(1));
+    return {
+      label: bucket.label,
+      minCredits: bucket.min,
+      maxCredits: bucket.max === Number.POSITIVE_INFINITY ? 35000 : bucket.max,
+      totalRounds: bucketRounds.length,
+      opRounds: bucketOps,
+      buyRatePct,
+    };
+  });
+
+  // Identify lowest credit threshold where Operator buy rate hits >= 50% (with n >= 2)
+  let buyTriggerLabel = "Insufficient sample";
+  let buyTriggerCredits = 19500;
+  const triggerBucket =
+    economyCurve.find((b) => b.totalRounds >= 2 && b.buyRatePct >= 50) ??
+    [...economyCurve]
+      .filter((b) => b.totalRounds > 0)
+      .sort((a, b) => b.buyRatePct - a.buyRatePct)[0];
+
+  if (triggerBucket && triggerBucket.opRounds > 0) {
+    buyTriggerLabel = `${triggerBucket.label} (${triggerBucket.buyRatePct}% buy)`;
+    buyTriggerCredits = triggerBucket.minCredits;
+  }
+
+  if (duels.length === 0) {
+    return {
+      totalRounds,
+      opBuyRounds,
+      opBuyRatePct,
+      totalDuels: 0,
+      overallFirstKillPct: 0,
+      repositionRatePct: 0,
+      predictabilityIndex: 0,
+      buyTriggerLabel,
+      buyTriggerCredits,
+      economyCurve,
+      anchors: [],
+    };
+  }
+
+  const killsSecured = duels.filter((d) => d.killSecured).length;
+  const repositionedCount = duels.filter((d) => d.repositioned).length;
+
+  // Group duels by zone to form clean coach-actionable Operator Anchor Profiles
+  const byZone = new Map<string, OperatorDuel[]>();
+  for (const duel of duels) {
+    const list = byZone.get(duel.zone);
+    if (list) {
+      list.push(duel);
+    } else {
+      byZone.set(duel.zone, [duel]);
+    }
+  }
+
+  // Shannon entropy across zone frequencies -> Predictability Index [0..100]
+  // Higher predictability = sniper heavily favors 1-2 comfort angles
+  let entropy = 0;
+  for (const zoneDuels of byZone.values()) {
+    const p = zoneDuels.length / duels.length;
+    if (p > 0) {
+      entropy -= p * Math.log2(p);
+    }
+  }
+  const maxEntropy = byZone.size > 1 ? Math.log2(byZone.size) : 1;
+  const predictabilityIndex =
+    byZone.size <= 1
+      ? 100
+      : Math.max(0, Math.min(100, Math.round((1 - entropy / maxEntropy) * 100)));
+
+  const anchors: OperatorAnchorProfile[] = [];
+  let idx = 0;
+
+  for (const [zone, zoneDuels] of byZone.entries()) {
+    idx += 1;
+    let sumX = 0;
+    let sumY = 0;
+    let sinSum = 0;
+    let cosSum = 0;
+    let fovSum = 0;
+    let firstContacts = 0;
+    let kills = 0;
+    let repositions = 0;
+
+    const playerCounts = new Map<string, number>();
+    const agents = new Set<string>();
+    const peekTimes: number[] = [];
+
+    for (const d of zoneDuels) {
+      sumX += d.anchor.x;
+      sumY += d.anchor.y;
+      const rad = (d.aimAngleDeg * Math.PI) / 180;
+      sinSum += Math.sin(rad);
+      cosSum += Math.cos(rad);
+      fovSum += d.fovDeg;
+      if (d.firstContact) firstContacts += 1;
+      if (d.killSecured) kills += 1;
+      if (d.repositioned) repositions += 1;
+      playerCounts.set(d.player, (playerCounts.get(d.player) ?? 0) + 1);
+      agents.add(d.agent);
+      peekTimes.push(d.timestampSec);
+    }
+
+    const count = zoneDuels.length;
+    const meanAnchor = {
+      x: Number((sumX / count).toFixed(3)),
+      y: Number((sumY / count).toFixed(3)),
+    };
+    const meanAngleDeg = Number(
+      (((Math.atan2(sinSum / count, cosSum / count) * 180) / Math.PI + 360) % 360).toFixed(1)
+    );
+    const meanFovDeg = Number((fovSum / count).toFixed(1));
+
+    peekTimes.sort((a, b) => a - b);
+    const medianPeekSec = peekTimes[Math.floor(peekTimes.length / 2)] ?? 15;
+
+    let primaryPlayer = zoneDuels[0]?.player ?? "Unknown";
+    let topPlayerCount = 0;
+    for (const [player, pCount] of playerCounts.entries()) {
+      if (pCount > topPlayerCount) {
+        topPlayerCount = pCount;
+        primaryPlayer = player;
+      }
+    }
+
+    const firstContactPct = Number(((firstContacts / count) * 100).toFixed(1));
+    const firstKillWinPct = Number(((kills / count) * 100).toFixed(1));
+    const repositionRatePct = Number(((repositions / count) * 100).toFixed(1));
+
+    // Composite threat score [0..100] using Bayesian-smoothed kill & contact rates
+    // so 1-duel outliers never outrank high-volume primary sniper anchors
+    const volumeShare = count / duels.length;
+    const smoothedKillRate = (kills + 1) / (count + 2);
+    const smoothedContactRate = (firstContacts + 1) / (count + 2);
+    const threatScore = Math.min(
+      99,
+      Math.round(
+        volumeShare * 52 + smoothedKillRate * 32 + smoothedContactRate * 16
+      )
+    );
+
+    const sightline = computeSightlineOcclusion(
+      meanAnchor,
+      meanAngleDeg,
+      meanFovDeg,
+      walls,
+      counterPins
+    );
+
+    anchors.push({
+      id: `op-anchor-${idx}`,
+      zone,
+      anchor: meanAnchor,
+      aimAngleDeg: meanAngleDeg,
+      fovDeg: meanFovDeg,
+      primaryPlayer,
+      agents: Array.from(agents).sort(),
+      duelCount: count,
+      firstContactPct,
+      firstKillWinPct,
+      medianPeekSec,
+      repositionRatePct,
+      threatScore,
+      sightline,
+    });
+  }
+
+  anchors.sort((a, b) => b.threatScore - a.threatScore || b.duelCount - a.duelCount);
+
+  return {
+    totalRounds,
+    opBuyRounds,
+    opBuyRatePct,
+    totalDuels: duels.length,
+    overallFirstKillPct: Number(((killsSecured / duels.length) * 100).toFixed(1)),
+    repositionRatePct: Number(((repositionedCount / duels.length) * 100).toFixed(1)),
+    predictabilityIndex,
+    buyTriggerLabel,
+    buyTriggerCredits,
+    economyCurve,
+    anchors,
+  };
+}

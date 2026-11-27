@@ -1,0 +1,71 @@
+@import "tailwindcss";
+
+:root {
+  --bg-canvas: #070b12;
+  --bg-surface: #0d1420;
+  --bg-elevated: #121c2d;
+  --border-subtle: #1e2c42;
+  --border-strong: #2d4263;
+  --text-primary: #eef4fb;
+  --text-secondary: #9bb0c9;
+  --text-muted: #687f9c;
+  --accent-c9: #00aeef;
+  --accent-c9-dim: rgba(0, 174, 239, 0.16);
+  --threat-amber: #f59e0b;
+  --threat-coral: #f43f5e;
+  --counter-emerald: #10b981;
+}
+
+@layer base {
+  html,
+  body {
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    font-family: var(--font-space-grotesk), system-ui, -apple-system, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    color-scheme: dark;
+  }
+
+  code,
+  pre,
+  .font-mono {
+    font-family: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, monospace;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Custom sleek scrollbar for analyst panels */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: #090e17;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #23334c;
+  border-radius: 3px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #334b6e;
+}
+
+@media print {
+  body {
+    background: #ffffff !important;
+    color: #0f172a !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+  .print-only {
+    display: block !important;
+  }
+}

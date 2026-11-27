@@ -1,0 +1,33 @@
+# Dependencies & builds
+node_modules/
+.next/
+out/
+coverage/
+*.tsbuildinfo
+next-env.d.ts
+
+# Local workspace notes & draft submission sheets (never pushed to public GitHub)
+AGENTS.md
+task_plan.md
+_local_submit/
+
+# Environment & secrets
+.env
+.env.*
+!.env.example
+
+# JetBrains IDE: commit shared project configs (.idea/runConfigurations, inspectionProfiles, vcs.xml, modules.xml, *.iml)
+# Exclude user-local machine state and private HTTP client secrets
+.idea/workspace.xml
+.idea/tasks.xml
+.idea/usage.statistics.xml
+.idea/shelf/
+.idea/caches/
+.idea/dataSources.local.xml
+.idea/httpRequests/http-client.private.env.json
+.idea/dictionaries/
+
+# OS & logs
+.DS_Store
+Thumbs.db
+*.log

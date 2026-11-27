@@ -1,0 +1,153 @@
+"use client";
+
+import { useState } from "react";
+import { Database, UploadSimple, WarningCircle, X } from "@phosphor-icons/react";
+import { SAMPLE_GRID_JSONL } from "@/data/gridAdapter";
+import type { SeriesTelemetry } from "@/domain/types";
+
+interface GridImportModalProps {
+  onImportSuccess: (series: SeriesTelemetry) => void;
+  onClose: () => void;
+}
+
+export function GridImportModal({
+  onImportSuccess,
+  onClose,
+}: GridImportModalProps) {
+  const [rawJsonl, setRawJsonl] = useState(SAMPLE_GRID_JSONL);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [errors, setErrors] = useState<string[]>([]);
+
+  const handleImport = async () => {
+    setIsSubmitting(true);
+    setErrors([]);
+    try {
+      const response = await fetch("/api/grid/import", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ format: "jsonl", payload: rawJsonl }),
+      });
+
+      const data = (await response.json()) as {
+        series?: SeriesTelemetry;
+        details?: string[];
+        error?: string;
+      };
+
+      if (!response.ok || !data.series) {
+        setErrors(
+          data.details && data.details.length > 0
+            ? data.details
+            : [data.error ?? "Failed to validate GRID JSONL payload."]
+        );
+        return;
+      }
+
+      onImportSuccess(data.series);
+      onClose();
+    } catch {
+      setErrors(["Network error while contacting /api/grid/import."]);
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Import GRID Esports JSONL Telemetry"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
+    >
+      <div className="flex max-h-[88dvh] w-full max-w-2xl flex-col overflow-hidden rounded-lg border border-[#2d4263] bg-[#0d1420] shadow-2xl">
+        <div className="flex items-center justify-between border-b border-[#1e2c42] px-5 py-3.5">
+          <div className="flex items-center gap-2">
+            <Database size={18} className="text-[#00aeef]" />
+            <div>
+              <h2 className="text-base font-bold text-white">
+                GRID Esports JSONL Telemetry Adapter
+              </h2>
+              <p className="font-mono text-[11px] text-[#9bb0c9]">
+                Validated via Zod · Supports round_meta, utility_cast, operator_duel streams
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close import dialog"
+            className="rounded p-1.5 text-[#9bb0c9] transition hover:bg-[#121c2d] hover:text-white"
+          >
+            <X size={18} />
+          </button>
+        </div>
+
+        <div className="flex-1 space-y-3 overflow-y-auto p-5">
+          <div className="flex items-center justify-between">
+            <label
+              htmlFor="grid-jsonl-input"
+              className="text-xs font-semibold text-[#cbd5e1]"
+            >
+              Chronological JSONL Event Payload
+            </label>
+            <button
+              type="button"
+              onClick={() => {
+                setRawJsonl(SAMPLE_GRID_JSONL);
+                setErrors([]);
+              }}
+              className="font-mono text-[11px] text-[#00aeef] hover:underline"
+            >
+              Load Sample Scrim JSONL
+            </button>
+          </div>
+
+          <textarea
+            id="grid-jsonl-input"
+            value={rawJsonl}
+            onChange={(e) => setRawJsonl(e.target.value)}
+            rows={12}
+            spellCheck={false}
+            className="w-full rounded border border-[#2d4263] bg-[#070b12] p-3 font-mono text-[11px] leading-relaxed text-[#dbeafe] focus:border-[#00aeef] focus:outline-none"
+          />
+
+          {errors.length > 0 && (
+            <div
+              role="alert"
+              className="space-y-1 rounded border border-[#f43f5e]/50 bg-[#f43f5e]/10 p-3 text-xs text-[#fecdd3]"
+            >
+              <div className="flex items-center gap-1.5 font-semibold">
+                <WarningCircle size={15} />
+                <span>Schema Validation Errors</span>
+              </div>
+              {errors.map((err, idx) => (
+                <div key={idx} className="font-mono text-[11px]">
+                  {err}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div className="flex items-center justify-end gap-2 border-t border-[#1e2c42] bg-[#0a101a] px-5 py-3">
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded border border-[#2d4263] bg-[#121c2d] px-3.5 py-1.5 text-xs font-medium text-[#cbd5e1] transition hover:text-white"
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            onClick={handleImport}
+            disabled={isSubmitting}
+            className="flex items-center gap-1.5 rounded bg-[#00aeef] px-4 py-1.5 text-xs font-semibold text-[#041019] transition hover:bg-[#38bdf8] disabled:opacity-50"
+          >
+            <UploadSimple size={14} weight="bold" />
+            <span>{isSubmitting ? "Validating..." : "Validate & Load Series"}</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

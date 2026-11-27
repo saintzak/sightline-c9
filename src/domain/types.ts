@@ -1,0 +1,271 @@
+export type MapId = "ascent" | "haven" | "split" | "bind" | "lotus";
+
+export type Side = "attack" | "defense";
+
+export type EconomyTier = "pistol" | "eco" | "force" | "full_buy";
+
+export type RoundPhase = "early" | "mid" | "late";
+
+export type UtilityCategory = "smoke" | "flash" | "recon" | "sentinel" | "molly";
+
+export type AgentRole = "Controller" | "Duelist" | "Initiator" | "Sentinel";
+
+export type CircuitType = "VCT" | "Game Changers" | "Custom GRID";
+
+export type CounterPinKind = "smoke" | "flash" | "recon";
+
+export interface Vec2 {
+  x: number;
+  y: number;
+}
+
+export interface WallSegment {
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+}
+
+export interface MapZonePolygon {
+  id: string;
+  label: string;
+  kind: "site" | "mid" | "spawn_attack" | "spawn_defense";
+  points: Vec2[];
+}
+
+export interface MapCallout {
+  name: string;
+  x: number;
+  y: number;
+  emphasis?: "site" | "lane";
+}
+
+export interface TacticalMapBlueprint {
+  id: MapId;
+  name: string;
+  subtitle: string;
+  floorPolygons: Vec2[][];
+  siteZones: MapZonePolygon[];
+  wallSegments: WallSegment[];
+  callouts: MapCallout[];
+  attackerSpawn: Vec2;
+  defenderSpawn: Vec2;
+}
+
+export interface UtilityEvent {
+  id: string;
+  roundNumber: number;
+  timestampSec: number;
+  agent: string;
+  role: AgentRole;
+  ability: string;
+  category: UtilityCategory;
+  origin: Vec2;
+  target: Vec2;
+  radius: number;
+  zone: string;
+}
+
+export interface OperatorDuel {
+  id: string;
+  roundNumber: number;
+  timestampSec: number;
+  player: string;
+  agent: string;
+  anchor: Vec2;
+  aimAngleDeg: number;
+  fovDeg: number;
+  zone: string;
+  firstContact: boolean;
+  killSecured: boolean;
+  repositioned: boolean;
+}
+
+export interface RoundTelemetry {
+  roundNumber: number;
+  side: Side;
+  economy: EconomyTier;
+  teamCredits: number;
+  won: boolean;
+  operatorBought: boolean;
+  utilityEvents: UtilityEvent[];
+  operatorDuels: OperatorDuel[];
+}
+
+export interface SeriesTelemetry {
+  seriesId: string;
+  gridSeriesRef: string;
+  tournament: string;
+  circuit: CircuitType;
+  patch: string;
+  date: string;
+  teamName: string;
+  opponentName: string;
+  mapId: MapId;
+  rounds: RoundTelemetry[];
+}
+
+export interface ScoutFilter {
+  side: Side | "all";
+  economy: EconomyTier | "all";
+  phase: RoundPhase | "all";
+  agent: string | "all";
+  utilityCategory: UtilityCategory | "all";
+  maxClockSec: number;
+}
+
+export interface KdeHotspot {
+  x: number;
+  y: number;
+  intensity: number;
+  nearestCallout: string;
+  eventCount: number;
+}
+
+export interface KdeHeatmapGrid {
+  gridSize: number;
+  bandwidth: number;
+  values: number[];
+  maxDensity: number;
+  sampleCount: number;
+  roundCount: number;
+  hotspots: KdeHotspot[];
+}
+
+export interface SignatureSetupCluster {
+  id: string;
+  label: string;
+  zone: string;
+  centroid: Vec2;
+  agents: string[];
+  abilities: string[];
+  categories: UtilityCategory[];
+  medianTimestampSec: number;
+  roundCount: number;
+  frequencyPct: number;
+  winRatePct: number;
+  eventCount: number;
+  sampleEvents: UtilityEvent[];
+}
+
+export interface SightlineOcclusionResult {
+  anchor: Vec2;
+  aimAngleDeg: number;
+  fovDeg: number;
+  baselinePolygon: Vec2[];
+  counteredPolygon: Vec2[];
+  baselineArea: number;
+  counteredArea: number;
+  occludedPct: number;
+}
+
+export interface OperatorAnchorProfile {
+  id: string;
+  zone: string;
+  anchor: Vec2;
+  aimAngleDeg: number;
+  fovDeg: number;
+  primaryPlayer: string;
+  agents: string[];
+  duelCount: number;
+  firstContactPct: number;
+  firstKillWinPct: number;
+  medianPeekSec: number;
+  repositionRatePct: number;
+  threatScore: number;
+  sightline: SightlineOcclusionResult;
+}
+
+export interface EconomyBuyBucket {
+  label: string;
+  minCredits: number;
+  maxCredits: number;
+  totalRounds: number;
+  opRounds: number;
+  buyRatePct: number;
+}
+
+export interface OperatorProfileSummary {
+  totalRounds: number;
+  opBuyRounds: number;
+  opBuyRatePct: number;
+  totalDuels: number;
+  overallFirstKillPct: number;
+  repositionRatePct: number;
+  predictabilityIndex: number;
+  buyTriggerLabel: string;
+  buyTriggerCredits: number;
+  economyCurve: EconomyBuyBucket[];
+  anchors: OperatorAnchorProfile[];
+}
+
+export interface CounterPin {
+  id: string;
+  kind: CounterPinKind;
+  x: number;
+  y: number;
+  radius: number;
+  deployTimeSec: number;
+}
+
+export interface AnchorCounterImpact {
+  anchorId: string;
+  zone: string;
+  player: string;
+  smokeOccludedPct: number;
+  flashDisruptionPct: number;
+  reconCoveragePct: number;
+  combinedMitigationPct: number;
+  medianPeekSec: number;
+  recommendedDeploySec: number;
+  duelsDenied: number;
+  counteredPolygon: Vec2[];
+}
+
+export interface CounterSimResult {
+  pins: CounterPin[];
+  totalCorridorOccludedPct: number;
+  historicalEngagementsDenied: number;
+  baselineFirstKillPct: number;
+  projectedFirstKillPct: number;
+  estimatedFirstKillDropPct: number;
+  recommendedDeployWindowSec: number | null;
+  anchorImpacts: AnchorCounterImpact[];
+  tacticalVerdict: string;
+}
+
+export interface ScoutAnalysisResult {
+  seriesMeta: {
+    seriesId: string;
+    gridSeriesRef: string;
+    tournament: string;
+    circuit: CircuitType;
+    patch: string;
+    date: string;
+    teamName: string;
+    opponentName: string;
+    mapId: MapId;
+  };
+  matchedRounds: number;
+  totalRounds: number;
+  matchedWinRatePct: number;
+  filteredUtilityEvents: UtilityEvent[];
+  filteredOperatorDuels: OperatorDuel[];
+  availableAgents: string[];
+  heatmap: KdeHeatmapGrid;
+  signatureSetups: SignatureSetupCluster[];
+  operatorProfile: OperatorProfileSummary;
+}
+
+export interface CoachBriefingSection {
+  title: string;
+  bullets: string[];
+}
+
+export interface CoachBriefingReport {
+  generatedAt: string;
+  headline: string;
+  summary: string;
+  sections: CoachBriefingSection[];
+  markdown: string;
+}

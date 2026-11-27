@@ -1,0 +1,58 @@
+### Sightline Local Analytics API Collection (JetBrains WebStorm HTTP Client)
+# Run Dev_Server (http://localhost:3000) or switch to https://sightline-c9.localhost when using `npm run dev`
+@baseUrl = http://localhost:3000
+
+### 1. Run Tactical Scouting Analysis (Ascent Defense Full Buy)
+POST {{baseUrl}}/api/scout
+Content-Type: application/json
+
+{
+  "seriesId": "vct-americas-c9-vs-sen-2026",
+  "mapId": "ascent",
+  "side": "defense",
+  "economy": "full_buy",
+  "phase": "early",
+  "maxClockSec": 100
+}
+
+### 2. Simulate Counter-Smoke Occlusion Against Opponent Operator Sightlines
+POST {{baseUrl}}/api/counter-sim
+Content-Type: application/json
+
+{
+  "seriesId": "vct-americas-c9-vs-sen-2026",
+  "mapId": "ascent",
+  "side": "defense",
+  "pins": [
+    {
+      "id": "smoke-a-main",
+      "kind": "smoke",
+      "x": 0.235,
+      "y": 0.43,
+      "radius": 0.068,
+      "deployTimeSec": 10
+    }
+  ]
+}
+
+### 3. Generate Deterministic Pre-Match Coaching Dossier (Markdown)
+POST {{baseUrl}}/api/briefing
+Content-Type: application/json
+
+{
+  "seriesId": "gc-na-c9w-vs-sr-2026",
+  "mapId": "haven",
+  "side": "defense",
+  "economy": "all",
+  "phase": "all",
+  "pins": []
+}
+
+### 4. Validate & Ingest GRID-Schema JSONL Match Telemetry
+POST {{baseUrl}}/api/grid/import
+Content-Type: application/json
+
+{
+  "format": "jsonl",
+  "payload": "{\"eventType\":\"round_meta\",\"seriesId\":\"custom-scrim-01\",\"tournament\":\"Cloud9 Scrim Block\",\"circuit\":\"VCT\",\"teamName\":\"Opponent Alpha\",\"opponentName\":\"Cloud9\",\"mapId\":\"ascent\",\"roundNumber\":1,\"side\":\"defense\",\"economy\":\"full_buy\",\"teamCredits\":21400,\"won\":true}\n{\"eventType\":\"utility_cast\",\"roundNumber\":1,\"timestampSec\":9,\"agent\":\"Sova\",\"role\":\"Initiator\",\"ability\":\"Recon Bolt\",\"category\":\"recon\",\"origin\":{\"x\":0.28,\"y\":0.21},\"target\":{\"x\":0.23,\"y\":0.56},\"radius\":0.075,\"zone\":\"A Main\"}\n{\"eventType\":\"operator_duel\",\"roundNumber\":1,\"timestampSec\":14,\"player\":\"SniperOne\",\"agent\":\"Jett\",\"anchor\":{\"x\":0.27,\"y\":0.29},\"aimAngleDeg\":102,\"fovDeg\":34,\"zone\":\"A Main Arch\",\"firstContact\":true,\"killSecured\":true,\"repositioned\":true}"
+}

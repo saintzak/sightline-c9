@@ -1,0 +1,7 @@
+﻿# User-specific WebStorm files (excluded from version control)
+/workspace.xml
+/tasks.xml
+/usage.statistics.xml
+/shelf/
+/caches/
+/httpRequests/http-client.private.env.json

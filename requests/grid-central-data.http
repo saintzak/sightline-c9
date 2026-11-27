@@ -1,0 +1,21 @@
+### 1. Discover VALORANT Tournaments via GRID Central Data GraphQL
+# Set GRID_API_KEY in JetBrains HTTP Client private env (http-client.private.env.json, gitignored)
+POST https://api-op.grid.gg/central-data/graphql
+Content-Type: application/json
+x-api-key: {{GRID_API_KEY}}
+
+{
+  "query": "query ValorantTournaments { tournaments(filter: { title: { id: { in: [\"6\"] } } }, first: 10) { edges { node { id name startDate endDate } } } }"
+}
+
+### 2. Query Recent VCT / Game Changers Series Metadata
+POST https://api-op.grid.gg/central-data/graphql
+Content-Type: application/json
+x-api-key: {{GRID_API_KEY}}
+
+{
+  "query": "query RecentSeries($tournamentId: ID!) { allSeries(filter: { tournament: { id: { in: [$tournamentId] }, includeChildren: { equals: true } } }, first: 10, orderBy: StartTimeScheduled, orderDirection: DESC) { edges { node { id startTimeScheduled teams { baseInfo { id name } } } } } }",
+  "variables": {
+    "tournamentId": "757074"
+  }
+}
