@@ -34,7 +34,7 @@ npm run dev:raw    # Standard Next.js dev server on http://localhost:3000
 
 ```bash
 npm run typecheck
-npm test           # 20 passing unit & API integration tests across 6 suites
+npm test           # 22 passing unit & API integration tests across 6 suites
 npm run lint
 npm run build
 ```
