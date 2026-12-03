@@ -57,6 +57,20 @@ describe("operatorProfiler, counterStrat, and coach briefing pipeline", () => {
     expect(report.markdown).toContain(ascentSeries.gridSeriesRef);
   });
 
+  it("never projects a higher Operator first-kill rate than the baseline", () => {
+    const ascent = CURATED_SERIES_LIST[0]!;
+    const blueprint = getMapBlueprint(ascent.mapId);
+    const analysis = runScoutAnalysis(ascent, { ...DEFAULT_SCOUT_FILTER, side: "all" }, [], blueprint);
+    const anchor = analysis.operatorProfile.anchors[0]!;
+    // A sniper who has not won a single opening duel yet (seen in real GRID samples).
+    const cold = { ...anchor, firstKillWinPct: 0 };
+    const pin: CounterPin = { id: "miss", kind: "smoke", x: 0.02, y: 0.02, radius: 0.03, deployTimeSec: 5 };
+    const sim = simulateCounterStrats([cold], blueprint.wallSegments, [pin]);
+    expect(sim.baselineFirstKillPct).toBe(0);
+    expect(sim.projectedFirstKillPct).toBeLessThanOrEqual(sim.baselineFirstKillPct);
+    expect(sim.estimatedFirstKillDropPct).toBe(0);
+  });
+
   it("includes all 5 competitive maps across both VCT and Game Changers circuits", () => {
     const maps = new Set(CURATED_SERIES_LIST.map((s) => s.mapId));
     const circuits = new Set(CURATED_SERIES_LIST.map((s) => s.circuit));

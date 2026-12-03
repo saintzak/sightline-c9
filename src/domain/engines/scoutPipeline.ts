@@ -6,6 +6,7 @@ import type {
   ScoutAnalysisResult,
   ScoutFilter,
   SeriesTelemetry,
+  TacticalMapBlueprint,
   UtilityEvent,
 } from "@/domain/types";
 import { getMapBlueprint } from "@/domain/maps/blueprints";
@@ -33,15 +34,25 @@ function matchesPhase(timestampSec: number, phase: RoundPhase | "all"): boolean 
   return classifyRoundPhase(timestampSec) === phase;
 }
 
+/**
+ * The scrubber covers the 100 s round timer. At its end ("Full") nothing is cut, so real GRID
+ * post-plant utility (which can happen up to ~45 s after the timer stops) stays in the sample.
+ */
+function exceedsClock(timestampSec: number, maxClockSec: number): boolean {
+  return maxClockSec < 100 && timestampSec > maxClockSec;
+}
+
 export function runScoutAnalysis(
   series: SeriesTelemetry,
   filter: ScoutFilter,
-  counterPins: CounterPin[] = []
+  counterPins: CounterPin[] = [],
+  blueprint: TacticalMapBlueprint = getMapBlueprint(series.mapId)
 ): ScoutAnalysisResult {
-  const blueprint = getMapBlueprint(series.mapId);
   const agentSet = new Set<string>();
+  const eventRounds = new Map<string, number>();
 
   for (const round of series.rounds) {
+    if (round.event) eventRounds.set(round.event, (eventRounds.get(round.event) ?? 0) + 1);
     for (const ev of round.utilityEvents) agentSet.add(ev.agent);
     for (const duel of round.operatorDuels) agentSet.add(duel.agent);
   }
@@ -49,6 +60,7 @@ export function runScoutAnalysis(
   const matchedRounds: RoundTelemetry[] = series.rounds.filter((round) => {
     if (filter.side !== "all" && round.side !== filter.side) return false;
     if (filter.economy !== "all" && round.economy !== filter.economy) return false;
+    if (filter.event && filter.event !== "all" && round.event !== filter.event) return false;
     return true;
   });
 
@@ -57,7 +69,7 @@ export function runScoutAnalysis(
 
   for (const round of matchedRounds) {
     for (const ev of round.utilityEvents) {
-      if (ev.timestampSec > filter.maxClockSec) continue;
+      if (exceedsClock(ev.timestampSec, filter.maxClockSec)) continue;
       if (!matchesPhase(ev.timestampSec, filter.phase)) continue;
       if (filter.agent !== "all" && ev.agent !== filter.agent) continue;
       if (
@@ -70,7 +82,7 @@ export function runScoutAnalysis(
     }
 
     for (const duel of round.operatorDuels) {
-      if (duel.timestampSec > filter.maxClockSec) continue;
+      if (exceedsClock(duel.timestampSec, filter.maxClockSec)) continue;
       if (!matchesPhase(duel.timestampSec, filter.phase)) continue;
       if (filter.agent !== "all" && duel.agent !== filter.agent) continue;
       filteredOperatorDuels.push(duel);
@@ -85,7 +97,7 @@ export function runScoutAnalysis(
 
   const heatmap = computeKdeHeatmap(
     filteredUtilityEvents,
-    series.mapId,
+    blueprint,
     matchedRounds.length
   );
 
@@ -119,6 +131,9 @@ export function runScoutAnalysis(
     filteredUtilityEvents,
     filteredOperatorDuels,
     availableAgents: Array.from(agentSet).sort(),
+    availableEvents: [...eventRounds.entries()]
+      .map(([name, rounds]) => ({ name, rounds }))
+      .sort((a, b) => b.rounds - a.rounds || a.name.localeCompare(b.name)),
     heatmap,
     signatureSetups,
     operatorProfile,

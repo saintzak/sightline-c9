@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { getSeriesById } from "@/data/datasets/tournamentTelemetry";
-import { runScoutAnalysis } from "@/domain/engines/scoutPipeline";
+import { loadSeriesBundle } from "@/data/seriesRepository";
+import { analyzeLoadedSeries } from "@/domain/engines/snapshotAnalysis";
 
 const ScoutRequestSchema = z.object({
   seriesId: z.string().min(1),
@@ -13,6 +13,7 @@ const ScoutRequestSchema = z.object({
     .enum(["smoke", "flash", "recon", "sentinel", "molly", "all"])
     .default("all"),
   maxClockSec: z.number().min(0).max(100).default(100),
+  event: z.string().min(1).max(120).default("all"),
 });
 
 export async function POST(request: Request): Promise<NextResponse> {
@@ -37,22 +38,27 @@ export async function POST(request: Request): Promise<NextResponse> {
     );
   }
 
-  const series = getSeriesById(parsed.data.seriesId);
-  if (!series) {
+  const bundle = loadSeriesBundle(parsed.data.seriesId);
+  if (!bundle) {
     return NextResponse.json(
       { error: `Unknown seriesId: ${parsed.data.seriesId}` },
       { status: 404 }
     );
   }
 
-  const analysis = runScoutAnalysis(series, {
-    side: parsed.data.side,
-    economy: parsed.data.economy,
-    phase: parsed.data.phase,
-    agent: parsed.data.agent,
-    utilityCategory: parsed.data.utilityCategory,
-    maxClockSec: parsed.data.maxClockSec,
-  });
+  const analysis = analyzeLoadedSeries(
+    bundle,
+    {
+      side: parsed.data.side,
+      economy: parsed.data.economy,
+      phase: parsed.data.phase,
+      agent: parsed.data.agent,
+      utilityCategory: parsed.data.utilityCategory,
+      maxClockSec: parsed.data.maxClockSec,
+      event: parsed.data.event,
+    },
+    []
+  );
 
   return NextResponse.json(analysis);
 }

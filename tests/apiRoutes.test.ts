@@ -20,7 +20,7 @@ describe("Next.js API route handlers (end-to-end deterministic contracts)", () =
   it("POST /api/scout returns full analysis for curated VCT Ascent series and 404 on unknown series", async () => {
     const okRes = await postScout(
       jsonRequest("http://localhost/api/scout", {
-        seriesId: "vct-americas-c9-vs-sen-2026",
+        seriesId: "sim-ascent-demo",
         side: "defense",
         economy: "all",
         phase: "all",
@@ -48,7 +48,7 @@ describe("Next.js API route handlers (end-to-end deterministic contracts)", () =
   it("POST /api/counter-sim computes raycast occlusion for deployed counter-smoke pin", async () => {
     const res = await postCounterSim(
       jsonRequest("http://localhost/api/counter-sim", {
-        seriesId: "vct-americas-c9-vs-sen-2026",
+        seriesId: "sim-ascent-demo",
         side: "defense",
         pins: [
           {
@@ -74,7 +74,7 @@ describe("Next.js API route handlers (end-to-end deterministic contracts)", () =
   it("POST /api/briefing returns structured 3-section coach dossier markdown", async () => {
     const res = await postBriefing(
       jsonRequest("http://localhost/api/briefing", {
-        seriesId: "gc-na-c9w-vs-sr-2026",
+        seriesId: "sim-haven-demo",
         side: "defense",
         pins: [],
       })
@@ -85,7 +85,7 @@ describe("Next.js API route handlers (end-to-end deterministic contracts)", () =
       markdown: string;
     };
     expect(data.sections).toHaveLength(3);
-    expect(data.markdown).toContain("Shopify Rebellion GC");
+    expect(data.markdown).toContain("Demo Opponent B");
   });
 
   it("GET & POST /api/grid/import returns catalog, ingests valid JSONL, and returns 400 on bad JSONL", async () => {
