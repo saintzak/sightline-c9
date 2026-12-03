@@ -32,7 +32,7 @@ export function CoachBriefingModal({
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = "sightline-prematch-dossier.md";
+    a.download = `sightline-report-${report.headline.replace(/^Scouting report: /, "").replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "").toLowerCase()}.md`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -41,17 +41,17 @@ export function CoachBriefingModal({
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="Pre-Match Coach Dossier"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
+      aria-label="Scouting report"
+      className="print-report fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
     >
       <div className="flex max-h-[88dvh] w-full max-w-3xl flex-col overflow-hidden rounded-lg border border-[#2d4263] bg-[#0d1420] shadow-2xl">
         <div className="no-print flex items-center justify-between border-b border-[#1e2c42] px-5 py-3.5">
           <div>
             <h2 className="text-base font-bold text-white">
-              Pre-Match Coach Dossier
+              Scouting report
             </h2>
             <p className="font-mono text-[11px] text-[#9bb0c9]">
-              Deterministic spatial intelligence report · Zero external LLM key required
+              Computed from the current filters · no AI service involved
             </p>
           </div>
           <button
@@ -67,10 +67,30 @@ export function CoachBriefingModal({
         <div className="flex-1 space-y-5 overflow-y-auto p-5">
           <div className="rounded-md border border-[#00aeef]/40 bg-[#00aeef]/10 p-4">
             <h3 className="text-sm font-bold text-white">{report.headline}</h3>
+            <p className="mt-1 font-mono text-[11px] text-[#9bb0c9]" data-testid="report-scope">
+              {report.scope}
+            </p>
             <p className="mt-1.5 text-xs leading-relaxed text-[#dbeafe]">
               {report.summary}
             </p>
+            <p className="mt-2 text-[11px] leading-relaxed text-[#9bb0c9]">
+              {report.sourceNote}
+            </p>
           </div>
+
+          {report.warnings.length > 0 && (
+            <ul className="space-y-1.5" aria-label="Sample-size cautions" data-testid="report-warnings">
+              {report.warnings.map((w) => (
+                <li
+                  key={w}
+                  className="rounded border border-[#f59e0b]/40 bg-[#f59e0b]/10 px-3 py-2 text-xs leading-relaxed text-[#fbbf24]"
+                >
+                  <span className="font-semibold">Caution: </span>
+                  {w}
+                </li>
+              ))}
+            </ul>
+          )}
 
           {report.sections.map((section) => (
             <section key={section.title} className="space-y-2">

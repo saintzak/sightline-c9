@@ -58,6 +58,7 @@
 }
 
 @media print {
+  html,
   body {
     background: #ffffff !important;
     color: #0f172a !important;
@@ -67,5 +68,19 @@
   }
   .print-only {
     display: block !important;
+  }
+  .print-report {
+    position: static !important;
+    background: #ffffff !important;
+    padding: 0 !important;
+    backdrop-filter: none !important;
+  }
+  .print-report * {
+    color: #0f172a !important;
+    background: transparent !important;
+    border-color: #cbd5e1 !important;
+    box-shadow: none !important;
+    max-height: none !important;
+    overflow: visible !important;
   }
 }

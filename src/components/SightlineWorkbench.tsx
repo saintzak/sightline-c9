@@ -23,12 +23,13 @@ import type {
   SignatureSetupCluster,
   UtilityCategory,
 } from "@/domain/types";
+import type { LoadedSeries, SeriesCatalogEntry } from "@/domain/seriesSources";
 import { getMapBlueprint } from "@/domain/maps/blueprints";
+import { DEFAULT_SCOUT_FILTER } from "@/domain/engines/scoutPipeline";
+import { analyzeLoadedSeries } from "@/domain/engines/snapshotAnalysis";
 import {
-  DEFAULT_SCOUT_FILTER,
-  runScoutAnalysis,
-} from "@/domain/engines/scoutPipeline";
-import {
+  REPORT_THRESHOLDS,
+  describeScope,
   generateCoachBriefing,
   simulateCounterStrats,
 } from "@/domain/engines/counterStrat";
@@ -46,7 +47,37 @@ import { CoachBriefingModal } from "@/components/CoachBriefingModal";
 import { GridImportModal } from "@/components/GridImportModal";
 
 interface SightlineWorkbenchProps {
-  initialSeriesList: SeriesTelemetry[];
+  catalog: SeriesCatalogEntry[];
+  initialBundle: LoadedSeries | null;
+}
+
+type CatalogGroup = { label: string; entries: SeriesCatalogEntry[] };
+
+function groupCatalog(entries: SeriesCatalogEntry[]): CatalogGroup[] {
+  const groups: CatalogGroup[] = [
+    {
+      label: "Cloud9 · real GRID data",
+      entries: entries.filter((e) => e.source !== "simulated" && e.focus === "cloud9"),
+    },
+    {
+      label: "Cloud9 opponents · real GRID data",
+      entries: entries.filter((e) => e.source !== "simulated" && e.focus === "opponent"),
+    },
+    {
+      label: "Imported GRID JSONL",
+      entries: entries.filter((e) => e.source === "grid" && e.focus === "demo"),
+    },
+    {
+      label: "Simulated demo (not real match data)",
+      entries: entries.filter((e) => e.source === "simulated"),
+    },
+  ];
+  return groups.filter((g) => g.entries.length > 0);
+}
+
+function catalogLabel(e: SeriesCatalogEntry): string {
+  if (e.source === "simulated") return `${e.teamName} · ${e.mapName} (simulated)`;
+  return `${e.teamName} · ${e.mapName} · ${e.rounds} rds · vs ${e.opponentName}`;
 }
 
 const PIN_RADIUS_BY_KIND: Record<CounterPinKind, number> = {
@@ -56,12 +87,20 @@ const PIN_RADIUS_BY_KIND: Record<CounterPinKind, number> = {
 };
 
 export function SightlineWorkbench({
-  initialSeriesList,
+  catalog: initialCatalog,
+  initialBundle,
 }: SightlineWorkbenchProps) {
-  const [seriesList, setSeriesList] = useState<SeriesTelemetry[]>(initialSeriesList);
-  const [activeSeriesId, setActiveSeriesId] = useState<string>(
-    initialSeriesList[0]?.seriesId ?? ""
+  const [catalog, setCatalog] = useState<SeriesCatalogEntry[]>(initialCatalog);
+  const [bundles, setBundles] = useState<Record<string, LoadedSeries>>(() =>
+    initialBundle ? { [initialBundle.entry.seriesId]: initialBundle } : {}
   );
+  const [activeSeriesId, setActiveSeriesId] = useState<string>(
+    initialBundle?.entry.seriesId ?? initialCatalog[0]?.seriesId ?? ""
+  );
+  const [shownSeriesId, setShownSeriesId] = useState<string>(
+    initialBundle?.entry.seriesId ?? ""
+  );
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [filter, setFilter] = useState<ScoutFilter>(DEFAULT_SCOUT_FILTER);
   const [layers, setLayers] = useState<CanvasLayerVisibility>({
     blueprint: true,
@@ -79,23 +118,49 @@ export function SightlineWorkbench({
   const [showBriefing, setShowBriefing] = useState(false);
   const [showImport, setShowImport] = useState(false);
 
-  const activeSeries = useMemo(
-    () =>
-      seriesList.find((s) => s.seriesId === activeSeriesId) ?? seriesList[0],
-    [seriesList, activeSeriesId]
-  );
+  // Keep showing the previous profile until the newly selected one has loaded.
+  const shownBundle = bundles[shownSeriesId] ?? null;
+  const isSnapshot = shownBundle?.kind === "snapshot";
+  const periodActive = Boolean(filter.event && filter.event !== "all");
+  const isLoadingSeries = activeSeriesId !== shownSeriesId;
 
   const blueprint = useMemo(
-    () => getMapBlueprint(activeSeries?.mapId ?? "ascent"),
-    [activeSeries?.mapId]
+    () => shownBundle?.blueprint ?? getMapBlueprint("ascent"),
+    [shownBundle]
   );
 
   const analysis = useMemo(() => {
-    if (!activeSeries) {
+    if (!shownBundle) {
       return null;
     }
-    return runScoutAnalysis(activeSeries, filter, counterPins);
-  }, [activeSeries, filter, counterPins]);
+    return analyzeLoadedSeries(shownBundle, filter, counterPins);
+  }, [shownBundle, filter, counterPins]);
+
+  useEffect(() => {
+    if (!activeSeriesId) return;
+    if (bundles[activeSeriesId]) {
+      setShownSeriesId(activeSeriesId);
+      return;
+    }
+    const controller = new AbortController();
+    setLoadError(null);
+    fetch(`/api/series/${encodeURIComponent(activeSeriesId)}`, {
+      signal: controller.signal,
+    })
+      .then(async (res) => {
+        if (!res.ok) throw new Error(`Could not load profile (${res.status}).`);
+        return (await res.json()) as LoadedSeries;
+      })
+      .then((bundle) => {
+        setBundles((prev) => ({ ...prev, [bundle.entry.seriesId]: bundle }));
+      })
+      .catch((err: unknown) => {
+        if (controller.signal.aborted) return;
+        setLoadError(err instanceof Error ? err.message : "Could not load profile.");
+        setActiveSeriesId(shownSeriesId);
+      });
+    return () => controller.abort();
+  }, [activeSeriesId, bundles, shownSeriesId]);
 
   const counterSim = useMemo(() => {
     if (!analysis) {
@@ -116,8 +181,14 @@ export function SightlineWorkbench({
 
   const briefingReport = useMemo(() => {
     if (!analysis) return null;
-    return generateCoachBriefing(analysis, counterSim);
-  }, [analysis, counterSim]);
+    if (!shownBundle) return null;
+    return generateCoachBriefing(analysis, counterSim, {
+      source: shownBundle.entry.source,
+      mapName: blueprint.name,
+      scope: describeScope(filter, analysis),
+      event: filter.event,
+    });
+  }, [analysis, counterSim, shownBundle, blueprint.name, filter]);
 
   // Round timeline animation loop
   useEffect(() => {
@@ -169,7 +240,7 @@ export function SightlineWorkbench({
     setCounterPins([]);
     setSelectedSetupId(null);
     setSelectedAnchorId(null);
-    setFilter((prev) => ({ ...prev, agent: "all", maxClockSec: 100 }));
+    setFilter((prev) => ({ ...prev, agent: "all", maxClockSec: 100, event: "all" }));
   };
 
   const handlePlacePin = useCallback(
@@ -227,10 +298,27 @@ export function SightlineWorkbench({
   };
 
   const handleImportSeries = (imported: SeriesTelemetry) => {
-    setSeriesList((prev) => [
-      imported,
-      ...prev.filter((s) => s.seriesId !== imported.seriesId),
-    ]);
+    const importedBlueprint = getMapBlueprint(imported.mapId);
+    const entry: SeriesCatalogEntry = {
+      seriesId: imported.seriesId,
+      source: "grid",
+      focus: "demo",
+      teamName: imported.teamName,
+      opponentName: imported.opponentName,
+      mapId: imported.mapId,
+      mapName: importedBlueprint.name,
+      circuit: imported.circuit,
+      tournament: imported.tournament,
+      gridSeriesRef: imported.gridSeriesRef,
+      patch: imported.patch,
+      date: imported.date,
+      rounds: imported.rounds.length,
+    };
+    setBundles((prev) => ({
+      ...prev,
+      [imported.seriesId]: { kind: "series", entry, series: imported, blueprint: importedBlueprint },
+    }));
+    setCatalog((prev) => [entry, ...prev.filter((e) => e.seriesId !== imported.seriesId)]);
     setActiveSeriesId(imported.seriesId);
     setCounterPins([]);
     setSelectedSetupId(null);
@@ -238,15 +326,16 @@ export function SightlineWorkbench({
     setFilter(DEFAULT_SCOUT_FILTER);
   };
 
-  if (!activeSeries || !analysis) {
+  if (!shownBundle || !analysis) {
     return null;
   }
+  const meta = analysis.seriesMeta;
 
   return (
-    <div className="flex min-h-[100dvh] flex-col bg-[#070b12]">
+    <div className="flex min-h-[100dvh] flex-col bg-[#070b12] print:min-h-0 print:bg-white">
       {/* Top Tactical Command Bar (Single-Line <= 64px) */}
       <header className="no-print sticky top-0 z-30 border-b border-[#1e2c42] bg-[#080d16]/95 backdrop-blur">
-        <div className="mx-auto flex h-15 max-w-[1600px] items-center justify-between gap-3 px-4">
+        <div className="mx-auto flex max-w-[1600px] flex-wrap items-center justify-between gap-x-3 gap-y-2 px-4 py-2.5 lg:h-15 lg:flex-nowrap lg:py-0">
           <div className="flex items-center gap-3">
             <div className="flex h-8 w-8 items-center justify-center rounded border border-[#00aeef]/50 bg-[#00aeef]/15 text-[#00aeef]">
               <Crosshair size={18} weight="bold" />
@@ -256,7 +345,7 @@ export function SightlineWorkbench({
                 <h1 className="text-sm font-bold tracking-tight text-white">
                   SIGHTLINE
                 </h1>
-                <span className="rounded border border-[#00aeef]/40 bg-[#00aeef]/10 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[#00aeef]">
+                <span className="whitespace-nowrap rounded border border-[#00aeef]/40 bg-[#00aeef]/10 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[#00aeef]">
                   VAL / GC
                 </span>
               </div>
@@ -267,23 +356,42 @@ export function SightlineWorkbench({
           </div>
 
           {/* Series Selector */}
-          <div className="flex flex-1 items-center justify-center gap-2 overflow-x-auto px-2">
+          <div className="order-last flex w-full min-w-0 items-center justify-center gap-2 lg:order-none lg:w-auto lg:flex-1 lg:px-2">
             <label htmlFor="series-select" className="sr-only">
               Select tournament series
             </label>
             <select
               id="series-select"
-              value={activeSeries.seriesId}
+              value={activeSeriesId}
               onChange={(e) => handleSelectSeries(e.target.value)}
-              className="w-full max-w-xl truncate rounded border border-[#2d4263] bg-[#0d1420] px-3 py-1.5 text-xs font-medium text-white focus:border-[#00aeef] focus:outline-none"
+              className="w-full min-w-0 max-w-xl truncate rounded border border-[#2d4263] bg-[#0d1420] px-3 py-2 text-xs font-medium text-white focus:border-[#00aeef] focus:outline-none lg:py-1.5"
             >
-              {seriesList.map((s) => (
-                <option key={s.seriesId} value={s.seriesId}>
-                  [{s.circuit}] {s.teamName} vs {s.opponentName} ·{" "}
-                  {s.mapId.toUpperCase()} ({s.tournament})
-                </option>
+              {groupCatalog(catalog).map((group) => (
+                <optgroup key={group.label} label={group.label}>
+                  {group.entries.map((e) => (
+                    <option key={e.seriesId} value={e.seriesId}>
+                      {catalogLabel(e)}
+                    </option>
+                  ))}
+                </optgroup>
               ))}
             </select>
+            {isLoadingSeries && (
+              <span
+                className="whitespace-nowrap font-mono text-[10px] text-[#9bb0c9]"
+                role="status"
+              >
+                loading…
+              </span>
+            )}
+            {loadError && (
+              <span
+                className="whitespace-nowrap font-mono text-[10px] text-[#f87171]"
+                role="alert"
+              >
+                {loadError}
+              </span>
+            )}
           </div>
 
           {/* Primary Actions */}
@@ -291,6 +399,8 @@ export function SightlineWorkbench({
             <button
               type="button"
               onClick={() => setShowImport(true)}
+              aria-label="Import GRID JSONL telemetry"
+              title="Import GRID JSONL telemetry"
               className="flex items-center gap-1.5 whitespace-nowrap rounded border border-[#2d4263] bg-[#0d1420] px-3 py-1.5 text-xs font-medium text-[#cbd5e1] transition hover:border-[#00aeef] hover:text-white"
             >
               <Database size={14} />
@@ -309,22 +419,43 @@ export function SightlineWorkbench({
       </header>
 
       {/* Main 3-Pane War-Room Grid */}
-      <main className="mx-auto grid w-full max-w-[1600px] flex-1 grid-cols-1 gap-4 p-4 lg:grid-cols-[260px_minmax(0,1fr)_360px]">
+      <main className="no-print mx-auto grid w-full max-w-[1600px] flex-1 grid-cols-1 gap-4 p-4 lg:grid-cols-[260px_minmax(0,1fr)_360px]">
         {/* Left Control Rail: Tactical Filters + Layers + Sandbox Tools */}
         <section className="space-y-4 rounded-lg border border-[#1e2c42] bg-[#0d1420] p-4">
           {/* Match Context Strip */}
           <div className="rounded border border-[#1e2c42] bg-[#090f19] p-3">
             <div className="flex items-center justify-between font-mono text-[10px] text-[#00aeef]">
-              <span>{activeSeries.circuit.toUpperCase()}</span>
-              <span>PATCH {activeSeries.patch}</span>
+              <span>{meta.circuit.toUpperCase()}</span>
+              {shownBundle.entry.source === "simulated" ? (
+                <span className="rounded border border-[#f59e0b]/50 bg-[#f59e0b]/10 px-1 text-[#fbbf24]">
+                  SIMULATED
+                </span>
+              ) : isSnapshot ? (
+                <span
+                  className="rounded border border-[#10b981]/50 bg-[#10b981]/10 px-1 text-[#34d399]"
+                  title="Real GRID results, published as aggregates only"
+                >
+                  GRID AGGREGATE
+                </span>
+              ) : (
+                <span className="rounded border border-[#10b981]/50 bg-[#10b981]/10 px-1 text-[#34d399]">
+                  GRID DATA
+                </span>
+              )}
             </div>
             <div className="mt-1 text-sm font-bold text-white">
-              {activeSeries.teamName}{" "}
+              {meta.teamName}{" "}
               <span className="font-normal text-[#687f9c]">vs</span>{" "}
-              {activeSeries.opponentName}
+              {meta.opponentName}
             </div>
             <div className="mt-0.5 font-mono text-[10px] text-[#9bb0c9]">
-              {activeSeries.gridSeriesRef}
+              {meta.gridSeriesRef}
+            </div>
+            <div
+              className="mt-0.5 truncate font-mono text-[10px] text-[#687f9c]"
+              title={meta.tournament}
+            >
+              {blueprint.name} · patch {meta.patch}
             </div>
           </div>
 
@@ -363,14 +494,15 @@ export function SightlineWorkbench({
             </label>
             <select
               id="economy-select"
-              value={filter.economy}
+              value={isSnapshot && periodActive ? "all" : filter.economy}
+              disabled={isSnapshot && periodActive}
               onChange={(e) =>
                 setFilter((f) => ({
                   ...f,
                   economy: e.target.value as EconomyTier | "all",
                 }))
               }
-              className="w-full rounded border border-[#1e2c42] bg-[#090f19] px-2.5 py-1.5 text-xs text-white focus:border-[#00aeef] focus:outline-none"
+              className="w-full rounded border border-[#1e2c42] bg-[#090f19] px-2.5 py-1.5 text-xs text-white focus:border-[#00aeef] focus:outline-none disabled:cursor-not-allowed disabled:opacity-40"
             >
               <option value="all">All Economies</option>
               <option value="full_buy">Full Buy (19.5k+)</option>
@@ -379,6 +511,42 @@ export function SightlineWorkbench({
               <option value="pistol">Pistol Rounds</option>
             </select>
           </div>
+
+          {/* Period Filter */}
+          {analysis.availableEvents.length > 1 ? (
+            <div className="space-y-1.5">
+              <label
+                htmlFor="period-select"
+                className="block text-[11px] font-semibold uppercase tracking-wider text-[#9bb0c9]"
+              >
+                Period
+              </label>
+              <select
+                id="period-select"
+                value={filter.event ?? "all"}
+                onChange={(e) =>
+                  setFilter((f) => ({
+                    ...f,
+                    event: e.target.value,
+                    economy: isSnapshot && e.target.value !== "all" ? "all" : f.economy,
+                  }))
+                }
+                className="w-full min-w-0 rounded border border-[#1e2c42] bg-[#090f19] px-2.5 py-1.5 text-xs text-white focus:border-[#00aeef] focus:outline-none"
+              >
+                <option value="all">All periods ({analysis.availableEvents.reduce((n, e) => n + e.rounds, 0)} rds)</option>
+                {analysis.availableEvents.map((e) => (
+                  <option key={e.name} value={e.name}>
+                    {e.name} ({e.rounds} rds)
+                  </option>
+                ))}
+              </select>
+              {isSnapshot && periodActive ? (
+                <p className="font-mono text-[10px] leading-relaxed text-[#687f9c]">
+                  Aggregate build: a period slice covers all economies. Pick All periods to filter by economy.
+                </p>
+              ) : null}
+            </div>
+          ) : null}
 
           {/* Agent & Utility Category */}
           <div className="grid grid-cols-2 gap-2">
@@ -391,11 +559,12 @@ export function SightlineWorkbench({
               </label>
               <select
                 id="agent-select"
-                value={filter.agent}
+                value={isSnapshot ? "all" : filter.agent}
+                disabled={isSnapshot}
                 onChange={(e) =>
                   setFilter((f) => ({ ...f, agent: e.target.value }))
                 }
-                className="w-full rounded border border-[#1e2c42] bg-[#090f19] px-2 py-1.5 text-xs text-white focus:border-[#00aeef] focus:outline-none"
+                className="w-full rounded border border-[#1e2c42] bg-[#090f19] px-2 py-1.5 text-xs text-white focus:border-[#00aeef] focus:outline-none disabled:cursor-not-allowed disabled:opacity-40"
               >
                 <option value="all">All</option>
                 {analysis.availableAgents.map((agent) => (
@@ -415,14 +584,15 @@ export function SightlineWorkbench({
               </label>
               <select
                 id="util-category-select"
-                value={filter.utilityCategory}
+                value={isSnapshot ? "all" : filter.utilityCategory}
+                disabled={isSnapshot}
                 onChange={(e) =>
                   setFilter((f) => ({
                     ...f,
                     utilityCategory: e.target.value as UtilityCategory | "all",
                   }))
                 }
-                className="w-full rounded border border-[#1e2c42] bg-[#090f19] px-2 py-1.5 text-xs text-white focus:border-[#00aeef] focus:outline-none"
+                className="w-full rounded border border-[#1e2c42] bg-[#090f19] px-2 py-1.5 text-xs text-white focus:border-[#00aeef] focus:outline-none disabled:cursor-not-allowed disabled:opacity-40"
               >
                 <option value="all">All</option>
                 <option value="smoke">Smokes</option>
@@ -433,6 +603,12 @@ export function SightlineWorkbench({
               </select>
             </div>
           </div>
+          {isSnapshot ? (
+            <p className="font-mono text-[10px] leading-relaxed text-[#687f9c]">
+              Aggregate build: side, economy and period are live. Agent, utility and round-clock
+              filters need the local GRID data (npm run ingest).
+            </p>
+          ) : null}
 
           {/* Counter-Strat Sandbox Tools */}
           <div className="space-y-2 border-t border-[#1e2c42] pt-3">
@@ -532,13 +708,16 @@ export function SightlineWorkbench({
               </div>
               <div className="font-mono text-[10px] text-[#00aeef]">
                 {analysis.matchedWinRatePct}% opp win rate
+                {analysis.matchedRounds > 0 && analysis.matchedRounds < REPORT_THRESHOLDS.smallSampleRounds ? (
+                  <span className="ml-1 text-[#fbbf24]">· small sample</span>
+                ) : null}
               </div>
             </div>
 
             <div className="rounded-lg border border-[#1e2c42] bg-[#0d1420] px-3 py-2.5">
               <div className="text-[11px] text-[#9bb0c9]">Tracked Utility</div>
               <div className="mt-0.5 font-mono text-lg font-bold text-white">
-                {analysis.filteredUtilityEvents.length}
+                {analysis.heatmap.sampleCount}
               </div>
               <div className="font-mono text-[10px] text-[#9bb0c9]">
                 {analysis.signatureSetups.length} recurring clusters
@@ -551,17 +730,17 @@ export function SightlineWorkbench({
                 {analysis.operatorProfile.overallFirstKillPct}%
               </div>
               <div className="font-mono text-[10px] text-[#f59e0b]">
-                {analysis.operatorProfile.opBuyRatePct}% Op buy rate
+                {analysis.operatorProfile.totalDuels} duels · {analysis.operatorProfile.opBuyRatePct}% Op buy
               </div>
             </div>
 
             <div className="rounded-lg border border-[#1e2c42] bg-[#0d1420] px-3 py-2.5">
-              <div className="text-[11px] text-[#9bb0c9]">Sightline Denied</div>
+              <div className="text-[11px] text-[#9bb0c9]">Op Corridors Smoked</div>
               <div className="mt-0.5 font-mono text-lg font-bold text-[#10b981]">
                 {counterSim.totalCorridorOccludedPct}%
               </div>
               <div className="font-mono text-[10px] text-[#34d399]">
-                {counterSim.historicalEngagementsDenied} Op duels blocked
+                smoke only · {counterSim.historicalEngagementsDenied} duels denied
               </div>
             </div>
           </div>
@@ -586,7 +765,19 @@ export function SightlineWorkbench({
             }}
           />
 
-          {/* Round Clock Scrubber */}
+          {/* Round Clock Scrubber (needs per-cast timestamps, so only for full profiles) */}
+          {analysis.suppressed ? (
+            <div className="rounded-lg border border-[#f59e0b]/40 bg-[#f59e0b]/5 px-4 py-3 text-xs text-[#fbbf24]">
+              This side and economy slice has fewer than 10 rounds, so the aggregate build does
+              not publish it. Pick a broader economy tier.
+            </div>
+          ) : null}
+          {isSnapshot ? (
+            <div className="rounded-lg border border-[#1e2c42] bg-[#0d1420] px-4 py-3 font-mono text-[11px] text-[#9bb0c9]">
+              Round clock unavailable in the aggregate build: it holds densities, setup summaries
+              and Operator anchors, never individual casts or rounds.
+            </div>
+          ) : (
           <RoundTimelineBar
             maxClockSec={filter.maxClockSec}
             isPlaying={isPlaying}
@@ -609,6 +800,7 @@ export function SightlineWorkbench({
               setFilter((f) => ({ ...f, phase, maxClockSec: targetClock }));
             }}
           />
+          )}
         </section>
 
         {/* Right Pro-Analyst Inspector */}
@@ -636,8 +828,8 @@ export function SightlineWorkbench({
             Limit Hackathon 2026 using JetBrains WebStorm &amp; Junie.
           </div>
           <div>
-            Not endorsed by Riot Games. All 2D map blueprints are original
-            vector schematics.
+            Not endorsed by Riot Games. Maps are learned from GRID player
+            positions or drawn as original schematics, never Riot artwork.
           </div>
         </div>
       </footer>

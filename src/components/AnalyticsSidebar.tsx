@@ -362,10 +362,13 @@ export function AnalyticsSidebar({
               <div className="grid grid-cols-2 gap-2.5">
                 <div>
                   <div className="text-[11px] text-[#9bb0c9]">
-                    Corridor Occluded
+                    Op Corridors Smoked
                   </div>
                   <div className="font-mono text-xl font-bold text-[#10b981]">
                     {counterSim.totalCorridorOccludedPct}%
+                  </div>
+                  <div className="font-mono text-[10px] text-[#687f9c]">
+                    smoke only, duel-weighted
                   </div>
                 </div>
                 <div>
@@ -395,8 +398,11 @@ export function AnalyticsSidebar({
             {counterSim.anchorImpacts.length > 0 && (
               <div className="space-y-2">
                 <h3 className="text-xs font-semibold uppercase tracking-wider text-[#9bb0c9]">
-                  Per-Anchor Geometric Impact
+                  Per-Anchor Combined Denial
                 </h3>
+                <p className="font-mono text-[10px] text-[#687f9c]">
+                  Smoke + flash + recon on that anchor, capped at 94%.
+                </p>
                 {counterSim.anchorImpacts.map((imp) => (
                   <div
                     key={imp.anchorId}
@@ -407,7 +413,7 @@ export function AnalyticsSidebar({
                         {imp.zone} ({imp.player})
                       </span>
                       <span className="font-mono font-semibold text-[#10b981]">
-                        {imp.combinedMitigationPct}% denied
+                        {imp.combinedMitigationPct}% combined · {imp.duelCount} duels
                       </span>
                     </div>
                     <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded bg-[#162235]">
