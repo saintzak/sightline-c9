@@ -1,0 +1,117 @@
+import type {
+  EconomyTier,
+  EventSample,
+  KdeHeatmapGrid,
+  OperatorAnchorProfile,
+  OperatorProfileSummary,
+  SeriesTelemetry,
+  Side,
+  SignatureSetupCluster,
+  TacticalMapBlueprint,
+} from "@/domain/types";
+
+/**
+ * Where a scouting profile comes from. See CONTRACT.md.
+ * - "grid": full per-cast profile from a local `npm run ingest` (never committed).
+ * - "aggregate": committed result snapshots that cannot be turned back into match events.
+ * - "simulated": seeded demo telemetry on hand-drawn maps.
+ */
+export type SeriesSource = "grid" | "aggregate" | "simulated";
+
+export interface SeriesCatalogEntry {
+  seriesId: string;
+  source: SeriesSource;
+  focus: "cloud9" | "opponent" | "demo";
+  teamName: string;
+  opponentName: string;
+  mapId: string;
+  mapName: string;
+  circuit: string;
+  tournament: string;
+  gridSeriesRef: string;
+  patch: string;
+  date: string;
+  rounds: number;
+}
+
+/** Minimum group sizes below which nothing is exported (small-cell suppression). */
+export const AGGREGATE_THRESHOLDS = {
+  minProfileRounds: 40,
+  minSnapshotRounds: 10,
+  minHeatmapSamples: 20,
+  minSetupRounds: 3,
+  minAnchorDuels: 2,
+} as const;
+
+export const SNAPSHOT_SIDES = ["attack", "defense", "all"] as const;
+export const SNAPSHOT_ECONOMIES = ["all", "pistol", "eco", "force", "full_buy"] as const;
+
+/** Key of one snapshot. A period (event) slice is only exported for all economies. */
+export function snapshotKey(side: Side | "all", economy: EconomyTier | "all", event?: string): string {
+  return event ? `${side}|${economy}|${event}` : `${side}|${economy}`;
+}
+
+export interface AggregateHeatmap extends Omit<KdeHeatmapGrid, "values"> {
+  /** base64, one byte per cell: round(255 * value / maxDensity). Empty when the slice is too sparse. */
+  encodedValues: string;
+}
+
+export type AggregateAnchor = Omit<OperatorAnchorProfile, "sightline">;
+
+export interface AggregateSnapshot {
+  matchedRounds: number;
+  totalRounds: number;
+  matchedWinRatePct: number;
+  heatmap: AggregateHeatmap;
+  signatureSetups: SignatureSetupCluster[];
+  operatorProfile: Omit<OperatorProfileSummary, "anchors"> & { anchors: AggregateAnchor[] };
+}
+
+export interface AggregateProfile {
+  kind: "sightline-aggregate";
+  version: 1;
+  entry: SeriesCatalogEntry;
+  availableAgents: string[];
+  /** Tournament stages with at least AGGREGATE_THRESHOLDS.minSnapshotRounds rounds, and their round counts. */
+  events?: EventSample[];
+  snapshots: Record<string, AggregateSnapshot | null>;
+}
+
+export function isAggregateProfile(value: unknown): value is AggregateProfile {
+  if (!value || typeof value !== "object") return false;
+  const v = value as Partial<AggregateProfile>;
+  return v.kind === "sightline-aggregate" && v.version === 1 && typeof v.snapshots === "object" && v.snapshots !== null;
+}
+
+/** What the workbench and the API routes analyse: full telemetry or a result snapshot. */
+export type LoadedSeries = { entry: SeriesCatalogEntry; blueprint: TacticalMapBlueprint } & (
+  | { kind: "series"; series: SeriesTelemetry }
+  | { kind: "snapshot"; profile: AggregateProfile }
+);
+
+export function encodeHeatmapValues(values: number[], maxDensity: number): string {
+  const bytes = new Uint8Array(values.length);
+  if (maxDensity > 0) {
+    values.forEach((v, i) => {
+      bytes[i] = Math.max(0, Math.min(255, Math.round((255 * v) / maxDensity)));
+    });
+  }
+  let binary = "";
+  for (const b of bytes) binary += String.fromCharCode(b);
+  return btoa(binary);
+}
+
+export function decodeHeatmapValues(encoded: string, maxDensity: number, cellCount: number): number[] {
+  const zeros = () => new Array<number>(cellCount).fill(0);
+  if (!encoded || maxDensity <= 0) return zeros();
+  let binary: string;
+  try {
+    binary = atob(encoded);
+  } catch {
+    return zeros();
+  }
+  if (binary.length !== cellCount) return zeros();
+  const out = new Array<number>(cellCount);
+  for (let i = 0; i < cellCount; i += 1) out[i] = (binary.charCodeAt(i) / 255) * maxDensity;
+  return out;
+}
