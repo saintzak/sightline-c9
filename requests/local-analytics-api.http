@@ -7,7 +7,7 @@ POST {{baseUrl}}/api/scout
 Content-Type: application/json
 
 {
-  "seriesId": "vct-americas-c9-vs-sen-2026",
+  "seriesId": "sim-ascent-demo",
   "mapId": "ascent",
   "side": "defense",
   "economy": "full_buy",
@@ -20,7 +20,7 @@ POST {{baseUrl}}/api/counter-sim
 Content-Type: application/json
 
 {
-  "seriesId": "vct-americas-c9-vs-sen-2026",
+  "seriesId": "sim-ascent-demo",
   "mapId": "ascent",
   "side": "defense",
   "pins": [
@@ -40,7 +40,7 @@ POST {{baseUrl}}/api/briefing
 Content-Type: application/json
 
 {
-  "seriesId": "gc-na-c9w-vs-sr-2026",
+  "seriesId": "sim-haven-demo",
   "mapId": "haven",
   "side": "defense",
   "economy": "all",
@@ -56,3 +56,7 @@ Content-Type: application/json
   "format": "jsonl",
   "payload": "{\"eventType\":\"round_meta\",\"seriesId\":\"custom-scrim-01\",\"tournament\":\"Cloud9 Scrim Block\",\"circuit\":\"VCT\",\"teamName\":\"Opponent Alpha\",\"opponentName\":\"Cloud9\",\"mapId\":\"ascent\",\"roundNumber\":1,\"side\":\"defense\",\"economy\":\"full_buy\",\"teamCredits\":21400,\"won\":true}\n{\"eventType\":\"utility_cast\",\"roundNumber\":1,\"timestampSec\":9,\"agent\":\"Sova\",\"role\":\"Initiator\",\"ability\":\"Recon Bolt\",\"category\":\"recon\",\"origin\":{\"x\":0.28,\"y\":0.21},\"target\":{\"x\":0.23,\"y\":0.56},\"radius\":0.075,\"zone\":\"A Main\"}\n{\"eventType\":\"operator_duel\",\"roundNumber\":1,\"timestampSec\":14,\"player\":\"SniperOne\",\"agent\":\"Jett\",\"anchor\":{\"x\":0.27,\"y\":0.29},\"aimAngleDeg\":102,\"fovDeg\":34,\"zone\":\"A Main Arch\",\"firstContact\":true,\"killSecured\":true,\"repositioned\":true}"
 }
+
+### Load one scouting profile and its map (GRID profile ids come from GET /api/grid/import)
+GET {{baseUrl}}/api/series/sim-ascent-demo
+Accept: application/json

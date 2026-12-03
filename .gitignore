@@ -31,3 +31,18 @@ _local_submit/
 .DS_Store
 Thumbs.db
 *.log
+
+# Sky's The Limit 2026 GRID data: licensed, must never be committed (see stl-hackathon-2026-grid-starter/AGENTS.md)
+stl-hackathon-2026-grid-starter/
+*.zst
+*.jsonl
+.grid-cache/
+.playwright-mcp/
+.local-scripts/
+e2e-output/
+.playwright-cli/
+artifacts/
+
+# Internal competition notes
+.competition/
+COMPETITION-RULES.md
