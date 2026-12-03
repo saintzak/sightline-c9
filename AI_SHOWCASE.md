@@ -1,49 +1,58 @@
-# AI-powered workflow story: building Sightline with JetBrains WebStorm, Air, and Junie
+# AI workflow story: building Sightline with WebStorm and Junie
 
-Submission write-up for the **Best AI-Powered Workflow Story** bonus category at Cloud9 x JetBrains: Sky's The Limit Hackathon 2026.
+Write-up for the Best AI-Powered Workflow Story bonus at Cloud9 x JetBrains: Sky's The Limit Hackathon 2026. Every claim below points to a file or screenshot in this repository.
 
-## 1. Starting with project rules in `.junie/guidelines.md`
+## At a glance
 
-Before handing any coding task to JetBrains Junie inside JetBrains Air, I wrote [`.junie/guidelines.md`](./.junie/guidelines.md) to define five hard boundaries for the repository:
+| Task | Tool | Evidence | Result |
+|---|---|---|---|
+| Project rules before any delegation | Junie (guidelines file) | [`.junie/guidelines.md`](./.junie/guidelines.md) | Five architecture rules and a three-command check the agent reads first |
+| Raycast edge-case tests | Junie Lite in WebStorm | [screenshot](./docs/screenshots/junie-air-task1.jpg), `tests/sightlineRaycast.test.ts` | Agent reports `+48` lines in 1m 10s; `npm test` and `npm run typecheck` pass in the session |
+| GRID JSONL validation tests | Junie Lite in WebStorm | [screenshot](./docs/screenshots/junie-air-task2.jpg), `tests/gridAdapter.test.ts` | Agent reports `+40` lines in 44s; 22 tests across 6 files, lint and typecheck pass in the session |
+| Shared editor setup | WebStorm | `.idea/runConfigurations/`, `.idea/inspectionProfiles/`, `requests/*.http` | Vitest and dev-server run configurations, a project inspection profile, and an HTTP Client collection for the four API routes |
 
-- Keep all spatial math in `src/domain/engines/` as pure TypeScript with no React, Next.js, or DOM imports.
-- Share one single `wallSegments` array between the 2D Canvas renderer and the raycast visibility engine so visual walls and math walls stay identical.
-- Validate all incoming GRID JSONL and API payloads with Zod and return clear field errors.
-- Avoid Riot Games copyrighted textures or splash art; draw original architectural vector map blueprints instead.
-- Verify every change with `npm run typecheck`, `npm test`, and `npm run lint`.
+The two Junie tasks ran on 27 November 2026, before the real-data work described in section 4. The test counts in the screenshots are the counts at that time.
 
-Having those constraints in place meant Junie did not waste iterations mocking React components or introducing loose `any` types when writing geometry tests.
+## 1. Rules first: `.junie/guidelines.md`
 
-## 2. Running JetBrains Air and Junie Lite in WebStorm 2026.3
+Before delegating any task, the repository got a guidelines file with five rules:
 
-Sightline was opened and configured in **JetBrains WebStorm 2026.3.0.1** (Non-Commercial license) with shared Run Configurations in `.idea/runConfigurations/` (`Test_Vitest.xml` and `Dev_Server.xml`), project inspections in `.idea/inspectionProfiles/Project_Default.xml`, and API request collections in `requests/local-analytics-api.http` and `requests/grid-central-data.http`.
+1. Domain math in `src/domain/` stays pure TypeScript: no React, Next.js, DOM or network imports, normalized `[0, 1]` coordinates, and every engine function must survive empty input without `NaN`.
+2. One `wallSegments` array per map feeds both the Canvas renderer and the raycast engine, so drawn walls and computed walls cannot drift apart.
+3. External JSONL and API bodies are validated with Zod and rejected with a `400` that names the failing field.
+4. No Riot Games artwork or textures; map visuals are original vector schematics.
+5. Secrets such as `GRID_API_KEY` are never hard-coded, logged or sent to the client.
 
-### Delegated task 1: raycast geometry boundary hardening
+It ends with a verification step: `npm run typecheck`, `npm test`, `npm run lint`, all exiting 0. The screenshots show the agent running them before handing the change back: test and typecheck in the first, test, lint and typecheck in the second.
 
-The trickiest failure modes in a 2D tactical sightline engine happen at geometric edge cases: a ray running parallel to a wall segment (denominator near zero), a counter-smoke placed behind solid cover that must not inflate occlusion percentages, and a degenerate zero-radius smoke pin.
+## 2. Delegated task: raycast boundary tests
 
-Inside **JetBrains Air** using **Junie Lite**, I assigned a focused task referencing `.junie/guidelines.md`:
+The sightline engine fails at geometric edges: a ray parallel to a wall (denominator near zero), a counter-smoke placed behind solid cover that must not inflate occlusion, and a zero-radius smoke pin. The task given to Junie Lite:
 
-> "Following `.junie/guidelines.md`, add 3 edge-case unit tests to `tests/sightlineRaycast.test.ts` covering: (1) a ray parallel to a wall segment returning null, (2) a counter-smoke placed behind a wall producing 0% occlusion, and (3) a zero-radius smoke pin returning null. Run `npm test` and `npm run typecheck` to verify."
+> Following `.junie/guidelines.md`, add 3 edge-case unit tests to `tests/sightlineRaycast.test.ts` covering: (1) a ray parallel to a wall segment returning null, (2) a counter-smoke placed behind a wall producing 0% occlusion, and (3) a zero-radius smoke pin returning null. Run `npm test` and `npm run typecheck` to verify.
 
-Junie completed the edit in `1m 10s`, added 48 lines of Vitest assertions to `tests/sightlineRaycast.test.ts`, and ran both `npm test` and `npm run typecheck` directly inside the IDE session before handing control back for review.
+The three tests are in the file today under these names: "returns null when the ray is parallel to a wall segment", "produces 0% occlusion when counter-smoke is behind a wall", and "returns null for a zero-radius smoke pin".
 
-![JetBrains Air and Junie Lite verifying raycast edge-case tests in WebStorm 2026.3](./docs/screenshots/junie-air-task1.jpg)
+![Junie Lite reporting the raycast edge-case tests in WebStorm](./docs/screenshots/junie-air-task1.jpg)
 
-### Delegated task 2: GRID JSONL validation edge cases
+## 3. Delegated task: JSONL validation tests
 
-Next, I delegated a second validation pass to Junie on `tests/gridAdapter.test.ts` to verify that whitespace-only JSONL uploads fail cleanly with an empty-payload message and that out-of-range round timestamps (`timestampSec > 120`) return the exact failing line number (`Line 2 (timestampSec): ...`). Junie completed the update in `44s` (`+40` lines) and confirmed all **22 tests across 6 suites** plus `npm run lint` and `npm run typecheck` passed cleanly.
+A second task covered `tests/gridAdapter.test.ts`: whitespace-only JSONL must fail with an empty-payload message, and a round timestamp above 120 seconds must fail with the exact line and field. Both tests exist in the file ("rejects whitespace-only JSONL with an empty-payload error" and "reports the exact line number when timestampSec exceeds 120").
 
-![JetBrains Air and Junie Lite verifying GRID JSONL edge-case tests in WebStorm 2026.3](./docs/screenshots/junie-air-task2.jpg)
+![Junie Lite reporting the JSONL validation tests in WebStorm](./docs/screenshots/junie-air-task2.jpg)
 
-## 3. Verifying API contracts with WebStorm HTTP Client
+## 4. Work after the first submission: Claude Code
 
-Instead of keeping a separate REST client open, I used WebStorm's built-in HTTP Client (`requests/local-analytics-api.http`) to run live requests against `/api/scout`, `/api/counter-sim`, `/api/briefing`, and `/api/grid/import`, and kept `requests/grid-central-data.http` ready for live GRID GraphQL queries whenever a `GRID_API_KEY` is present in a private environment file (gitignored).
+The move from simulated data to real GRID telemetry was done with Claude Code, not with JetBrains tools:
 
-## 4. What stayed human-driven
+- A replay-to-profile ingest for the public GRID starter data, with Operator and ability-cast reconstruction (`src/data/grid/`, `tests/gridIngest.test.ts`).
+- Aggregate snapshots that can be committed without redistributing the licensed data, with their format and thresholds written down in [`CONTRACT.md`](./CONTRACT.md) (`tests/aggregateExport.test.ts`).
+- The one-page scouting report with sample sizes, small-sample warnings and a period filter (`tests/coachReport.test.ts`, `tests/periodFilter.test.ts`).
 
-AI agents sped up boundary test generation and verification loops, while human decisions still owned the core geometry and coaching model:
+The aggregate, report and period-filter work started from failing tests, and the screens follow the design notes in [`DESIGN.md`](./DESIGN.md). These changes are not part of the Junie evidence above.
 
-- Authoring accurate normalized wall polygons and callouts across Ascent, Haven, Split, Bind, and Lotus so Operator sightline cones follow real competitive corridors.
-- Choosing Bayesian-smoothed threat scoring in `src/domain/engines/operatorProfiler.ts` after noticing that a 1-duel 100% first-kill outlier initially outranked a 4-duel primary sniper anchor.
-- Designing the 3-pane coaching workspace so the KPI strip, 2D canvas, and 100-second round timeline stay visible together at 1440x900 without vertical scrolling.
+## 5. Where decisions stayed with a person
+
+- Hand-drawn normalized wall polygons and callouts for five maps (Ascent, Haven, Split, Bind, Lotus) in `src/domain/maps/blueprints.ts`. They drive the simulated series; real-data profiles use floors learned from GRID positions (`src/data/grid/mapGeometry.ts`).
+- Bayesian-smoothed threat scoring in `src/domain/engines/operatorProfiler.ts`, using `(kills + 1) / (count + 2)` so that a one-duel, 100% first-kill outlier cannot outrank an anchor with several duels.
+- What may be published: the choice to ship only aggregates, and the thresholds that hide small groups, follow a reading of the GRID license in `CONTRACT.md` that a person has to own.
