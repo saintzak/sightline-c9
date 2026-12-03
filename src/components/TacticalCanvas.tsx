@@ -546,7 +546,7 @@ export function TacticalCanvas({
     const pt = getNormalizedCoords(e);
     hoverCoordRef.current = pt;
     if (pt && hudTextRef.current) {
-      const callout = findNearestCallout(blueprint.id, pt);
+      const callout = findNearestCallout(blueprint, pt);
       hudTextRef.current.textContent = `X ${pt.x.toFixed(3)} · Y ${pt.y.toFixed(3)} · ${callout}`;
     }
     if (toolMode !== "inspect") {
