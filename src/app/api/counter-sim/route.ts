@@ -1,8 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { getSeriesById } from "@/data/datasets/tournamentTelemetry";
-import { getMapBlueprint } from "@/domain/maps/blueprints";
-import { runScoutAnalysis } from "@/domain/engines/scoutPipeline";
+import { loadSeriesBundle } from "@/data/seriesRepository";
+import { analyzeLoadedSeries } from "@/domain/engines/snapshotAnalysis";
 import { simulateCounterStrats } from "@/domain/engines/counterStrat";
 
 const CounterPinSchema = z.object({
@@ -24,6 +23,7 @@ const CounterSimRequestSchema = z.object({
     .enum(["smoke", "flash", "recon", "sentinel", "molly", "all"])
     .default("all"),
   maxClockSec: z.number().min(0).max(100).default(100),
+  event: z.string().min(1).max(120).default("all"),
   pins: z.array(CounterPinSchema).max(12),
 });
 
@@ -49,17 +49,17 @@ export async function POST(request: Request): Promise<NextResponse> {
     );
   }
 
-  const series = getSeriesById(parsed.data.seriesId);
-  if (!series) {
+  const bundle = loadSeriesBundle(parsed.data.seriesId);
+  if (!bundle) {
     return NextResponse.json(
       { error: `Unknown seriesId: ${parsed.data.seriesId}` },
       { status: 404 }
     );
   }
 
-  const blueprint = getMapBlueprint(series.mapId);
-  const analysis = runScoutAnalysis(
-    series,
+  const { blueprint } = bundle;
+  const analysis = analyzeLoadedSeries(
+    bundle,
     {
       side: parsed.data.side,
       economy: parsed.data.economy,
@@ -67,6 +67,7 @@ export async function POST(request: Request): Promise<NextResponse> {
       agent: parsed.data.agent,
       utilityCategory: parsed.data.utilityCategory,
       maxClockSec: parsed.data.maxClockSec,
+      event: parsed.data.event,
     },
     parsed.data.pins
   );

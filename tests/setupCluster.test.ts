@@ -54,6 +54,50 @@ describe("detectSignatureSetups (spatio-temporal DBSCAN)", () => {
     expect(primary?.agents).toEqual(["Omen", "Sova"]);
   });
 
+  it("does not chain a dense carpet of unrelated utility into one giant setup", () => {
+    const rounds: RoundTelemetry[] = Array.from({ length: 20 }, (_, i) => ({
+      roundNumber: i + 1,
+      side: "defense" as const,
+      economy: "full_buy" as const,
+      teamCredits: 22000,
+      won: i % 2 === 0,
+      operatorBought: false,
+      utilityEvents: [],
+      operatorDuels: [],
+    }));
+    const base = {
+      role: "Initiator" as const,
+      category: "flash" as const,
+      origin: { x: 0.5, y: 0.5 },
+      radius: 0.05,
+      zone: "Mid",
+    };
+    // One real habit: the same flash, same spot, ~10 s, in 12 of 20 rounds.
+    const habit: UtilityEvent[] = Array.from({ length: 12 }, (_, i) => ({
+      ...base,
+      id: `habit-${i}`,
+      roundNumber: i + 1,
+      timestampSec: 10 + (i % 3),
+      agent: "Breach",
+      ability: "Flashpoint",
+      target: { x: 0.3 + (i % 2) * 0.01, y: 0.3 },
+    }));
+    // Noise: 400 one-off casts of many different abilities tiled densely over the whole map and clock.
+    const noise: UtilityEvent[] = Array.from({ length: 400 }, (_, i) => ({
+      ...base,
+      id: `noise-${i}`,
+      roundNumber: (i % 20) + 1,
+      timestampSec: i % 60,
+      agent: `Agent${i % 40}`,
+      ability: `Ability${i}`,
+      target: { x: 0.05 + ((i * 37) % 90) / 100, y: 0.05 + ((i * 53) % 90) / 100 },
+    }));
+
+    const setups = detectSignatureSetups([...habit, ...noise], rounds);
+    expect(setups[0]).toMatchObject({ abilities: ["Flashpoint"], roundCount: 12, frequencyPct: 60 });
+    expect(setups.every((s) => s.abilities.length <= 3)).toBe(true);
+  });
+
   it("returns empty array when no utility events match", () => {
     expect(detectSignatureSetups([], [])).toEqual([]);
   });

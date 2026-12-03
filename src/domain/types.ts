@@ -1,4 +1,8 @@
-export type MapId = "ascent" | "haven" | "split" | "bind" | "lotus";
+/** Hand-drawn schematic maps used by the simulated demo series. */
+export type HandDrawnMapId = "ascent" | "haven" | "split" | "bind" | "lotus";
+
+/** GRID map name (e.g. "lotus", "corrode") or a hand-drawn schematic id. */
+export type MapId = string;
 
 export type Side = "attack" | "defense";
 
@@ -88,6 +92,8 @@ export interface RoundTelemetry {
   teamCredits: number;
   won: boolean;
   operatorBought: boolean;
+  /** Tournament stage the round was played in; absent for data that does not carry it. */
+  event?: string;
   utilityEvents: UtilityEvent[];
   operatorDuels: OperatorDuel[];
 }
@@ -112,6 +118,13 @@ export interface ScoutFilter {
   agent: string | "all";
   utilityCategory: UtilityCategory | "all";
   maxClockSec: number;
+  /** Period filter: a tournament stage name; absent or "all" keeps every round. */
+  event?: string | "all";
+}
+
+export interface EventSample {
+  name: string;
+  rounds: number;
 }
 
 export interface KdeHotspot {
@@ -212,6 +225,7 @@ export interface AnchorCounterImpact {
   anchorId: string;
   zone: string;
   player: string;
+  duelCount: number;
   smokeOccludedPct: number;
   flashDisruptionPct: number;
   reconCoveragePct: number;
@@ -252,9 +266,15 @@ export interface ScoutAnalysisResult {
   filteredUtilityEvents: UtilityEvent[];
   filteredOperatorDuels: OperatorDuel[];
   availableAgents: string[];
+  /** Tournament stages present in the profile, with the rounds each contributes. */
+  availableEvents: EventSample[];
   heatmap: KdeHeatmapGrid;
   signatureSetups: SignatureSetupCluster[];
   operatorProfile: OperatorProfileSummary;
+  /** Set when the result comes from a committed aggregate snapshot instead of per-cast data. */
+  snapshot?: boolean;
+  /** Snapshot slice withheld because it has too few rounds to publish. */
+  suppressed?: boolean;
 }
 
 export interface CoachBriefingSection {
@@ -265,7 +285,13 @@ export interface CoachBriefingSection {
 export interface CoachBriefingReport {
   generatedAt: string;
   headline: string;
+  /** e.g. "Defense side · all economies · 134 of 289 rounds" */
+  scope: string;
+  /** Where the numbers come from (real GRID data, GRID aggregates or simulated demo data). */
+  sourceNote: string;
   summary: string;
+  /** Sample-size cautions a coach should read before trusting the rates. */
+  warnings: string[];
   sections: CoachBriefingSection[];
   markdown: string;
 }

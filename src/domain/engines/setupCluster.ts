@@ -6,15 +6,25 @@ import type {
 } from "@/domain/types";
 
 export interface ClusterOptions {
+  /** Max landing distance (normalized map units) between two casts of the same habit. */
   epsSpatial?: number;
+  /** Max round-clock gap (seconds) between two casts of the same habit. */
   epsTimeSec?: number;
+  /** Core-point size; defaults to 3 or 4% of the sampled rounds, whichever is larger. */
   minPoints?: number;
   maxClusters?: number;
+  /** Habits whose centroids are this close (space and time) are merged into one combo setup. */
+  comboEpsSpatial?: number;
+  comboEpsTimeSec?: number;
 }
 
 /**
- * Spatio-temporal DBSCAN clustering over utility landing coordinates and round-clock
- * timestamps to automatically discover repeating opponent signature setups.
+ * Discovers an opponent's repeating utility setups in two stages:
+ * 1. Habits: spatio-temporal DBSCAN over landing point and round clock, run separately for
+ *    every agent + ability pair, so one Sova's recon bolt is never chained to a Breach stun
+ *    just because a pro team throws utility everywhere.
+ * 2. Combos: habits whose centroids land together at about the same time are merged around
+ *    the most frequent habit (no chaining between merged habits).
  */
 export function detectSignatureSetups(
   events: UtilityEvent[],
@@ -26,35 +36,138 @@ export function detectSignatureSetups(
     return [];
   }
 
-  const epsSpatial = options.epsSpatial ?? 0.12;
-  const epsTimeSec = options.epsTimeSec ?? 14;
-  const minPoints = Math.max(2, options.minPoints ?? 3);
+  const epsSpatial = options.epsSpatial ?? 0.06;
+  const epsTimeSec = options.epsTimeSec ?? 8;
+  const minPoints = Math.max(2, options.minPoints ?? Math.max(3, Math.ceil(totalRounds * 0.04)));
   const maxClusters = options.maxClusters ?? 6;
+  const comboEpsSpatial = options.comboEpsSpatial ?? 0.1;
+  const comboEpsTimeSec = options.comboEpsTimeSec ?? 6;
 
   const roundWonMap = new Map<number, boolean>();
   for (const r of rounds) {
     roundWonMap.set(r.roundNumber, r.won);
   }
 
+  const byAbility = new Map<string, UtilityEvent[]>();
+  for (const ev of events) {
+    const key = `${ev.agent}\u0000${ev.ability}`;
+    const list = byAbility.get(key);
+    if (list) list.push(ev);
+    else byAbility.set(key, [ev]);
+  }
+
+  const habits: Habit[] = [];
+  for (const group of byAbility.values()) {
+    for (const members of dbscan(group, epsSpatial, epsTimeSec, minPoints)) {
+      const roundSet = new Set(members.map((m) => m.roundNumber));
+      // A signature has to recur: at least 2 rounds, and at least minPoints-worth of rounds.
+      if (roundSet.size < Math.max(2, Math.ceil(minPoints * 0.75))) continue;
+      habits.push({
+        members,
+        rounds: roundSet,
+        centroid: centroidOf(members),
+        medianTimestampSec: medianOf(members.map((m) => m.timestampSec)),
+      });
+    }
+  }
+  habits.sort((a, b) => b.rounds.size - a.rounds.size || b.members.length - a.members.length);
+
+  const combos: UtilityEvent[][] = [];
+  const used = new Uint8Array(habits.length);
+  for (let i = 0; i < habits.length; i += 1) {
+    const seed = habits[i];
+    if (!seed || used[i] === 1) continue;
+    used[i] = 1;
+    const members = [...seed.members];
+    for (let j = i + 1; j < habits.length; j += 1) {
+      const other = habits[j];
+      if (!other || used[j] === 1) continue;
+      const near =
+        Math.hypot(seed.centroid.x - other.centroid.x, seed.centroid.y - other.centroid.y) <= comboEpsSpatial &&
+        Math.abs(seed.medianTimestampSec - other.medianTimestampSec) <= comboEpsTimeSec;
+      if (!near) continue;
+      used[j] = 1;
+      members.push(...other.members);
+    }
+    combos.push(members);
+  }
+
+  return summarize(combos, totalRounds, roundWonMap, maxClusters);
+}
+
+interface Habit {
+  members: UtilityEvent[];
+  rounds: Set<number>;
+  centroid: { x: number; y: number };
+  medianTimestampSec: number;
+}
+
+function centroidOf(events: UtilityEvent[]): { x: number; y: number } {
+  let x = 0;
+  let y = 0;
+  for (const ev of events) {
+    x += ev.target.x;
+    y += ev.target.y;
+  }
+  return { x: x / events.length, y: y / events.length };
+}
+
+function medianOf(values: number[]): number {
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  return sorted.length % 2 === 1
+    ? (sorted[mid] ?? 0)
+    : Math.round(((sorted[mid - 1] ?? 0) + (sorted[mid] ?? 0)) * 0.5);
+}
+
+/** Plain DBSCAN over (landing point, round clock); returns the member lists of each cluster. */
+function dbscan(
+  events: UtilityEvent[],
+  epsSpatial: number,
+  epsTimeSec: number,
+  minPoints: number
+): UtilityEvent[][] {
   const n = events.length;
   const visited = new Uint8Array(n);
   const clusterId = new Int32Array(n).fill(-1);
   let nextCluster = 0;
 
+  // Uniform spatial hash with cell size = epsSpatial: a neighbour can only live in the
+  // 3x3 block of cells around a point, so each query is O(local density), not O(n).
+  const cellKey = (cx: number, cy: number) => cx * 100003 + cy;
+  const buckets = new Map<number, number[]>();
+  const cellOf = (v: number) => Math.floor(v / epsSpatial);
+  for (let i = 0; i < n; i += 1) {
+    const ev = events[i];
+    if (!ev) continue;
+    const key = cellKey(cellOf(ev.target.x), cellOf(ev.target.y));
+    const bucket = buckets.get(key);
+    if (bucket) bucket.push(i);
+    else buckets.set(key, [i]);
+  }
+
   const regionQuery = (idx: number): number[] => {
     const origin = events[idx];
     if (!origin) return [];
     const neighbors: number[] = [];
-    for (let j = 0; j < n; j += 1) {
-      const target = events[j];
-      if (!target) continue;
-      const spatialDist = Math.hypot(
-        origin.target.x - target.target.x,
-        origin.target.y - target.target.y
-      );
-      const timeDist = Math.abs(origin.timestampSec - target.timestampSec);
-      if (spatialDist <= epsSpatial && timeDist <= epsTimeSec) {
-        neighbors.push(j);
+    const cx = cellOf(origin.target.x);
+    const cy = cellOf(origin.target.y);
+    for (let dx = -1; dx <= 1; dx += 1) {
+      for (let dy = -1; dy <= 1; dy += 1) {
+        const bucket = buckets.get(cellKey(cx + dx, cy + dy));
+        if (!bucket) continue;
+        for (const j of bucket) {
+          const target = events[j];
+          if (!target) continue;
+          const spatialDist = Math.hypot(
+            origin.target.x - target.target.x,
+            origin.target.y - target.target.y
+          );
+          const timeDist = Math.abs(origin.timestampSec - target.timestampSec);
+          if (spatialDist <= epsSpatial && timeDist <= epsTimeSec) {
+            neighbors.push(j);
+          }
+        }
       }
     }
     return neighbors;
@@ -72,7 +185,12 @@ export function detectSignatureSetups(
     nextCluster += 1;
     clusterId[i] = currentCluster;
 
-    const queue = [...neighbors];
+    const queued = new Uint8Array(n);
+    const queue: number[] = [];
+    for (const nb of neighbors) {
+      queued[nb] = 1;
+      queue.push(nb);
+    }
     let head = 0;
     while (head < queue.length) {
       const neighborIdx = queue[head];
@@ -84,6 +202,8 @@ export function detectSignatureSetups(
         const expanded = regionQuery(neighborIdx);
         if (expanded.length >= minPoints) {
           for (const candidate of expanded) {
+            if (queued[candidate] === 1) continue;
+            queued[candidate] = 1;
             queue.push(candidate);
           }
         }
@@ -107,10 +227,18 @@ export function detectSignatureSetups(
       grouped.set(cid, [ev]);
     }
   }
+  return Array.from(grouped.values());
+}
 
+function summarize(
+  groups: UtilityEvent[][],
+  totalRounds: number,
+  roundWonMap: Map<number, boolean>,
+  maxClusters: number
+): SignatureSetupCluster[] {
   const clusters: SignatureSetupCluster[] = [];
 
-  for (const [cid, members] of grouped.entries()) {
+  for (const [cid, members] of groups.entries()) {
     const distinctRounds = new Set<number>();
     const agents = new Set<string>();
     const abilities = new Set<string>();
@@ -146,12 +274,7 @@ export function detectSignatureSetups(
       }
     }
 
-    timestamps.sort((a, b) => a - b);
-    const mid = Math.floor(timestamps.length / 2);
-    const medianTimestampSec =
-      timestamps.length % 2 === 1
-        ? (timestamps[mid] ?? 0)
-        : Math.round(((timestamps[mid - 1] ?? 0) + (timestamps[mid] ?? 0)) * 0.5);
+    const medianTimestampSec = medianOf(timestamps);
 
     let wins = 0;
     for (const rNum of distinctRounds) {

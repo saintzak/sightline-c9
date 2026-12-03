@@ -256,14 +256,14 @@ function synthesizeSeries(cfg: SeriesBlueprintConfig): SeriesTelemetry {
 
 const SERIES_CONFIGS: SeriesBlueprintConfig[] = [
   {
-    seriesId: "vct-americas-c9-vs-sen-2026",
-    gridSeriesRef: "grid:series:vct-am-2026-2841901",
-    tournament: "VCT Americas Stage 2",
+    seriesId: "sim-ascent-demo",
+    gridSeriesRef: "simulated · seed 202601 (not real match data)",
+    tournament: "Simulated demo series",
     circuit: "VCT",
     patch: "10.04",
     date: "2026-10-18",
-    teamName: "Sentinels",
-    opponentName: "Cloud9",
+    teamName: "Demo Opponent A",
+    opponentName: "Demo Home Team",
     mapId: "ascent",
     seed: 202601,
     defenseUtility: [
@@ -404,7 +404,7 @@ const SERIES_CONFIGS: SeriesBlueprintConfig[] = [
     ],
     defenseOps: [
       {
-        player: "zekken",
+        player: "SimSniperA",
         agent: "Jett",
         anchor: { x: 0.235, y: 0.335 },
         aimAngleDeg: 90,
@@ -417,7 +417,7 @@ const SERIES_CONFIGS: SeriesBlueprintConfig[] = [
         repositionProb: 0.82,
       },
       {
-        player: "zekken",
+        player: "SimSniperA",
         agent: "Jett",
         anchor: { x: 0.52, y: 0.36 },
         aimAngleDeg: 92,
@@ -430,7 +430,7 @@ const SERIES_CONFIGS: SeriesBlueprintConfig[] = [
         repositionProb: 0.88,
       },
       {
-        player: "zekken",
+        player: "SimSniperA",
         agent: "Jett",
         anchor: { x: 0.785, y: 0.33 },
         aimAngleDeg: 90,
@@ -445,7 +445,7 @@ const SERIES_CONFIGS: SeriesBlueprintConfig[] = [
     ],
     attackOps: [
       {
-        player: "zekken",
+        player: "SimSniperA",
         agent: "Jett",
         anchor: { x: 0.51, y: 0.67 },
         aimAngleDeg: 270,
@@ -458,7 +458,7 @@ const SERIES_CONFIGS: SeriesBlueprintConfig[] = [
         repositionProb: 0.85,
       },
       {
-        player: "zekken",
+        player: "SimSniperA",
         agent: "Jett",
         anchor: { x: 0.235, y: 0.58 },
         aimAngleDeg: 270,
@@ -473,14 +473,14 @@ const SERIES_CONFIGS: SeriesBlueprintConfig[] = [
     ],
   },
   {
-    seriesId: "gc-na-c9w-vs-sr-2026",
-    gridSeriesRef: "grid:series:gc-na-2026-3104428",
-    tournament: "VCT Game Changers NA Finals",
+    seriesId: "sim-haven-demo",
+    gridSeriesRef: "simulated · seed 202602 (not real match data)",
+    tournament: "Simulated demo series",
     circuit: "Game Changers",
     patch: "10.04",
     date: "2026-10-29",
-    teamName: "Shopify Rebellion GC",
-    opponentName: "Cloud9 White",
+    teamName: "Demo Opponent B",
+    opponentName: "Demo Home Team",
     mapId: "haven",
     seed: 202602,
     defenseUtility: [
@@ -585,7 +585,7 @@ const SERIES_CONFIGS: SeriesBlueprintConfig[] = [
     ],
     defenseOps: [
       {
-        player: "florescent",
+        player: "SimSniperB",
         agent: "Jett",
         anchor: { x: 0.145, y: 0.37 },
         aimAngleDeg: 92,
@@ -598,7 +598,7 @@ const SERIES_CONFIGS: SeriesBlueprintConfig[] = [
         repositionProb: 0.9,
       },
       {
-        player: "florescent",
+        player: "SimSniperB",
         agent: "Chamber",
         anchor: { x: 0.86, y: 0.36 },
         aimAngleDeg: 90,
@@ -611,7 +611,7 @@ const SERIES_CONFIGS: SeriesBlueprintConfig[] = [
         repositionProb: 0.92,
       },
       {
-        player: "florescent",
+        player: "SimSniperB",
         agent: "Jett",
         anchor: { x: 0.5, y: 0.44 },
         aimAngleDeg: 90,
@@ -626,7 +626,7 @@ const SERIES_CONFIGS: SeriesBlueprintConfig[] = [
     ],
     attackOps: [
       {
-        player: "florescent",
+        player: "SimSniperB",
         agent: "Jett",
         anchor: { x: 0.13, y: 0.74 },
         aimAngleDeg: 270,
@@ -639,7 +639,7 @@ const SERIES_CONFIGS: SeriesBlueprintConfig[] = [
         repositionProb: 0.86,
       },
       {
-        player: "florescent",
+        player: "SimSniperB",
         agent: "Jett",
         anchor: { x: 0.86, y: 0.72 },
         aimAngleDeg: 270,
@@ -654,14 +654,14 @@ const SERIES_CONFIGS: SeriesBlueprintConfig[] = [
     ],
   },
   {
-    seriesId: "vct-americas-c9-vs-g2-2026",
-    gridSeriesRef: "grid:series:vct-am-2026-2900412",
-    tournament: "VCT Americas Playoffs",
+    seriesId: "sim-split-demo",
+    gridSeriesRef: "simulated · seed 202603 (not real match data)",
+    tournament: "Simulated demo series",
     circuit: "VCT",
     patch: "10.04",
     date: "2026-11-02",
-    teamName: "G2 Esports",
-    opponentName: "Cloud9",
+    teamName: "Demo Opponent C",
+    opponentName: "Demo Home Team",
     mapId: "split",
     seed: 202603,
     defenseUtility: [
@@ -742,7 +742,7 @@ const SERIES_CONFIGS: SeriesBlueprintConfig[] = [
     ],
     defenseOps: [
       {
-        player: "jawgemo",
+        player: "SimSniperC",
         agent: "Jett",
         anchor: { x: 0.23, y: 0.35 },
         aimAngleDeg: 90,
@@ -755,7 +755,7 @@ const SERIES_CONFIGS: SeriesBlueprintConfig[] = [
         repositionProb: 0.84,
       },
       {
-        player: "jawgemo",
+        player: "SimSniperC",
         agent: "Jett",
         anchor: { x: 0.765, y: 0.35 },
         aimAngleDeg: 90,
@@ -770,7 +770,7 @@ const SERIES_CONFIGS: SeriesBlueprintConfig[] = [
     ],
     attackOps: [
       {
-        player: "jawgemo",
+        player: "SimSniperC",
         agent: "Jett",
         anchor: { x: 0.5, y: 0.66 },
         aimAngleDeg: 270,
@@ -785,14 +785,14 @@ const SERIES_CONFIGS: SeriesBlueprintConfig[] = [
     ],
   },
   {
-    seriesId: "gc-na-c9w-vs-fly-2026",
-    gridSeriesRef: "grid:series:gc-na-2026-3149085",
-    tournament: "VCT Game Changers Series 3",
+    seriesId: "sim-bind-demo",
+    gridSeriesRef: "simulated · seed 202604 (not real match data)",
+    tournament: "Simulated demo series",
     circuit: "Game Changers",
     patch: "10.04",
     date: "2026-11-09",
-    teamName: "FlyQuest RED",
-    opponentName: "Cloud9 White",
+    teamName: "Demo Opponent D",
+    opponentName: "Demo Home Team",
     mapId: "bind",
     seed: 202604,
     defenseUtility: [
@@ -873,7 +873,7 @@ const SERIES_CONFIGS: SeriesBlueprintConfig[] = [
     ],
     defenseOps: [
       {
-        player: "theia",
+        player: "SimSniperD",
         agent: "Chamber",
         anchor: { x: 0.17, y: 0.36 },
         aimAngleDeg: 92,
@@ -886,7 +886,7 @@ const SERIES_CONFIGS: SeriesBlueprintConfig[] = [
         repositionProb: 0.91,
       },
       {
-        player: "theia",
+        player: "SimSniperD",
         agent: "Chamber",
         anchor: { x: 0.73, y: 0.37 },
         aimAngleDeg: 96,
@@ -901,7 +901,7 @@ const SERIES_CONFIGS: SeriesBlueprintConfig[] = [
     ],
     attackOps: [
       {
-        player: "theia",
+        player: "SimSniperD",
         agent: "Chamber",
         anchor: { x: 0.15, y: 0.72 },
         aimAngleDeg: 270,
@@ -916,14 +916,14 @@ const SERIES_CONFIGS: SeriesBlueprintConfig[] = [
     ],
   },
   {
-    seriesId: "vct-americas-c9-vs-lev-2026",
-    gridSeriesRef: "grid:series:vct-am-2026-2977104",
-    tournament: "VCT Americas Kickoff",
+    seriesId: "sim-lotus-demo",
+    gridSeriesRef: "simulated · seed 202605 (not real match data)",
+    tournament: "Simulated demo series",
     circuit: "VCT",
     patch: "10.04",
     date: "2026-11-14",
-    teamName: "Leviatan",
-    opponentName: "Cloud9",
+    teamName: "Demo Opponent E",
+    opponentName: "Demo Home Team",
     mapId: "lotus",
     seed: 202605,
     defenseUtility: [
@@ -1016,7 +1016,7 @@ const SERIES_CONFIGS: SeriesBlueprintConfig[] = [
     ],
     defenseOps: [
       {
-        player: "aspas",
+        player: "SimSniperE",
         agent: "Jett",
         anchor: { x: 0.23, y: 0.36 },
         aimAngleDeg: 95,
@@ -1029,7 +1029,7 @@ const SERIES_CONFIGS: SeriesBlueprintConfig[] = [
         repositionProb: 0.9,
       },
       {
-        player: "aspas",
+        player: "SimSniperE",
         agent: "Jett",
         anchor: { x: 0.74, y: 0.37 },
         aimAngleDeg: 85,
@@ -1044,7 +1044,7 @@ const SERIES_CONFIGS: SeriesBlueprintConfig[] = [
     ],
     attackOps: [
       {
-        player: "aspas",
+        player: "SimSniperE",
         agent: "Jett",
         anchor: { x: 0.22, y: 0.68 },
         aimAngleDeg: 270,
@@ -1060,6 +1060,11 @@ const SERIES_CONFIGS: SeriesBlueprintConfig[] = [
   },
 ];
 
+/**
+ * SIMULATED demo series: seeded pseudo-random telemetry on hand-drawn schematic maps.
+ * Teams and players are fictional. Used only as an offline fallback and for unit tests;
+ * real scouting profiles come from the GRID ingest (scripts/ingest-grid.ts).
+ */
 export const CURATED_SERIES_LIST: SeriesTelemetry[] =
   SERIES_CONFIGS.map(synthesizeSeries);
 

@@ -1,5 +1,11 @@
-import type { KdeHeatmapGrid, KdeHotspot, MapId, UtilityEvent } from "@/domain/types";
-import { findNearestCallout } from "@/domain/maps/blueprints";
+import type {
+  KdeHeatmapGrid,
+  KdeHotspot,
+  MapId,
+  TacticalMapBlueprint,
+  UtilityEvent,
+} from "@/domain/types";
+import { findNearestCallout, getMapBlueprint } from "@/domain/maps/blueprints";
 
 export interface KdeOptions {
   gridSize?: number;
@@ -13,7 +19,7 @@ export interface KdeOptions {
  */
 export function computeKdeHeatmap(
   events: UtilityEvent[],
-  mapId: MapId,
+  map: MapId | TacticalMapBlueprint,
   roundCount: number,
   options: KdeOptions = {}
 ): KdeHeatmapGrid {
@@ -72,7 +78,13 @@ export function computeKdeHeatmap(
     }
   }
 
-  const hotspots = extractHotspotPeaks(values, gridSize, events, mapId, maxHotspots);
+  const hotspots = extractHotspotPeaks(
+    values,
+    gridSize,
+    events,
+    typeof map === "string" ? getMapBlueprint(map) : map,
+    maxHotspots
+  );
 
   return {
     gridSize,
@@ -89,7 +101,7 @@ function extractHotspotPeaks(
   values: number[],
   gridSize: number,
   events: UtilityEvent[],
-  mapId: MapId,
+  blueprint: TacticalMapBlueprint,
   maxHotspots: number
 ): KdeHotspot[] {
   const candidates: Array<{ x: number; y: number; intensity: number }> = [];
@@ -149,7 +161,7 @@ function extractHotspotPeaks(
       x: Number(cand.x.toFixed(3)),
       y: Number(cand.y.toFixed(3)),
       intensity: Number(cand.intensity.toFixed(3)),
-      nearestCallout: findNearestCallout(mapId, { x: cand.x, y: cand.y }),
+      nearestCallout: findNearestCallout(blueprint, { x: cand.x, y: cand.y }),
       eventCount,
     });
   }

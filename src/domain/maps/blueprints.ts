@@ -1,4 +1,10 @@
-import type { MapId, TacticalMapBlueprint, Vec2, WallSegment } from "@/domain/types";
+import type {
+  HandDrawnMapId,
+  MapId,
+  TacticalMapBlueprint,
+  Vec2,
+  WallSegment,
+} from "@/domain/types";
 
 function rectWalls(x: number, y: number, w: number, h: number): WallSegment[] {
   return [
@@ -424,7 +430,7 @@ const LOTUS_BLUEPRINT: TacticalMapBlueprint = {
   ],
 };
 
-export const MAP_BLUEPRINTS: Record<MapId, TacticalMapBlueprint> = {
+export const MAP_BLUEPRINTS: Record<HandDrawnMapId, TacticalMapBlueprint> = {
   ascent: ASCENT_BLUEPRINT,
   haven: HAVEN_BLUEPRINT,
   split: SPLIT_BLUEPRINT,
@@ -432,12 +438,16 @@ export const MAP_BLUEPRINTS: Record<MapId, TacticalMapBlueprint> = {
   lotus: LOTUS_BLUEPRINT,
 };
 
-export function getMapBlueprint(mapId: MapId): TacticalMapBlueprint {
-  return MAP_BLUEPRINTS[mapId];
+export function isHandDrawnMap(mapId: MapId): mapId is HandDrawnMapId {
+  return Object.prototype.hasOwnProperty.call(MAP_BLUEPRINTS, mapId);
 }
 
-export function findNearestCallout(mapId: MapId, point: Vec2): string {
-  const blueprint = MAP_BLUEPRINTS[mapId];
+/** Hand-drawn schematic for the simulated demo series (Ascent when the id is unknown). */
+export function getMapBlueprint(mapId: MapId): TacticalMapBlueprint {
+  return isHandDrawnMap(mapId) ? MAP_BLUEPRINTS[mapId] : MAP_BLUEPRINTS.ascent;
+}
+
+export function findNearestCallout(blueprint: TacticalMapBlueprint, point: Vec2): string {
   let bestName = blueprint.name;
   let bestDistSq = Number.POSITIVE_INFINITY;
 

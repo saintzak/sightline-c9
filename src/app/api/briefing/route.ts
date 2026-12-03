@@ -1,9 +1,9 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { getSeriesById } from "@/data/datasets/tournamentTelemetry";
-import { getMapBlueprint } from "@/domain/maps/blueprints";
-import { runScoutAnalysis } from "@/domain/engines/scoutPipeline";
+import { loadSeriesBundle } from "@/data/seriesRepository";
+import { analyzeLoadedSeries } from "@/domain/engines/snapshotAnalysis";
 import {
+  describeScope,
   generateCoachBriefing,
   simulateCounterStrats,
 } from "@/domain/engines/counterStrat";
@@ -18,6 +18,7 @@ const BriefingRequestSchema = z.object({
     .enum(["smoke", "flash", "recon", "sentinel", "molly", "all"])
     .default("all"),
   maxClockSec: z.number().min(0).max(100).default(100),
+  event: z.string().min(1).max(120).default("all"),
   pins: z
     .array(
       z.object({
@@ -51,33 +52,36 @@ export async function POST(request: Request): Promise<NextResponse> {
     );
   }
 
-  const series = getSeriesById(parsed.data.seriesId);
-  if (!series) {
+  const bundle = loadSeriesBundle(parsed.data.seriesId);
+  if (!bundle) {
     return NextResponse.json(
       { error: `Unknown seriesId: ${parsed.data.seriesId}` },
       { status: 404 }
     );
   }
 
-  const blueprint = getMapBlueprint(series.mapId);
-  const analysis = runScoutAnalysis(
-    series,
-    {
-      side: parsed.data.side,
-      economy: parsed.data.economy,
-      phase: parsed.data.phase,
-      agent: parsed.data.agent,
-      utilityCategory: parsed.data.utilityCategory,
-      maxClockSec: parsed.data.maxClockSec,
-    },
-    parsed.data.pins
-  );
+  const { blueprint } = bundle;
+  const filter = {
+    side: parsed.data.side,
+    economy: parsed.data.economy,
+    phase: parsed.data.phase,
+    agent: parsed.data.agent,
+    utilityCategory: parsed.data.utilityCategory,
+    maxClockSec: parsed.data.maxClockSec,
+    event: parsed.data.event,
+  };
+  const analysis = analyzeLoadedSeries(bundle, filter, parsed.data.pins);
   const counterSim = simulateCounterStrats(
     analysis.operatorProfile.anchors,
     blueprint.wallSegments,
     parsed.data.pins
   );
 
-  const report = generateCoachBriefing(analysis, counterSim);
+  const report = generateCoachBriefing(analysis, counterSim, {
+    source: bundle.entry.source,
+    mapName: blueprint.name,
+    scope: describeScope(filter, analysis),
+    event: filter.event,
+  });
   return NextResponse.json(report);
 }

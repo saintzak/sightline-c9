@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { CURATED_SERIES_LIST } from "@/data/datasets/tournamentTelemetry";
+import { listSeriesCatalog } from "@/data/seriesRepository";
 import {
   parseGridJsonlTelemetry,
   parseGridSeriesStateSnapshot,
@@ -20,15 +20,16 @@ const ImportRequestSchema = z.discriminatedUnion("format", [
 export async function GET(): Promise<NextResponse> {
   return NextResponse.json({
     gridApiConfigured: Boolean(process.env.GRID_API_KEY),
-    catalog: CURATED_SERIES_LIST.map((s) => ({
+    catalog: listSeriesCatalog().map((s) => ({
       seriesId: s.seriesId,
+      source: s.source,
       gridSeriesRef: s.gridSeriesRef,
       tournament: s.tournament,
       circuit: s.circuit,
       teamName: s.teamName,
       opponentName: s.opponentName,
       mapId: s.mapId,
-      roundCount: s.rounds.length,
+      roundCount: s.rounds,
     })),
   });
 }

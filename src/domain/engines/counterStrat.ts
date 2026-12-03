@@ -7,7 +7,10 @@ import type {
   OperatorAnchorProfile,
   ScoutAnalysisResult,
   WallSegment,
+  EconomyTier,
+  ScoutFilter,
 } from "@/domain/types";
+import type { SeriesSource } from "@/domain/seriesSources";
 import {
   computeSightlineOcclusion,
   hasUnobstructedLineOfSight,
@@ -149,6 +152,7 @@ export function simulateCounterStrats(
       anchorId: anchor.id,
       zone: anchor.zone,
       player: anchor.primaryPlayer,
+      duelCount: anchor.duelCount,
       smokeOccludedPct,
       flashDisruptionPct,
       reconCoveragePct,
@@ -167,9 +171,13 @@ export function simulateCounterStrats(
   const avgMitigationFrac =
     totalDuels === 0 ? 0 : weightedMitigation / totalDuels / 100;
 
-  // Empirically scale expected sniper first-kill rate reduction with geometric denial
+  // Scale the sniper's first-kill rate down with geometric denial. Counter-utility never fully
+  // removes the threat (8% floor), but it can never raise the rate above the observed baseline.
   const projectedFirstKillPct = Number(
-    Math.max(8, baselineWeightedFk * (1 - avgMitigationFrac * 0.68)).toFixed(1)
+    Math.min(
+      baselineWeightedFk,
+      Math.max(8, baselineWeightedFk * (1 - avgMitigationFrac * 0.68))
+    ).toFixed(1)
   );
   const estimatedFirstKillDropPct = Number(
     Math.max(0, baselineWeightedFk - projectedFirstKillPct).toFixed(1)
@@ -178,7 +186,7 @@ export function simulateCounterStrats(
   const topImpact = anchorImpacts[0];
   const tacticalVerdict =
     topImpact && topImpact.combinedMitigationPct >= 25
-      ? `Primary impact on ${topImpact.zone} (${topImpact.player}): ${topImpact.combinedMitigationPct}% sightline mitigation (${topImpact.duelsDenied} historical duels denied). Deploy counter-utility by T+${topImpact.recommendedDeploySec}s (clock ${formatRoundClock(topImpact.recommendedDeploySec)}) before median Op peek at T+${topImpact.medianPeekSec}s.`
+      ? `Primary impact on ${topImpact.zone} (${topImpact.player}): ${topImpact.combinedMitigationPct}% combined denial on this anchor (smoke + flash + recon), ${topImpact.duelsDenied}/${topImpact.duelCount} duels denied. Deploy counter-utility by T+${topImpact.recommendedDeploySec}s (clock ${formatRoundClock(topImpact.recommendedDeploySec)}) before median Op peek at T+${topImpact.medianPeekSec}s.`
       : "Current pin placement misses the opponent's primary sniper corridors. Reposition smoke closer to the choke sightline or flash within line-of-sight of the active anchor.";
 
   return {
@@ -201,98 +209,196 @@ export function formatRoundClock(elapsedSec: number): string {
   return `${mins}:${secs.toString().padStart(2, "0")}`;
 }
 
+/** Below these sizes the report warns that rates are directional only. */
+export const REPORT_THRESHOLDS = {
+  smallSampleRounds: 20,
+  lowSetupRounds: 5,
+  lowDuels: 10,
+} as const;
+
+const ECONOMY_LABELS: Record<EconomyTier | "all", string> = {
+  all: "all economies",
+  pistol: "pistol rounds",
+  eco: "eco rounds",
+  force: "force-buy rounds",
+  full_buy: "full-buy rounds",
+};
+
+/** One line that says which slice of the profile a report or KPI covers. */
+export function describeScope(filter: ScoutFilter, analysis: ScoutAnalysisResult): string {
+  const side = filter.side === "all" ? "Both sides" : `${filter.side[0]!.toUpperCase()}${filter.side.slice(1)} side`;
+  const parts = [side, ECONOMY_LABELS[filter.economy]];
+  if (filter.event && filter.event !== "all") parts.push(filter.event);
+  if (!analysis.snapshot) {
+    if (filter.agent !== "all") parts.push(filter.agent);
+    if (filter.utilityCategory !== "all") parts.push(`${filter.utilityCategory} only`);
+    if (filter.phase !== "all") parts.push(`${filter.phase} round`);
+    else if (filter.maxClockSec < 100) parts.push(`first ${filter.maxClockSec}s`);
+  }
+  parts.push(`${analysis.matchedRounds} of ${analysis.totalRounds} rounds`);
+  return parts.join(" · ");
+}
+
+export interface BriefingContext {
+  source: SeriesSource;
+  mapName: string;
+  scope: string;
+  /** Period filter in force; when set it replaces the profile's full list of stages in the report. */
+  event: string;
+}
+
+const SOURCE_NOTES: Record<SeriesSource, string> = {
+  grid: "Source: real GRID match data, every round and cast in this slice.",
+  aggregate:
+    "Source: real GRID match data, published as aggregates (densities, setup and Operator summaries; small groups withheld).",
+  simulated: "Source: SIMULATED demo data. Not real match data; do not use for preparation.",
+};
+
+function pct(n: number): string {
+  return `${n}%`;
+}
+
 export function generateCoachBriefing(
   analysis: ScoutAnalysisResult,
-  counterSim: CounterSimResult
+  counterSim: CounterSimResult,
+  context: Partial<BriefingContext> = {}
 ): CoachBriefingReport {
-  const { seriesMeta, matchedRounds, matchedWinRatePct, signatureSetups, operatorProfile, heatmap } =
+  const { seriesMeta, matchedRounds, totalRounds, matchedWinRatePct, signatureSetups, operatorProfile, heatmap } =
     analysis;
+  const source: SeriesSource =
+    context.source ?? (/simulated/i.test(seriesMeta.gridSeriesRef) ? "simulated" : "grid");
+  const mapName = context.mapName ?? seriesMeta.mapId.toUpperCase();
+  const scope = context.scope ?? `${matchedRounds} of ${totalRounds} rounds`;
+  const events = context.event && context.event !== "all" ? context.event : seriesMeta.tournament;
+  const sourceNote = SOURCE_NOTES[source];
+  const duels = operatorProfile.totalDuels;
 
-  const topSetup = signatureSetups[0];
-  const topAnchor = operatorProfile.anchors[0];
-  const topHotspot = heatmap.hotspots[0];
+  const warnings: string[] = [];
+  if (analysis.suppressed) {
+    warnings.push("This slice has too few rounds to publish in the aggregate build. Widen the economy filter.");
+  } else if (matchedRounds < REPORT_THRESHOLDS.smallSampleRounds) {
+    warnings.push(
+      `Small sample: ${matchedRounds} rounds in this slice. Treat every rate as directional, not as a tendency.`
+    );
+  }
+  if (duels === 0) {
+    warnings.push("No Operator duels recorded in this slice, so the sniper section has nothing to report.");
+  } else if (duels < REPORT_THRESHOLDS.lowDuels) {
+    warnings.push(`Only ${duels} Operator duels in this slice. Sniper rates are low confidence.`);
+  }
 
-  const headline = `Pre-Match Tactical Dossier: ${seriesMeta.teamName} on ${seriesMeta.mapId.toUpperCase()} (${seriesMeta.circuit})`;
-  const summary = `Sample covers ${matchedRounds} filtered rounds (${matchedWinRatePct}% opponent round win rate) from ${seriesMeta.tournament}. Operator deployment rate sits at ${operatorProfile.opBuyRatePct}% with a ${operatorProfile.predictabilityIndex}/100 angle predictability index.`;
+  const headline = `Scouting report: ${seriesMeta.teamName} on ${mapName}`;
+  const summary =
+    matchedRounds === 0
+      ? `No rounds match this slice (${scope}).`
+      : `${seriesMeta.teamName} won ${pct(matchedWinRatePct)} of ${matchedRounds} rounds in this slice. Events: ${events}.`;
 
   const utilityBullets: string[] = [];
+  const topHotspot = heatmap.hotspots[0];
   if (topHotspot) {
     utilityBullets.push(
-      `Primary utility density concentrates around ${topHotspot.nearestCallout} (${topHotspot.eventCount} tracked casts across ${matchedRounds} rounds).`
+      `Most utility lands around ${topHotspot.nearestCallout}: ${topHotspot.eventCount} of ${heatmap.sampleCount} casts across ${matchedRounds} rounds.`
     );
   }
   for (const setup of signatureSetups.slice(0, 3)) {
+    const lowN = setup.roundCount < REPORT_THRESHOLDS.lowSetupRounds ? " (low n)" : "";
     utilityBullets.push(
-      `${setup.label}: deployed in ${setup.frequencyPct}% of rounds (${setup.roundCount}/${matchedRounds}) at median clock ${formatRoundClock(setup.medianTimestampSec)} (T+${setup.medianTimestampSec}s) using ${setup.abilities.join(", ")} -> ${setup.winRatePct}% opponent win rate.`
+      `${setup.label}${lowN}: used in ${pct(setup.frequencyPct)} of rounds (${setup.roundCount}/${matchedRounds} rounds), median clock ${formatRoundClock(setup.medianTimestampSec)} (T+${setup.medianTimestampSec}s), ${setup.abilities.join(", ")}. ${seriesMeta.teamName} won ${pct(setup.winRatePct)} of those ${setup.roundCount} rounds.`
     );
   }
   if (utilityBullets.length === 0) {
-    utilityBullets.push(
-      "No repeating multi-round utility clusters detected under the active filter set."
-    );
+    utilityBullets.push("No utility setup repeats across enough rounds in this slice.");
   }
 
-  const operatorBullets: string[] = [
-    `Economy trigger: Operator purchases spike at ${operatorProfile.buyTriggerLabel}; overall sniper first-kill rate is ${operatorProfile.overallFirstKillPct}% (${operatorProfile.totalDuels} tracked engagements).`,
-    `Post-shot discipline: sniper repositions after first contact in ${operatorProfile.repositionRatePct}% of duels (predictability index ${operatorProfile.predictabilityIndex}/100).`,
-  ];
-  for (const anchor of operatorProfile.anchors.slice(0, 3)) {
-    const duelWord = anchor.duelCount === 1 ? "engagement" : "engagements";
+  const operatorBullets: string[] = [];
+  if (duels === 0) {
     operatorBullets.push(
-      `Anchor ${anchor.zone} (${anchor.primaryPlayer} on ${anchor.agents.join("/")}): ${anchor.duelCount} ${duelWord}, ${anchor.firstKillWinPct}% first-kill conversion, median peek at clock ${formatRoundClock(anchor.medianPeekSec)} (T+${anchor.medianPeekSec}s).`
+      `No Operator duels recorded. Operator bought in ${operatorProfile.opBuyRounds} of ${operatorProfile.totalRounds} rounds.`
     );
+  } else {
+    operatorBullets.push(
+      `Operator bought in ${pct(operatorProfile.opBuyRatePct)} of rounds (${operatorProfile.opBuyRounds}/${operatorProfile.totalRounds} rounds). First-kill rate ${pct(operatorProfile.overallFirstKillPct)} over ${duels} duels.`
+    );
+    const trigger = operatorProfile.economyCurve.find((b) => b.minCredits === operatorProfile.buyTriggerCredits && b.opRounds > 0);
+    if (trigger) {
+      operatorBullets.push(
+        `Buy trigger: ${trigger.label} team credits, Operator in ${pct(trigger.buyRatePct)} of those rounds (${trigger.opRounds}/${trigger.totalRounds} rounds).`
+      );
+    }
+    operatorBullets.push(
+      `After first contact the sniper repositions in ${pct(operatorProfile.repositionRatePct)} of ${duels} duels.`
+    );
+    if (duels >= REPORT_THRESHOLDS.lowDuels) {
+      operatorBullets.push(
+        `Angle predictability ${operatorProfile.predictabilityIndex}/100 across ${duels} duels (100 = always the same anchor).`
+      );
+    }
+    for (const anchor of operatorProfile.anchors.slice(0, 3)) {
+      operatorBullets.push(
+        `Anchor ${anchor.zone} (${anchor.primaryPlayer} on ${anchor.agents.join("/")}): ${anchor.duelCount} duels, first-kill ${pct(anchor.firstKillWinPct)} of ${anchor.duelCount} duels, median peek ${formatRoundClock(anchor.medianPeekSec)} (T+${anchor.medianPeekSec}s).`
+      );
+    }
   }
 
   const counterBullets: string[] = [];
-  if (counterSim.pins.length > 0) {
+  const simDuels = counterSim.anchorImpacts.reduce((sum, a) => sum + a.duelCount, 0);
+  if (counterSim.pins.length > 0 && simDuels > 0) {
     counterBullets.push(counterSim.tacticalVerdict);
     counterBullets.push(
-      `Aggregate geometric impact: ${counterSim.totalCorridorOccludedPct}% sniper corridor occluded; projected opponent Op first-kill rate drops from ${counterSim.baselineFirstKillPct}% to ${counterSim.projectedFirstKillPct}% (-${counterSim.estimatedFirstKillDropPct} pts).`
+      `Op corridors smoked: ${pct(counterSim.totalCorridorOccludedPct)} (smoke only, weighted by ${simDuels} duels). Projected Op first-kill rate ${pct(counterSim.baselineFirstKillPct)} -> ${pct(counterSim.projectedFirstKillPct)} over the same ${simDuels} duels (model estimate).`
     );
   } else {
+    const topAnchor = operatorProfile.anchors[0];
     if (topAnchor) {
       const targetSec = Math.max(2, topAnchor.medianPeekSec - 3);
       counterBullets.push(
-        `Priority anti-Operator call: deny ${topAnchor.zone} before clock ${formatRoundClock(targetSec)} (T+${targetSec}s) whenever ${seriesMeta.teamName} enters the round above ${operatorProfile.buyTriggerCredits.toLocaleString("en-US")} team credits.`
+        `Deny ${topAnchor.zone} before clock ${formatRoundClock(targetSec)} (T+${targetSec}s) when ${seriesMeta.teamName} can afford the Operator (${operatorProfile.buyTriggerCredits.toLocaleString("en-US")}+ team credits).`
       );
     }
+    const topSetup = signatureSetups[0];
     if (topSetup) {
       counterBullets.push(
-        `Anti-utility timing call: bait or delay ${topSetup.label} around T+${topSetup.medianTimestampSec}s before committing site hit utility.`
+        `Bait or delay ${topSetup.label} around T+${topSetup.medianTimestampSec}s before committing site-hit utility.`
       );
+    }
+    if (counterBullets.length === 0) {
+      counterBullets.push("Not enough repeated setups or Operator anchors in this slice to recommend a counter.");
     }
   }
 
   const sections: CoachBriefingSection[] = [
-    { title: "1. Utility Placement & Signature Setups", bullets: utilityBullets },
-    { title: "2. Operator Tendency & Sniper Profile", bullets: operatorBullets },
-    { title: "3. Actionable Counter-Strat Calls", bullets: counterBullets },
+    { title: "1. Utility setups", bullets: utilityBullets },
+    { title: "2. Operator profile", bullets: operatorBullets },
+    { title: "3. Counter calls", bullets: counterBullets },
   ];
 
   const markdownLines: string[] = [
     `# ${headline}`,
     "",
-    `- **Tournament:** ${seriesMeta.tournament} (${seriesMeta.circuit} | Patch ${seriesMeta.patch})`,
-    `- **Series Reference:** \`${seriesMeta.gridSeriesRef}\``,
+    `- **Scope:** ${scope}`,
+    `- **Events:** ${events} (${seriesMeta.circuit}, patch ${seriesMeta.patch})`,
+    `- **Series reference:** \`${seriesMeta.gridSeriesRef}\``,
     `- **Matchup:** ${seriesMeta.teamName} vs ${seriesMeta.opponentName}`,
-    `- **Filtered Sample:** ${matchedRounds} rounds (${matchedWinRatePct}% opponent win rate)`,
     "",
-    `> ${summary}`,
+    `> ${sourceNote}`,
+    "",
+    summary,
     "",
   ];
-
+  for (const w of warnings) markdownLines.push(`> Caution: ${w}`, "");
   for (const sec of sections) {
     markdownLines.push(`## ${sec.title}`, "");
-    for (const bullet of sec.bullets) {
-      markdownLines.push(`- ${bullet}`);
-    }
+    for (const bullet of sec.bullets) markdownLines.push(`- ${bullet}`);
     markdownLines.push("");
   }
 
   return {
     generatedAt: new Date().toISOString(),
     headline,
+    scope,
+    sourceNote,
     summary,
+    warnings,
     sections,
     markdown: markdownLines.join("\n"),
   };
