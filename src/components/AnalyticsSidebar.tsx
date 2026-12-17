@@ -5,7 +5,6 @@ import {
   Flame,
   GitDiff,
   ShieldCheck,
-  Sparkle,
   Target,
   Trash,
 } from "@phosphor-icons/react";
@@ -57,7 +56,7 @@ function renderDeltaBadge(delta: StageRateDelta) {
     );
   }
   return (
-    <span className="rounded border border-[#1e2c42] bg-[#121c2d] px-1.5 py-0.5 font-mono text-[10px] text-[#9bb0c9]">
+    <span className="rounded border border-[#20242e] bg-[#181b22] px-1.5 py-0.5 font-mono text-[10px] text-[#9aa3b2]">
       No clear shift
     </span>
   );
@@ -98,21 +97,21 @@ export function AnalyticsSidebar({
   const unhitImpactCount = counterSim.anchorImpacts.length - hitImpacts.length;
 
   return (
-    <aside className="order-3 flex h-full flex-col rounded-lg border border-[#1e2c42] bg-[#0d1420]">
+    <aside className="order-3 flex h-full flex-col rounded-md border border-[#20242e] bg-[#111318]">
       {/* Tab Bar */}
-      <div className="grid grid-cols-4 border-b border-[#1e2c42] bg-[#0a101a] p-1">
+      <div className="grid grid-cols-4 border-b border-[#20242e] bg-[#0c0e13] p-1">
         <button
           type="button"
           onClick={() => onChangeTab("utility")}
           className={`flex items-center justify-center gap-1 rounded px-1 py-2 text-[11px] font-semibold transition ${
             activeTab === "utility"
-              ? "bg-[#121c2d] text-[#00aeef]"
-              : "text-[#9bb0c9] hover:text-white"
+              ? "bg-[#181b22] text-[#00aeef]"
+              : "text-[#9aa3b2] hover:text-[#edf1f7]"
           }`}
         >
           <Flame size={13} weight="bold" />
           <span>Setups</span>
-          <span className="font-mono text-[10px] text-[#687f9c]">
+          <span className="font-mono text-[10px] text-[#6b7485]">
             {signatureSetups.length}
           </span>
         </button>
@@ -122,13 +121,13 @@ export function AnalyticsSidebar({
           onClick={() => onChangeTab("operator")}
           className={`flex items-center justify-center gap-1 rounded px-1 py-2 text-[11px] font-semibold transition ${
             activeTab === "operator"
-              ? "bg-[#121c2d] text-[#f59e0b]"
-              : "text-[#9bb0c9] hover:text-white"
+              ? "bg-[#181b22] text-[#f59e0b]"
+              : "text-[#9aa3b2] hover:text-[#edf1f7]"
           }`}
         >
           <Crosshair size={13} weight="bold" />
           <span>Operator</span>
-          <span className="font-mono text-[10px] text-[#687f9c]">
+          <span className="font-mono text-[10px] text-[#6b7485]">
             {operatorProfile.anchors.length}
           </span>
         </button>
@@ -138,13 +137,13 @@ export function AnalyticsSidebar({
           onClick={() => onChangeTab("counter")}
           className={`flex items-center justify-center gap-1 rounded px-1 py-2 text-[11px] font-semibold transition ${
             activeTab === "counter"
-              ? "bg-[#121c2d] text-[#10b981]"
-              : "text-[#9bb0c9] hover:text-white"
+              ? "bg-[#181b22] text-[#10b981]"
+              : "text-[#9aa3b2] hover:text-[#edf1f7]"
           }`}
         >
           <ShieldCheck size={13} weight="bold" />
           <span>Counter</span>
-          <span className="font-mono text-[10px] text-[#687f9c]">
+          <span className="font-mono text-[10px] text-[#6b7485]">
             {counterPins.length}
           </span>
         </button>
@@ -155,13 +154,13 @@ export function AnalyticsSidebar({
           title="Stage-to-stage habit stability across tournament events"
           className={`flex items-center justify-center gap-1 rounded px-1 py-2 text-[11px] font-semibold transition ${
             activeTab === "shift"
-              ? "bg-[#121c2d] text-[#38bdf8]"
-              : "text-[#9bb0c9] hover:text-white"
+              ? "bg-[#181b22] text-[#38bdf8]"
+              : "text-[#9aa3b2] hover:text-[#edf1f7]"
           }`}
         >
           <GitDiff size={13} weight="bold" />
           <span>Shift</span>
-          <span className="font-mono text-[10px] text-[#687f9c]">
+          <span className="font-mono text-[10px] text-[#6b7485]">
             {shiftCount}
           </span>
         </button>
@@ -173,18 +172,18 @@ export function AnalyticsSidebar({
           <>
             <div className="flex items-center justify-between">
               <h2
-                className="text-xs font-semibold uppercase tracking-wider text-[#9bb0c9]"
+                className="text-xs font-semibold uppercase tracking-wider text-[#9aa3b2]"
                 title="Repeated multi-ability combinations grouped via spatio-temporal DBSCAN clustering"
               >
                 Repeated Setups
               </h2>
-              <span className="font-mono text-[11px] text-[#687f9c]">
+              <span className="font-mono text-[11px] text-[#6b7485]">
                 n={heatmap.sampleCount} casts
               </span>
             </div>
 
             {signatureSetups.length === 0 ? (
-              <div className="rounded border border-dashed border-[#2d4263] bg-[#090f19] p-4 text-xs text-[#9bb0c9]">
+              <div className="rounded border border-dashed border-[#2d3342] bg-[#0c0e13] p-4 text-xs text-[#9aa3b2]">
                 No multi-round utility setups match this filter slice. Broaden
                 the economy tier, agent filter, or round clock to detect
                 repeating setups.
@@ -198,7 +197,7 @@ export function AnalyticsSidebar({
                       ? "text-[#10b981]"
                       : setup.winRatePct < 45
                         ? "text-[#f43f5e]"
-                        : "text-[#cbd5e1]"
+                        : "text-[#d0d6e0]"
                     : setup.winRatePct >= 55
                       ? "text-[#f43f5e]"
                       : "text-[#10b981]";
@@ -211,19 +210,22 @@ export function AnalyticsSidebar({
                       className={`w-full rounded-md border p-3 text-left transition ${
                         isSelected
                           ? "border-[#00aeef] bg-[#00aeef]/10"
-                          : "border-[#1e2c42] bg-[#090f19] hover:border-[#2d4263]"
+                          : "border-[#20242e] bg-[#0c0e13] hover:border-[#2d3342]"
                       }`}
                     >
                       <div className="flex items-start justify-between gap-2">
-                        <div className="text-sm font-semibold text-white">
+                        <div className="text-sm font-semibold text-[#edf1f7]">
                           {setup.label}
                         </div>
-                        <span className="shrink-0 rounded bg-[#121c2d] px-1.5 py-0.5 font-mono text-[11px] font-semibold text-[#00aeef]">
-                          {setup.frequencyPct}% freq
+                        <span className="shrink-0 font-mono text-[11px] font-semibold text-[#00aeef]">
+                          {setup.frequencyPct}%
+                          <span className="ml-0.5 text-[9px] font-normal text-[#6b7485]">
+                            rds
+                          </span>
                         </span>
                       </div>
 
-                      <div className="mt-1.5 flex flex-wrap items-center gap-2 font-mono text-[11px] text-[#9bb0c9]">
+                      <div className="mt-1.5 flex flex-wrap items-center gap-2 font-mono text-[11px] text-[#9aa3b2]">
                         <span>
                           Clock {formatRoundClock(setup.medianTimestampSec)} (T+
                           {setup.medianTimestampSec}s)
@@ -240,7 +242,7 @@ export function AnalyticsSidebar({
                         {setup.abilities.map((ab) => (
                           <span
                             key={ab}
-                            className="rounded border border-[#1e2c42] bg-[#0d1420] px-1.5 py-0.5 text-[10px] text-[#cbd5e1]"
+                            className="rounded bg-[#181b22] px-1.5 py-0.5 text-[10px] text-[#b4bccb]"
                           >
                             {ab}
                           </span>
@@ -253,15 +255,15 @@ export function AnalyticsSidebar({
             )}
 
             {/* Density Hotspot Peaks */}
-            <div className="border-t border-[#1e2c42] pt-3">
+            <div className="border-t border-[#20242e] pt-3">
               <h3
-                className="mb-2 text-xs font-semibold uppercase tracking-wider text-[#9bb0c9]"
+                className="mb-2 text-xs font-semibold uppercase tracking-wider text-[#9aa3b2]"
                 title="Computed with 2D Gaussian Kernel Density Estimation (KDE)"
               >
                 Top Utility Zones
               </h3>
               {heatmap.hotspots.length === 0 ? (
-                <p className="text-xs text-[#687f9c]">
+                <p className="text-xs text-[#6b7485]">
                   No density peaks in current slice.
                 </p>
               ) : (
@@ -269,9 +271,9 @@ export function AnalyticsSidebar({
                   {heatmap.hotspots.map((spot, idx) => (
                     <div
                       key={`${spot.nearestCallout}-${idx}`}
-                      className="flex items-center justify-between rounded border border-[#1e2c42] bg-[#090f19] px-2.5 py-1.5 text-xs"
+                      className="flex items-center justify-between rounded border border-[#20242e] bg-[#0c0e13] px-2.5 py-1.5 text-xs"
                     >
-                      <span className="font-medium text-white">
+                      <span className="font-medium text-[#edf1f7]">
                         #{idx + 1} {spot.nearestCallout}
                       </span>
                       <span className="font-mono text-[11px] text-[#00aeef]">
@@ -289,65 +291,65 @@ export function AnalyticsSidebar({
           <>
             {/* Sniper Summary Metrics */}
             <div className="grid grid-cols-2 gap-2">
-              <div className="rounded border border-[#1e2c42] bg-[#090f19] p-2.5">
-                <div className="text-[11px] text-[#9bb0c9]">Op Buy Rate</div>
-                <div className="mt-0.5 font-mono text-lg font-bold text-white">
+              <div className="rounded border border-[#20242e] bg-[#0c0e13] p-2.5">
+                <div className="text-[11px] text-[#9aa3b2]">Op Buy Rate</div>
+                <div className="mt-0.5 font-mono text-lg font-bold text-[#edf1f7]">
                   {operatorProfile.opBuyRatePct}%
                 </div>
-                <div className="font-mono text-[10px] text-[#687f9c]">
+                <div className="font-mono text-[10px] text-[#6b7485]">
                   {operatorProfile.opBuyRounds}/{operatorProfile.totalRounds} rds
                 </div>
               </div>
 
-              <div className="rounded border border-[#1e2c42] bg-[#090f19] p-2.5">
-                <div className="text-[11px] text-[#9bb0c9]">First-Kill Rate</div>
+              <div className="rounded border border-[#20242e] bg-[#0c0e13] p-2.5">
+                <div className="text-[11px] text-[#9aa3b2]">First-Kill Rate</div>
                 <div
                   className={`mt-0.5 font-mono text-lg font-bold ${
-                    lowDuels ? "text-[#9bb0c9]" : "text-[#f43f5e]"
+                    lowDuels ? "text-[#9aa3b2]" : "text-[#f43f5e]"
                   }`}
                 >
                   {lowDuels ? "-" : `${operatorProfile.overallFirstKillPct}%`}
                 </div>
-                <div className="font-mono text-[10px] text-[#687f9c]">
+                <div className="font-mono text-[10px] text-[#6b7485]">
                   {lowDuels
                     ? `${operatorProfile.totalDuels} duels (low n <10)`
                     : `${operatorProfile.totalDuels} Op duels`}
                 </div>
               </div>
 
-              <div className="rounded border border-[#1e2c42] bg-[#090f19] p-2.5">
-                <div className="text-[11px] text-[#9bb0c9]">Reposition Rate</div>
+              <div className="rounded border border-[#20242e] bg-[#0c0e13] p-2.5">
+                <div className="text-[11px] text-[#9aa3b2]">Reposition Rate</div>
                 <div
                   className={`mt-0.5 font-mono text-base font-bold ${
-                    lowDuels ? "text-[#9bb0c9]" : "text-[#f59e0b]"
+                    lowDuels ? "text-[#9aa3b2]" : "text-[#f59e0b]"
                   }`}
                 >
                   {lowDuels ? "-" : `${operatorProfile.repositionRatePct}%`}
                 </div>
                 {lowDuels ? (
-                  <div className="font-mono text-[10px] text-[#687f9c]">low n</div>
+                  <div className="font-mono text-[10px] text-[#6b7485]">low n</div>
                 ) : null}
               </div>
 
-              <div className="rounded border border-[#1e2c42] bg-[#090f19] p-2.5">
-                <div className="text-[11px] text-[#9bb0c9]">Angle Predictability</div>
+              <div className="rounded border border-[#20242e] bg-[#0c0e13] p-2.5">
+                <div className="text-[11px] text-[#9aa3b2]">Angle Predictability</div>
                 <div
                   className={`mt-0.5 font-mono text-base font-bold ${
-                    lowDuels ? "text-[#9bb0c9]" : "text-[#00aeef]"
+                    lowDuels ? "text-[#9aa3b2]" : "text-[#00aeef]"
                   }`}
                 >
                   {lowDuels ? "-" : `${operatorProfile.predictabilityIndex}/100`}
                 </div>
                 {lowDuels ? (
-                  <div className="font-mono text-[10px] text-[#687f9c]">low n</div>
+                  <div className="font-mono text-[10px] text-[#6b7485]">low n</div>
                 ) : null}
               </div>
             </div>
 
             {/* Economy Buy-Trigger Curve */}
-            <div className="rounded border border-[#1e2c42] bg-[#090f19] p-3">
+            <div className="rounded border border-[#20242e] bg-[#0c0e13] p-3">
               <div className="flex items-center justify-between gap-2">
-                <h3 className="text-xs font-semibold uppercase tracking-wider text-[#9bb0c9]">
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-[#9aa3b2]">
                   Economy Buy-Trigger Curve
                 </h3>
                 <span className="font-mono text-[10px] text-[#f59e0b]">
@@ -359,12 +361,12 @@ export function AnalyticsSidebar({
                 {operatorProfile.economyCurve.map((bucket) => (
                   <div key={bucket.label} className="space-y-1">
                     <div className="flex justify-between font-mono text-[11px]">
-                      <span className="text-[#cbd5e1]">{bucket.label} cr</span>
-                      <span className="text-[#9bb0c9]">
+                      <span className="text-[#d0d6e0]">{bucket.label} cr</span>
+                      <span className="text-[#9aa3b2]">
                         {bucket.buyRatePct}% ({bucket.opRounds}/{bucket.totalRounds})
                       </span>
                     </div>
-                    <div className="h-1.5 w-full overflow-hidden rounded bg-[#162235]">
+                    <div className="h-1.5 w-full overflow-hidden rounded bg-[#1c202a]">
                       <div
                         style={{ width: `${Math.min(100, bucket.buyRatePct)}%` }}
                         className={`h-full rounded ${
@@ -379,16 +381,16 @@ export function AnalyticsSidebar({
               </div>
             </div>
 
-              {/* Sniper Positions */}
+              {/* Operator Positions */}
               <div className="space-y-2">
                 <h3
-                  className="text-xs font-semibold uppercase tracking-wider text-[#9bb0c9]"
+                  className="text-xs font-semibold uppercase tracking-wider text-[#9aa3b2]"
                   title="Computed using wall-occluded raycast visibility cones"
                 >
-                  Sniper Positions{sniperHeadingSuffix} (Click to Focus)
+                  Operator Positions{sniperHeadingSuffix}
                 </h3>
               {operatorProfile.anchors.length === 0 ? (
-                <div className="rounded border border-dashed border-[#2d4263] bg-[#090f19] p-3 text-xs text-[#9bb0c9]">
+                <div className="rounded border border-dashed border-[#2d3342] bg-[#0c0e13] p-3 text-xs text-[#9aa3b2]">
                   No Operator duels found under the active filters.
                 </div>
               ) : (
@@ -405,22 +407,22 @@ export function AnalyticsSidebar({
                       className={`w-full rounded-md border p-3 text-left transition ${
                         isSelected
                           ? "border-[#f59e0b] bg-[#f59e0b]/10"
-                          : "border-[#1e2c42] bg-[#090f19] hover:border-[#2d4263]"
+                          : "border-[#20242e] bg-[#0c0e13] hover:border-[#2d3342]"
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-sm font-semibold text-white">
+                        <span className="text-sm font-semibold text-[#edf1f7]">
                           {anchor.zone}
                         </span>
                         <span className="rounded bg-[#f43f5e]/15 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-[#fb7185]">
                           Threat {anchor.threatScore}
                         </span>
                       </div>
-                      <div className="mt-1 font-mono text-[11px] text-[#9bb0c9]">
+                      <div className="mt-1 font-mono text-[11px] text-[#9aa3b2]">
                         {anchor.primaryPlayer} ({anchor.agents.join("/")}) ·{" "}
                         {anchor.duelCount} duels · {anchor.firstKillWinPct}% FK
                       </div>
-                      <div className="mt-1 font-mono text-[10px] text-[#687f9c]">
+                      <div className="mt-1 font-mono text-[10px] text-[#6b7485]">
                         Median peek {formatRoundClock(anchor.medianPeekSec)} (T+
                         {anchor.medianPeekSec}s) · Reposition{" "}
                         {anchor.repositionRatePct}%
@@ -436,7 +438,7 @@ export function AnalyticsSidebar({
         {activeTab === "counter" && (
           <>
             {isSelfScout ? (
-              <p className="rounded border border-[#00aeef]/30 bg-[#00aeef]/10 px-2.5 py-2 text-[11px] leading-relaxed text-[#bae6fd]">
+              <p className="rounded border border-[#00aeef]/30 bg-[#00aeef]/8 px-2.5 py-2 text-[11px] leading-relaxed text-[#bae6fd]">
                 Self-scout stress test: simulate how opponents can smoke{" "}
                 {analysis.seriesMeta.teamName}&apos;s top sniper corridors.
               </p>
@@ -447,16 +449,16 @@ export function AnalyticsSidebar({
                 type="button"
                 onClick={onAutoCounter}
                 disabled={operatorProfile.anchors.length === 0}
-                className="flex flex-1 items-center justify-center gap-1.5 rounded border border-[#10b981] bg-[#10b981]/15 px-3 py-2 text-xs font-semibold text-[#34d399] transition hover:bg-[#10b981]/25 disabled:cursor-not-allowed disabled:opacity-40"
+                className="flex flex-1 items-center justify-center gap-1.5 rounded border border-[#10b981]/45 bg-[#10b981]/10 px-3 py-2 text-xs font-semibold text-[#34d399] transition hover:bg-[#10b981]/20 disabled:cursor-not-allowed disabled:opacity-40"
               >
-                <Sparkle size={14} weight="bold" />
+                <Target size={14} weight="bold" />
                 <span>Auto-Counter Top Op</span>
               </button>
               {counterPins.length > 0 && (
                 <button
                   type="button"
                   onClick={onClearPins}
-                  className="rounded border border-[#2d4263] bg-[#090f19] px-2.5 py-2 text-xs text-[#9bb0c9] transition hover:border-[#f43f5e] hover:text-[#fb7185]"
+                  className="rounded border border-[#2d3342] bg-[#0c0e13] px-2.5 py-2 text-xs text-[#9aa3b2] transition hover:border-[#f43f5e] hover:text-[#fb7185]"
                 >
                   Clear
                 </button>
@@ -464,38 +466,38 @@ export function AnalyticsSidebar({
             </div>
 
             {/* Live Occlusion Delta Panel */}
-            <div className="rounded-md border border-[#1e2c42] bg-[#090f19] p-3">
+            <div className="rounded-md border border-[#20242e] bg-[#0c0e13] p-3">
               <div className="grid grid-cols-2 gap-2.5">
                 <div>
-                  <div className="text-[11px] text-[#9bb0c9]">
+                  <div className="text-[11px] text-[#9aa3b2]">
                     Op Corridors Smoked
                   </div>
                   <div
                     className={`font-mono text-xl font-bold ${
-                      counterPins.length === 0 ? "text-[#9bb0c9]" : "text-[#10b981]"
+                      counterPins.length === 0 ? "text-[#9aa3b2]" : "text-[#10b981]"
                     }`}
                   >
                     {counterPins.length === 0
                       ? "-"
                       : `${counterSim.totalCorridorOccludedPct}%`}
                   </div>
-                  <div className="font-mono text-[10px] text-[#889eb8]">
+                  <div className="font-mono text-[10px] text-[#828b9c]">
                     {counterPins.length === 0
                       ? "no pins placed"
                       : "smoke only, duel-weighted"}
                   </div>
                 </div>
                 <div>
-                  <div className="text-[11px] text-[#9bb0c9]">
+                  <div className="text-[11px] text-[#9aa3b2]">
                     Projected Op First-Kill
                   </div>
-                  <div className="font-mono text-base font-bold text-white">
+                  <div className="font-mono text-base font-bold text-[#edf1f7]">
                     {counterSim.baselineFirstKillPct}%{" "}
                     <span className="whitespace-nowrap text-[#10b981]">
                       -&gt; {counterSim.projectedFirstKillPct}%
                     </span>
                   </div>
-                  <div className="font-mono text-[10px] text-[#889eb8]">
+                  <div className="font-mono text-[10px] text-[#828b9c]">
                     <div className="whitespace-nowrap">{anchoredDuels} anchored duels</div>
                     {counterSim.estimatedFirstKillDropPct > 0 ? (
                       <div className="whitespace-nowrap text-[#34d399]">
@@ -506,7 +508,7 @@ export function AnalyticsSidebar({
                 </div>
               </div>
 
-              <div className="mt-3 rounded border border-[#1e2c42] bg-[#0d1420] p-2.5 text-xs leading-relaxed text-[#cbd5e1]">
+              <div className="mt-3 rounded border border-[#20242e] bg-[#111318] p-2.5 text-xs leading-relaxed text-[#d0d6e0]">
                 {counterSim.tacticalVerdict}
               </div>
             </div>
@@ -514,14 +516,14 @@ export function AnalyticsSidebar({
             {/* Per-Anchor Impact */}
             {counterSim.anchorImpacts.length > 0 && (
               <div className="space-y-2">
-                <h3 className="text-xs font-semibold uppercase tracking-wider text-[#9bb0c9]">
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-[#9aa3b2]">
                   Per-Anchor Combined Denial
                 </h3>
-                <p className="font-mono text-[10px] text-[#889eb8]">
+                <p className="font-mono text-[10px] text-[#828b9c]">
                   Smoke + flash + recon on covered anchors, capped at 94%.
                 </p>
                 {hitImpacts.length === 0 ? (
-                  <div className="rounded border border-[#1e2c42] bg-[#090f19] p-2.5 text-xs text-[#9bb0c9]">
+                  <div className="rounded border border-[#20242e] bg-[#0c0e13] p-2.5 text-xs text-[#9aa3b2]">
                     0 of {counterSim.anchorImpacts.length} anchors reached by current pins.
                   </div>
                 ) : (
@@ -529,17 +531,17 @@ export function AnalyticsSidebar({
                     {hitImpacts.map((imp) => (
                       <div
                         key={imp.anchorId}
-                        className="rounded border border-[#1e2c42] bg-[#090f19] p-2.5"
+                        className="rounded border border-[#20242e] bg-[#0c0e13] p-2.5"
                       >
                         <div className="flex items-center justify-between text-xs">
-                          <span className="font-semibold text-white">
+                          <span className="font-semibold text-[#edf1f7]">
                             {imp.zone} ({imp.player})
                           </span>
                           <span className="font-mono font-semibold text-[#10b981]">
                             {imp.combinedMitigationPct}% combined · {imp.duelCount} duels
                           </span>
                         </div>
-                        <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded bg-[#162235]">
+                        <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded bg-[#1c202a]">
                           <div
                             style={{
                               width: `${Math.min(100, imp.combinedMitigationPct)}%`,
@@ -547,7 +549,7 @@ export function AnalyticsSidebar({
                             className="h-full rounded bg-[#10b981]"
                           />
                         </div>
-                        <div className="mt-1.5 flex flex-wrap gap-2 font-mono text-[10px] text-[#9bb0c9]">
+                        <div className="mt-1.5 flex flex-wrap gap-2 font-mono text-[10px] text-[#9aa3b2]">
                           <span>Smoke {imp.smokeOccludedPct}%</span>
                           <span>Flash {imp.flashDisruptionPct}%</span>
                           <span>Recon {imp.reconCoveragePct}%</span>
@@ -558,7 +560,7 @@ export function AnalyticsSidebar({
                       </div>
                     ))}
                     {unhitImpactCount > 0 && (
-                      <p className="rounded border border-[#1e2c42] bg-[#090f19] px-2.5 py-1.5 font-mono text-[10px] text-[#889eb8]">
+                      <p className="rounded border border-[#20242e] bg-[#0c0e13] px-2.5 py-1.5 font-mono text-[10px] text-[#828b9c]">
                         {unhitImpactCount} other anchor(s) not covered by current pins.
                       </p>
                     )}
@@ -569,11 +571,11 @@ export function AnalyticsSidebar({
 
             {/* Active Deployed Pins */}
             <div className="space-y-1.5">
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-[#9bb0c9]">
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-[#9aa3b2]">
                 Deployed Counter Pins ({counterPins.length})
               </h3>
               {counterPins.length === 0 ? (
-                <div className="flex items-center gap-2 rounded border border-dashed border-[#2d4263] bg-[#090f19] p-3 text-xs text-[#9bb0c9]">
+                <div className="flex items-center gap-2 rounded border border-dashed border-[#2d3342] bg-[#0c0e13] p-3 text-xs text-[#9aa3b2]">
                   <Target size={16} className="shrink-0 text-[#00aeef]" />
                   <span>
                     Select Smoke, Flash, or Recon in the left rail and click on
@@ -584,13 +586,13 @@ export function AnalyticsSidebar({
                 counterPins.map((pin) => (
                   <div
                     key={pin.id}
-                    className="flex items-center justify-between rounded border border-[#1e2c42] bg-[#090f19] px-2.5 py-2 text-xs"
+                    className="flex items-center justify-between rounded border border-[#20242e] bg-[#0c0e13] px-2.5 py-2 text-xs"
                   >
                     <div>
-                      <span className="font-mono font-semibold uppercase text-white">
+                      <span className="font-mono font-semibold uppercase text-[#edf1f7]">
                         {pin.kind}
                       </span>{" "}
-                      <span className="font-mono text-[11px] text-[#9bb0c9]">
+                      <span className="font-mono text-[11px] text-[#9aa3b2]">
                         ({pin.x.toFixed(2)}, {pin.y.toFixed(2)}) · T+
                         {pin.deployTimeSec}s
                       </span>
@@ -599,7 +601,7 @@ export function AnalyticsSidebar({
                       type="button"
                       onClick={() => onRemovePin(pin.id)}
                       aria-label={`Remove ${pin.kind} pin`}
-                      className="rounded p-1 text-[#9bb0c9] transition hover:bg-[#f43f5e]/15 hover:text-[#fb7185]"
+                      className="rounded p-1 text-[#9aa3b2] transition hover:bg-[#f43f5e]/15 hover:text-[#fb7185]"
                     >
                       <Trash size={14} />
                     </button>
@@ -613,17 +615,17 @@ export function AnalyticsSidebar({
         {activeTab === "shift" && (
           <div className="space-y-3" data-testid="stage-shift-panel">
             <div className="flex items-center justify-between">
-              <h2 className="text-xs font-semibold uppercase tracking-wider text-[#9bb0c9]">
-                Habit Stability Across Stages
+              <h2 className="text-xs font-semibold uppercase tracking-wider text-[#9aa3b2]">
+                Stage Stability
               </h2>
-              <span className="font-mono text-[10px] text-[#687f9c]">
+              <span className="font-mono text-[10px] text-[#6b7485]">
                 {analysis.seriesMeta.mapId.toUpperCase()}
               </span>
             </div>
 
             {!stageShift || stageShift.status === "single-stage" ? (
-              <div className="rounded border border-dashed border-[#2d4263] bg-[#090f19] p-3 text-xs leading-relaxed text-[#9bb0c9]">
-                <p className="font-semibold text-white">Single-stage profile</p>
+              <div className="rounded border border-dashed border-[#2d3342] bg-[#0c0e13] p-3 text-xs leading-relaxed text-[#9aa3b2]">
+                <p className="font-semibold text-[#edf1f7]">Single-stage profile</p>
                 <p className="mt-1">
                   {stageShift?.reason ??
                     "At least two qualifying tournament stages are required to compare evolution across events."}
@@ -631,8 +633,8 @@ export function AnalyticsSidebar({
               </div>
             ) : (
               <>
-                <div className="rounded border border-[#1e2c42] bg-[#090f19] p-2.5 text-[11px]">
-                  <div className="font-mono text-[10px] uppercase tracking-wider text-[#687f9c]">
+                <div className="rounded border border-[#20242e] bg-[#0c0e13] p-2.5 text-[11px]">
+                  <div className="font-mono text-[10px] uppercase tracking-wider text-[#6b7485]">
                     Chronological Stage Window
                   </div>
                   <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
@@ -646,10 +648,10 @@ export function AnalyticsSidebar({
                           onClick={() => onSelectStage?.(st.name)}
                           className={`rounded border px-2 py-0.5 font-mono text-[10px] transition ${
                             isTo
-                              ? "border-[#00aeef] bg-[#00aeef]/15 text-[#38bdf8]"
+                              ? "border-[#00aeef] bg-[#00aeef]/14 text-[#38bdf8]"
                               : isFrom
-                                ? "border-[#f59e0b]/60 bg-[#f59e0b]/10 text-[#fbbf24]"
-                                : "border-[#1e2c42] bg-[#0d1420] text-[#9bb0c9] hover:text-white"
+                                ? "border-[#f59e0b]/55 bg-[#f59e0b]/10 text-[#fbbf24]"
+                                : "border-[#20242e] bg-[#111318] text-[#9aa3b2] hover:text-[#edf1f7]"
                           }`}
                         >
                           {idx + 1}. {st.name} ({st.rounds} rds)
@@ -657,8 +659,8 @@ export function AnalyticsSidebar({
                       );
                     })}
                   </div>
-                  <div className="mt-2 font-mono text-[10px] text-[#9bb0c9]">
-                    <span className="uppercase text-[#889eb8]">
+                  <div className="mt-2 font-mono text-[10px] text-[#9aa3b2]">
+                    <span className="uppercase text-[#828b9c]">
                       {stageShift.side === "all" ? "Both sides" : `${stageShift.side} side`}:
                     </span>{" "}
                     <span className="text-[#fbbf24]">
@@ -678,32 +680,32 @@ export function AnalyticsSidebar({
                 </div>
 
                 {/* Compact 3-Row Gated Metric Comparison Table */}
-                <div className="overflow-hidden rounded border border-[#1e2c42] bg-[#090f19]">
+                <div className="overflow-hidden rounded border border-[#20242e] bg-[#0c0e13]">
                   <table className="w-full border-collapse text-left text-[11px]">
                     <thead>
-                      <tr className="border-b border-[#1e2c42] bg-[#0a101a] font-mono text-[10px] text-[#889eb8]">
+                      <tr className="border-b border-[#20242e] bg-[#111318] font-mono text-[10px] text-[#828b9c]">
                         <th className="px-2.5 py-1.5 font-medium">Metric</th>
                         <th className="px-2 py-1.5 font-medium">Shift</th>
                         <th className="px-2.5 py-1.5 text-right font-medium">Verdict</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-[#162235]">
+                    <tbody className="divide-y divide-[#1c202a]">
                       {[
                         { label: "Win Rate", data: stageShift.winRate, unit: " rds" },
                         { label: "Op Buy", data: stageShift.opBuyRate, unit: " rds" },
                         { label: "Op FK %", data: stageShift.opFirstKillRate, unit: " duels" },
                       ].map((row) => (
                         <tr key={row.label}>
-                          <td className="px-2.5 py-1.5 font-medium text-[#cbd5e1]">
+                          <td className="px-2.5 py-1.5 font-medium text-[#d0d6e0]">
                             {row.label}
                           </td>
-                          <td className="px-2 py-1.5 font-mono text-[10px] text-white">
+                          <td className="px-2 py-1.5 font-mono text-[10px] text-[#edf1f7]">
                             <div>
                               {row.data.fromTotal === 0 || row.data.toTotal === 0
                                 ? "-"
                                 : `${row.data.fromPct}% -> ${row.data.toPct}%`}
                             </div>
-                            <div className="text-[9px] text-[#889eb8]">
+                            <div className="text-[9px] text-[#828b9c]">
                               {row.data.fromCount}/{row.data.fromTotal}
                               {row.unit} -&gt; {row.data.toCount}/{row.data.toTotal}
                               {row.unit}
@@ -720,26 +722,26 @@ export function AnalyticsSidebar({
 
                 {/* Persistent Setups */}
                 <div className="space-y-1.5">
-                  <h3 className="text-xs font-semibold uppercase tracking-wider text-[#9bb0c9]">
+                  <h3 className="text-xs font-semibold uppercase tracking-wider text-[#9aa3b2]">
                     Persistent Habits ({stageShift.persistentSetups.length})
                   </h3>
                   {stageShift.persistentSetups.length === 0 ? (
-                    <p className="rounded border border-[#1e2c42] bg-[#090f19] p-2.5 text-xs text-[#9bb0c9]">
+                    <p className="rounded border border-[#20242e] bg-[#0c0e13] p-2.5 text-xs text-[#9aa3b2]">
                       No identical utility setup met the cluster matching criteria across both stages.
                     </p>
                   ) : (
                     stageShift.persistentSetups.slice(0, 4).map((item, idx) => (
                       <div
                         key={`${item.toLabel}-${idx}`}
-                        className="rounded border border-[#1e2c42] bg-[#090f19] p-2.5 text-xs"
+                        className="rounded border border-[#20242e] bg-[#0c0e13] p-2.5 text-xs"
                       >
                         <div className="flex items-center justify-between gap-2">
-                          <span className="font-semibold text-white">{item.toLabel}</span>
+                          <span className="font-semibold text-[#edf1f7]">{item.toLabel}</span>
                           <span className="font-mono text-[10px] text-[#10b981]">
                             {item.fromFrequencyPct}% -&gt; {item.toFrequencyPct}%
                           </span>
                         </div>
-                        <div className="mt-1 font-mono text-[10px] text-[#9bb0c9]">
+                        <div className="mt-1 font-mono text-[10px] text-[#9aa3b2]">
                           {item.fromRoundCount}/{stageShift.fromRounds} rds -&gt;{" "}
                           {item.toRoundCount}/{stageShift.toRounds} rds
                         </div>
@@ -750,17 +752,17 @@ export function AnalyticsSidebar({
 
                 {/* New vs Below-Threshold Setups */}
                 {(stageShift.newSetups.length > 0 || stageShift.absentSetups.length > 0) && (
-                  <div className="grid grid-cols-1 gap-2 border-t border-[#1e2c42] pt-3">
+                  <div className="grid grid-cols-1 gap-2 border-t border-[#20242e] pt-3">
                     {stageShift.newSetups.length > 0 && (
-                      <div className="rounded border border-[#1e2c42] bg-[#090f19] p-2.5">
+                      <div className="rounded border border-[#20242e] bg-[#0c0e13] p-2.5">
                         <div className="text-[11px] font-semibold text-[#38bdf8]">
                           New in {stageShift.toEvent} ({stageShift.newSetups.length})
                         </div>
                         <ul className="mt-1.5 space-y-1 text-[11px]">
                           {stageShift.newSetups.slice(0, 3).map((s) => (
                             <li key={s.label} className="flex items-baseline justify-between gap-2">
-                              <span className="font-medium text-white">{s.label}</span>
-                              <span className="shrink-0 font-mono text-[10px] text-[#9bb0c9]">
+                              <span className="font-medium text-[#edf1f7]">{s.label}</span>
+                              <span className="shrink-0 font-mono text-[10px] text-[#9aa3b2]">
                                 {s.roundCount} rds ({s.frequencyPct}%)
                               </span>
                             </li>
@@ -769,11 +771,11 @@ export function AnalyticsSidebar({
                       </div>
                     )}
                     {stageShift.absentSetups.length > 0 && (
-                      <div className="rounded border border-[#1e2c42] bg-[#090f19] p-2.5">
+                      <div className="rounded border border-[#20242e] bg-[#0c0e13] p-2.5">
                         <div className="text-[11px] font-semibold text-[#fbbf24]">
                           Not seen &gt;= 3x in {stageShift.toEvent} ({stageShift.absentSetups.length})
                         </div>
-                        <ul className="mt-1 space-y-1 text-[11px] text-[#9bb0c9]">
+                        <ul className="mt-1 space-y-1 text-[11px] text-[#9aa3b2]">
                           {stageShift.absentSetups.slice(0, 3).map((s) => (
                             <li key={s.label}>
                               {s.label} ({s.roundCount} rds in prior stage)
@@ -787,17 +789,17 @@ export function AnalyticsSidebar({
 
                 {/* Operator Anchor Changes */}
                 {stageShift.anchorChanges.length > 0 && (
-                  <div className="space-y-1.5 border-t border-[#1e2c42] pt-3">
-                    <h3 className="text-xs font-semibold uppercase tracking-wider text-[#9bb0c9]">
+                  <div className="space-y-1.5 border-t border-[#20242e] pt-3">
+                    <h3 className="text-xs font-semibold uppercase tracking-wider text-[#9aa3b2]">
                       Sniper Role Continuity
                     </h3>
                     {stageShift.anchorChanges.slice(0, 4).map((anc, idx) => (
                       <div
                         key={`${anc.zone}-${idx}`}
-                        className="flex items-center justify-between rounded border border-[#1e2c42] bg-[#090f19] px-2.5 py-1.5 text-[11px]"
+                        className="flex items-center justify-between rounded border border-[#20242e] bg-[#0c0e13] px-2.5 py-1.5 text-[11px]"
                       >
-                        <span className="font-medium text-white">{anc.zone}</span>
-                        <span className="font-mono text-[10px] text-[#9bb0c9]">
+                        <span className="font-medium text-[#edf1f7]">{anc.zone}</span>
+                        <span className="font-mono text-[10px] text-[#9aa3b2]">
                           {anc.status === "player-changed"
                             ? `${anc.fromPlayer} -> ${anc.toPlayer}`
                             : anc.status === "retained"

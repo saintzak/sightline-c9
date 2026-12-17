@@ -12,23 +12,22 @@ building one.
 
 ## Direction
 
-Tactical analysis console: dark, quiet surfaces, one cyan accent for the selected state and
-primary actions, and colour reserved for meaning (green = denied / good for us, amber = caution
-or Operator threat, rose = danger). The map is the hero; panels around it stay low contrast.
+Tactical analysis console (Obsidian Graphite): neutral dark surfaces (`#0a0b0e` / `#111318`), hairline 1px borders (`#20242e`), one cyan accent (`#00aeef`) reserved for the selected state and primary actions, and semantic color reserved for meaning (emerald = denied / good for us, amber = caution or small sample, rose = Operator threat). The map well stays low contrast; panels around it stay quiet.
 
 ## Tokens
 
 | Role | Value |
 |---|---|
-| Page background | `#070b12` |
-| Panel | `#0d1420` |
-| Inset panel / map well | `#090f19` |
-| Border | `#1e2c42` |
-| Border, strong / inputs | `#2d4263` |
+| Page background | `#0a0b0e` |
+| Panel | `#111318` |
+| Inset panel / map well | `#0c0e13` / `#0b0d12` |
+| Elevated chip / active control | `#181b22` |
+| Border | `#20242e` |
+| Border, strong / inputs | `#2d3342` |
 | Accent (selection, primary action) | `#00aeef` |
-| Text, primary | `#ffffff` / `#cbd5e1` |
-| Text, secondary | `#9bb0c9` |
-| Text, muted / captions | `#687f9c` |
+| Text, primary | `#edf1f7` / `#d0d6e0` |
+| Text, secondary | `#9aa3b2` |
+| Text, muted / captions | `#6b7485` |
 | Success / denied | `#10b981`, light `#34d399` |
 | Caution / Operator / small sample | `#f59e0b`, light `#fbbf24` |
 | Danger | `#f43f5e` |
@@ -54,10 +53,10 @@ Tinted fills use the role colour at 10 % with a 40 % border (`bg-[#00aeef]/10 bo
 
 ## Layout
 
-- Desktop: header (60 px) over a three-column workbench: filters, map, analytics sidebar.
-- Under `lg` (1024 px): header wraps to two rows; the series picker takes its own full-width row. Columns
-  stack; no horizontal page scroll at 390 px.
-- Radius 4-6 px (`rounded`, `rounded-md`); no shadows except the modal.
+- Desktop: compact single-row header over Quick Scout presets and a three-column workbench: flat filter/layer rail (`260px`), unified 4-column telemetry strip over the map canvas, and analytics sidebar (`360px`).
+- Under `lg` (1024 px): header wraps cleanly; center canvas stacks first, left filters second, sidebar third; zero horizontal scroll at `390 px`.
+- Layer toggles use flat interactive rows (disabled cleanly with a `local` chip in snapshot mode); primary metrics sit in one hairline-divided strip rather than separate boxed cards.
+- Radius 4-6 px (`rounded`, `rounded-md`); no shadows except modals.
 
 ## Filters
 

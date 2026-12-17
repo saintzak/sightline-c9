@@ -20,7 +20,7 @@ const jetbrainsMono = localFont({
 export const metadata: Metadata = {
   title: "Sightline | VALORANT & Game Changers Tactical Scouting Workbench",
   description:
-    "2D Gaussian KDE utility heatmaps, raycast Operator sightline profiling, DBSCAN signature setup detection, and interactive counter-strat simulation for VALORANT & Game Changers coaches.",
+    "VALORANT and Game Changers tactical scouting workbench built on GRID match data: test counter-smokes against recorded Operator duels, compare stage habits, and export sample-backed scouting reports.",
 };
 
 export default function RootLayout({
@@ -33,7 +33,7 @@ export default function RootLayout({
       lang="en"
       className={`${spaceGrotesk.variable} ${jetbrainsMono.variable} dark`}
     >
-      <body className="min-h-[100dvh] bg-[#070b12] text-[#eef4fb] selection:bg-[#00aeef]/30 selection:text-white">
+      <body className="min-h-[100dvh] bg-[#0a0b0e] text-[#edf1f7] selection:bg-[#00aeef]/30 selection:text-[#edf1f7]">
         {children}
       </body>
     </html>

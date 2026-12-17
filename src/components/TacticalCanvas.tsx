@@ -313,11 +313,11 @@ export function TacticalCanvas({
 
       const toPx = (v: number) => v * size;
 
-      // 1. Deep dark blueprint backdrop + coordinate grid
-      ctx.fillStyle = "#080d16";
+      // 1. Obsidian map well + subtle reference grid
+      ctx.fillStyle = "#0b0d12";
       ctx.fillRect(0, 0, size, size);
 
-      ctx.strokeStyle = "rgba(30, 44, 66, 0.42)";
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.035)";
       ctx.lineWidth = 1;
       const gridStep = size / 10;
       for (let i = 1; i < 10; i += 1) {
@@ -357,13 +357,13 @@ export function TacticalCanvas({
 
       // 2. Map Floor & Site Zones
       if (layers.blueprint) {
-        ctx.fillStyle = "rgba(15, 24, 38, 0.92)";
+        ctx.fillStyle = "rgba(22, 26, 35, 0.96)";
         ctx.fill(floorPath, fillRule);
 
         // Subtle inner edge tint using floor clip (no polygon offsetting needed)
         ctx.save();
         ctx.clip(floorPath, fillRule);
-        ctx.strokeStyle = "rgba(0, 174, 239, 0.085)";
+        ctx.strokeStyle = "rgba(148, 163, 184, 0.05)";
         ctx.lineWidth = 6;
         ctx.stroke(visualWalls ? wallPath : floorPath);
         ctx.restore();
@@ -548,7 +548,7 @@ export function TacticalCanvas({
       // 6. Architectural Wall Segments
       if (layers.blueprint) {
         ctx.save();
-        ctx.strokeStyle = "#85a3c7";
+        ctx.strokeStyle = "#8e98ab";
         ctx.lineWidth = visualWalls ? 2 : 2.4;
         ctx.lineJoin = "round";
         ctx.lineCap = "round";
@@ -668,7 +668,7 @@ export function TacticalCanvas({
                   ? "rgba(148, 163, 184, 0.48)"
                   : "rgba(148, 163, 184, 0.35)",
             textColor:
-              kind === "site" ? "#38bdf8" : kind === "spawn" ? "#cbd5e1" : "#9bb0c9",
+              kind === "site" ? "#38bdf8" : kind === "spawn" ? "#d0d6e0" : "#a6b0c0",
           });
         });
       }
@@ -786,7 +786,7 @@ export function TacticalCanvas({
 
         ctx.save();
         ctx.globalAlpha = lbl.opacity;
-        ctx.fillStyle = "rgba(7, 11, 18, 0.88)";
+        ctx.fillStyle = "rgba(11, 13, 18, 0.90)";
         ctx.beginPath();
         if (typeof ctx.roundRect === "function") {
           ctx.roundRect(lbl.rect.x, lbl.rect.y, lbl.rect.width, lbl.rect.height, 4);
@@ -879,10 +879,14 @@ export function TacticalCanvas({
     }
   };
 
+  const defaultHudLabel = visualWalls
+    ? `${blueprint.name.toUpperCase()} · COMPASS ZONES (GRID)`
+    : `${blueprint.name.toUpperCase()} · SCHEMATIC BLUEPRINT`;
+
   const handlePointerLeave = () => {
     hoverCoordRef.current = null;
     if (hudTextRef.current) {
-      hudTextRef.current.textContent = `${blueprint.name.toUpperCase()} · NORMALIZED GRID [0.000 - 1.000]`;
+      hudTextRef.current.textContent = defaultHudLabel;
     }
     if (toolMode !== "inspect") {
       scheduleOverlayRedraw();
@@ -922,7 +926,7 @@ export function TacticalCanvas({
     <div
       ref={containerRef}
       data-testid="tactical-canvas-wrap"
-      className="relative flex aspect-square max-h-[500px] w-full items-center justify-center overflow-hidden rounded-lg border border-[#1e2c42] bg-[#080d16] xl:max-h-[510px]"
+      className="relative flex aspect-square max-h-[500px] w-full items-center justify-center overflow-hidden rounded-md border border-[#20242e] bg-[#0b0d12] xl:max-h-[510px]"
     >
       <canvas
         ref={canvasRef}
@@ -940,37 +944,24 @@ export function TacticalCanvas({
         className="pointer-events-none absolute inset-0 m-auto"
       />
 
-      {/* Top-left Mode Status Badge */}
-      <div className="pointer-events-none absolute left-3 top-3 flex items-center gap-2 rounded border border-[#1e2c42] bg-[#070b12]/90 px-2.5 py-1 text-[11px] font-medium text-[#cbd5e1]">
-        <span
-          className={`h-2 w-2 rounded-full ${
-            toolMode === "inspect"
-              ? "bg-[#00aeef]"
-              : toolMode === "smoke"
-                ? "bg-[#10b981]"
-                : toolMode === "flash"
-                  ? "bg-[#f59e0b]"
-                  : "bg-[#22d3ee]"
-          }`}
-        />
-        <span className="font-mono uppercase tracking-wider">
-          {toolMode === "inspect"
-            ? "INSPECT MODE · CLICK OP ANCHOR"
-            : `DEPLOY ${toolMode.toUpperCase()} · CLICK MAP TO SIMULATE`}
-        </span>
+      {/* Top-left Mode Status Pill */}
+      <div className="pointer-events-none absolute left-3 top-3 rounded border border-[#20242e] bg-[#0a0b0e]/90 px-2.5 py-1 font-mono text-[10px] font-medium text-[#c5cdd9]">
+        {toolMode === "inspect"
+          ? "Inspect · Click an Operator marker"
+          : `${toolMode.charAt(0).toUpperCase() + toolMode.slice(1)} tool · Click map to place`}
       </div>
 
       {/* Bottom-left Coordinate Telemetry Pill */}
-      <div className="pointer-events-none absolute bottom-3 left-3 rounded border border-[#1e2c42] bg-[#070b12]/90 px-2.5 py-1 font-mono text-[11px] text-[#9bb0c9]">
+      <div className="pointer-events-none absolute bottom-3 left-3 rounded border border-[#20242e] bg-[#0a0b0e]/90 px-2.5 py-1 font-mono text-[10px] text-[#9aa3b2]">
         <span ref={hudTextRef}>
-          {blueprint.name.toUpperCase()} · NORMALIZED GRID [0.000 - 1.000]
+          {defaultHudLabel}
         </span>
       </div>
 
       {/* Bottom-right Mode-Aware Legend */}
       <div
         data-testid="canvas-legend"
-        className="pointer-events-none absolute bottom-3 right-3 hidden items-center gap-3 rounded border border-[#1e2c42] bg-[#070b12]/90 px-2.5 py-1 font-mono text-[10px] text-[#9bb0c9] sm:flex"
+        className="pointer-events-none absolute bottom-3 right-3 hidden items-center gap-3 rounded border border-[#20242e] bg-[#0a0b0e]/90 px-2.5 py-1 font-mono text-[10px] text-[#9aa3b2] sm:flex"
       >
         {isSnapshot ? (
           <span className="flex items-center gap-1.5">

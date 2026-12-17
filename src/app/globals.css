@@ -1,16 +1,17 @@
 @import "tailwindcss";
 
 :root {
-  --bg-canvas: #070b12;
-  --bg-surface: #0d1420;
-  --bg-elevated: #121c2d;
-  --border-subtle: #1e2c42;
-  --border-strong: #2d4263;
-  --text-primary: #eef4fb;
-  --text-secondary: #9bb0c9;
-  --text-muted: #687f9c;
+  --bg-canvas: #0a0b0e;
+  --bg-surface: #111318;
+  --bg-inset: #0c0e13;
+  --bg-elevated: #181b22;
+  --border-subtle: #20242e;
+  --border-strong: #2d3342;
+  --text-primary: #edf1f7;
+  --text-secondary: #9aa3b2;
+  --text-muted: #6b7485;
   --accent-c9: #00aeef;
-  --accent-c9-dim: rgba(0, 174, 239, 0.16);
+  --accent-c9-dim: rgba(0, 174, 239, 0.14);
   --threat-amber: #f59e0b;
   --threat-coral: #f43f5e;
   --counter-emerald: #10b981;
@@ -24,6 +25,17 @@
     font-family: var(--font-space-grotesk), system-ui, -apple-system, sans-serif;
     -webkit-font-smoothing: antialiased;
     color-scheme: dark;
+    caret-color: #00aeef;
+  }
+
+  ::selection {
+    background: rgba(0, 174, 239, 0.28);
+    color: #edf1f7;
+  }
+
+  :focus-visible {
+    outline: 2px solid rgba(0, 174, 239, 0.65);
+    outline-offset: 2px;
   }
 
   code,
@@ -38,23 +50,31 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Custom sleek scrollbar for analyst panels */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
 }
 
 ::-webkit-scrollbar-track {
-  background: #090e17;
+  background: #0d0f14;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #23334c;
+  background: #232834;
   border-radius: 3px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #334b6e;
+  background: #343b4d;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
 }
 
 @media print {

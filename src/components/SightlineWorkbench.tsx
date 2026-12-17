@@ -3,14 +3,14 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Broadcast,
+  CaretDown,
   Crosshair,
   Cursor,
   Database,
-  Eye,
   FileText,
   Cloud,
   Lightning,
-  Sparkle,
+  Target,
 } from "@phosphor-icons/react";
 import type {
   CounterPin,
@@ -395,25 +395,25 @@ export function SightlineWorkbench({
   const meta = analysis.seriesMeta;
 
   return (
-    <div className="flex min-h-[100dvh] flex-col bg-[#070b12] print:min-h-0 print:bg-white">
+    <div className="flex min-h-[100dvh] flex-col bg-[#0a0b0e] print:min-h-0 print:bg-white">
       {/* Top Tactical Command Bar (sticky on desktop only so mobile scrolls cleanly) */}
-      <header className="no-print z-30 border-b border-[#1e2c42] bg-[#080d16]/95 backdrop-blur lg:sticky lg:top-0">
+      <header className="no-print z-30 border-b border-[#20242e] bg-[#0a0b0e]/95 backdrop-blur lg:sticky lg:top-0">
         <div className="mx-auto flex max-w-[1600px] flex-wrap items-center justify-between gap-x-3 gap-y-2 px-4 py-2 lg:h-13 lg:flex-nowrap lg:py-0">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-7 w-7 items-center justify-center rounded border border-[#00aeef]/50 bg-[#00aeef]/15 text-[#00aeef]">
+            <div className="flex h-7 w-7 items-center justify-center rounded border border-[#00aeef]/40 bg-[#00aeef]/10 text-[#00aeef]">
               <Crosshair size={16} weight="bold" />
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <h1 className="text-sm font-bold tracking-tight text-white">
+                <h1 className="text-sm font-bold tracking-tight text-[#edf1f7]">
                   SIGHTLINE
                 </h1>
-                <span className="whitespace-nowrap rounded border border-[#00aeef]/40 bg-[#00aeef]/10 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[#00aeef]">
+                <span className="whitespace-nowrap rounded border border-[#00aeef]/35 bg-[#00aeef]/10 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[#00aeef]">
                   VAL / GC
                 </span>
               </div>
-              <p className="hidden text-[10px] text-[#9bb0c9] sm:block">
-                Utility Intelligence &amp; Operator Sightline Workbench
+              <p className="hidden text-[10px] text-[#9aa3b2] sm:block">
+                VALORANT Scouting
               </p>
             </div>
           </div>
@@ -423,25 +423,32 @@ export function SightlineWorkbench({
             <label htmlFor="series-select" className="sr-only">
               Select tournament series
             </label>
-            <select
-              id="series-select"
-              value={activeSeriesId}
-              onChange={(e) => handleSelectSeries(e.target.value)}
-              className="w-full min-w-0 max-w-xl truncate rounded border border-[#2d4263] bg-[#0d1420] px-3 py-1.5 text-xs font-medium text-white focus:border-[#00aeef] focus:outline-none"
-            >
-              {groupCatalog(catalog).map((group) => (
-                <optgroup key={group.label} label={group.label}>
-                  {group.entries.map((e) => (
-                    <option key={e.seriesId} value={e.seriesId}>
-                      {catalogLabel(e)}
-                    </option>
-                  ))}
-                </optgroup>
-              ))}
-            </select>
+            <div className="relative w-full min-w-0 max-w-xl">
+              <select
+                id="series-select"
+                value={activeSeriesId}
+                onChange={(e) => handleSelectSeries(e.target.value)}
+                className="w-full appearance-none truncate rounded border border-[#2d3342] bg-[#111318] py-1.5 pl-3 pr-8 text-xs font-medium text-[#edf1f7] focus:border-[#00aeef] focus:outline-none"
+              >
+                {groupCatalog(catalog).map((group) => (
+                  <optgroup key={group.label} label={group.label}>
+                    {group.entries.map((e) => (
+                      <option key={e.seriesId} value={e.seriesId}>
+                        {catalogLabel(e)}
+                      </option>
+                    ))}
+                  </optgroup>
+                ))}
+              </select>
+              <CaretDown
+                size={12}
+                weight="bold"
+                className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-[#6b7485]"
+              />
+            </div>
             {isLoadingSeries && (
               <span
-                className="whitespace-nowrap font-mono text-[10px] text-[#9bb0c9]"
+                className="whitespace-nowrap font-mono text-[10px] text-[#9aa3b2]"
                 role="status"
               >
                 loading...
@@ -464,36 +471,30 @@ export function SightlineWorkbench({
               onClick={() => setShowImport(true)}
               aria-label="Import GRID JSONL telemetry"
               title="Import GRID JSONL telemetry"
-              className="flex items-center gap-1.5 whitespace-nowrap rounded border border-[#2d4263] bg-[#0d1420] px-2.5 py-1.5 text-xs font-medium text-[#cbd5e1] transition hover:border-[#00aeef] hover:text-white"
+              className="flex items-center gap-1.5 whitespace-nowrap rounded border border-[#2d3342] bg-[#111318] px-2.5 py-1.5 text-xs font-medium text-[#d0d6e0] transition hover:border-[#00aeef] hover:text-[#edf1f7]"
             >
               <Database size={14} />
-              <span className="hidden md:inline">GRID JSONL</span>
+              <span className="hidden md:inline">Import JSONL</span>
             </button>
             <button
               type="button"
               onClick={() => setShowBriefing(true)}
               className="flex items-center gap-1.5 whitespace-nowrap rounded bg-[#00aeef] px-3 py-1.5 text-xs font-semibold text-[#041019] transition hover:bg-[#38bdf8] active:scale-[0.98]"
             >
-              <span className="rounded bg-[#041019]/15 px-1 font-mono text-[10px] font-bold">
-                3
-              </span>
               <FileText size={14} weight="bold" />
               <span>Coach Briefing</span>
             </button>
           </div>
         </div>
 
-        {/* Step 1: Compact Quick Scout Presets (right fade shows horizontal scroll on narrow mobile) */}
+        {/* Quick Scout Presets (right fade hints horizontal scroll on narrow mobile) */}
         {featuredPresets.length > 0 && (
           <div
             data-testid="quick-scout-bar"
-            className="relative border-t border-[#162235] bg-[#070b12]/90"
+            className="relative border-t border-[#1c202a] bg-[#0a0b0e]/90"
           >
             <div className="mx-auto flex max-w-[1600px] flex-nowrap items-center gap-1.5 overflow-x-auto px-4 py-1.5 pr-10 lg:pr-4">
-              <span className="flex shrink-0 items-center gap-1 whitespace-nowrap font-mono text-[10px] font-semibold uppercase tracking-wider text-[#9bb0c9]">
-                <span className="rounded bg-[#00aeef]/20 px-1 text-[#38bdf8]">
-                  1
-                </span>
+              <span className="shrink-0 whitespace-nowrap font-mono text-[10px] font-semibold uppercase tracking-wider text-[#6b7485]">
                 Quick Scout
               </span>
               {featuredPresets.map((preset) => {
@@ -506,12 +507,12 @@ export function SightlineWorkbench({
                     onClick={() => handleQuickScout(preset)}
                     className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded border px-2 py-0.5 text-[11px] transition ${
                       isActive
-                        ? "border-[#00aeef] bg-[#00aeef]/15 font-semibold text-white"
-                        : "border-[#1e2c42] bg-[#0d1420] text-[#cbd5e1] hover:border-[#2d4263] hover:text-white"
+                        ? "border-[#00aeef] bg-[#00aeef]/14 font-semibold text-[#edf1f7]"
+                        : "border-[#20242e] bg-[#111318] text-[#d0d6e0] hover:border-[#2d3342] hover:text-[#edf1f7]"
                     }`}
                   >
                     <span>{preset.shortLabel}</span>
-                    <span className="font-mono text-[9px] text-[#9bb0c9]">
+                    <span className="font-mono text-[9px] text-[#9aa3b2]">
                       {preset.tag}
                     </span>
                   </button>
@@ -520,57 +521,57 @@ export function SightlineWorkbench({
             </div>
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute inset-y-0 right-0 w-10 bg-gradient-to-l from-[#070b12] via-[#070b12]/80 to-transparent lg:hidden"
+              className="pointer-events-none absolute inset-y-0 right-0 w-10 bg-gradient-to-l from-[#0a0b0e] via-[#0a0b0e]/80 to-transparent lg:hidden"
             />
           </div>
         )}
       </header>
 
-      {/* Main 3-Pane War-Room Grid */}
+      {/* Main 3-Pane Coach Workbench Grid */}
       <main
         data-loaded-series={shownSeriesId}
         className="no-print mx-auto grid w-full max-w-[1600px] flex-1 grid-cols-1 gap-3.5 p-3.5 lg:grid-cols-[260px_minmax(0,1fr)_360px]"
       >
-        {/* Left Control Rail: Tactical Filters + Layers + Sandbox Tools */}
-        <section className="order-2 space-y-3 rounded-lg border border-[#1e2c42] bg-[#0d1420] p-3 lg:order-1">
+        {/* Left Control Rail: Tactical Filters + Counter Tool + Flat Layers */}
+        <section className="order-2 space-y-3 rounded-md border border-[#20242e] bg-[#111318] p-3 lg:order-1">
           {/* Match Context Strip */}
-          <div className="rounded border border-[#1e2c42] bg-[#090f19] p-2.5">
+          <div className="rounded border border-[#20242e] bg-[#0c0e13] p-2.5">
             <div className="flex items-center justify-between gap-1 font-mono text-[10px] text-[#00aeef]">
               <span className="truncate">{meta.circuit.toUpperCase()}</span>
               <div className="flex shrink-0 items-center gap-1">
                 {isSelfScout && (
-                  <span className="rounded border border-[#00aeef]/50 bg-[#00aeef]/15 px-1 text-[#38bdf8]">
+                  <span className="rounded border border-[#00aeef]/45 bg-[#00aeef]/12 px-1 text-[#38bdf8]">
                     SELF-SCOUT
                   </span>
                 )}
                 {shownBundle.entry.source === "simulated" ? (
-                  <span className="rounded border border-[#f59e0b]/50 bg-[#f59e0b]/10 px-1 text-[#fbbf24]">
+                  <span className="rounded border border-[#f59e0b]/45 bg-[#f59e0b]/10 px-1 text-[#fbbf24]">
                     SIMULATED
                   </span>
                 ) : isSnapshot ? (
                   <span
-                    className="rounded border border-[#10b981]/50 bg-[#10b981]/10 px-1 text-[#34d399]"
+                    className="rounded border border-[#10b981]/45 bg-[#10b981]/10 px-1 text-[#34d399]"
                     title="Real GRID results, published as aggregates only"
                   >
                     GRID AGG
                   </span>
                 ) : (
-                  <span className="rounded border border-[#10b981]/50 bg-[#10b981]/10 px-1 text-[#34d399]">
+                  <span className="rounded border border-[#10b981]/45 bg-[#10b981]/10 px-1 text-[#34d399]">
                     GRID DATA
                   </span>
                 )}
               </div>
             </div>
-            <div className="mt-1 text-sm font-bold text-white">
+            <div className="mt-1 text-sm font-bold text-[#edf1f7]">
               {meta.teamName}{" "}
-              <span className="font-normal text-[#687f9c]">vs</span>{" "}
+              <span className="font-normal text-[#6b7485]">vs</span>{" "}
               {meta.opponentName}
             </div>
-            <div className="mt-0.5 font-mono text-[10px] text-[#9bb0c9]">
+            <div className="mt-0.5 font-mono text-[10px] text-[#9aa3b2]">
               {renderSeriesRefTokens(meta.gridSeriesRef)}
             </div>
             <div
-              className="mt-0.5 truncate font-mono text-[10px] text-[#889eb8]"
+              className="mt-0.5 truncate font-mono text-[10px] text-[#828b9c]"
               title={meta.tournament}
             >
               {blueprint.name} · patch {meta.patch}
@@ -579,11 +580,8 @@ export function SightlineWorkbench({
 
           {/* Side Filter */}
           <div className="space-y-1">
-            <span className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#9bb0c9]">
-              <span className="rounded bg-[#00aeef]/20 px-1 font-mono text-[10px] text-[#38bdf8]">
-                2
-              </span>
-              Scouted Side
+            <span className="block text-[11px] font-semibold uppercase tracking-wider text-[#9aa3b2]">
+              Side
             </span>
             <div className="grid grid-cols-3 gap-1">
               {(["defense", "attack", "all"] as Array<Side | "all">).map(
@@ -594,8 +592,8 @@ export function SightlineWorkbench({
                     onClick={() => setFilter((f) => ({ ...f, side }))}
                     className={`rounded py-1 text-xs font-medium capitalize transition ${
                       filter.side === side
-                        ? "border border-[#00aeef] bg-[#00aeef]/15 text-white"
-                        : "border border-[#1e2c42] bg-[#090f19] text-[#9bb0c9] hover:text-white"
+                        ? "border border-[#00aeef] bg-[#00aeef]/14 text-[#edf1f7]"
+                        : "border border-[#20242e] bg-[#0c0e13] text-[#9aa3b2] hover:text-[#edf1f7]"
                     }`}
                   >
                     {side}
@@ -609,28 +607,35 @@ export function SightlineWorkbench({
           <div className="space-y-1">
             <label
               htmlFor="economy-select"
-              className="block text-[11px] font-semibold uppercase tracking-wider text-[#9bb0c9]"
+              className="block text-[11px] font-semibold uppercase tracking-wider text-[#9aa3b2]"
             >
-              Economy Tier
+              Economy
             </label>
-            <select
-              id="economy-select"
-              value={isSnapshot && periodActive ? "all" : filter.economy}
-              disabled={isSnapshot && periodActive}
-              onChange={(e) =>
-                setFilter((f) => ({
-                  ...f,
-                  economy: e.target.value as EconomyTier | "all",
-                }))
-              }
-              className="w-full rounded border border-[#1e2c42] bg-[#090f19] px-2.5 py-1.5 text-xs text-white focus:border-[#00aeef] focus:outline-none disabled:cursor-not-allowed disabled:opacity-40"
-            >
-              <option value="all">All Economies</option>
-              <option value="full_buy">Full Buy (19.5k+)</option>
-              <option value="force">Force / Half Buy</option>
-              <option value="eco">Eco / Save</option>
-              <option value="pistol">Pistol Rounds</option>
-            </select>
+            <div className="relative">
+              <select
+                id="economy-select"
+                value={isSnapshot && periodActive ? "all" : filter.economy}
+                disabled={isSnapshot && periodActive}
+                onChange={(e) =>
+                  setFilter((f) => ({
+                    ...f,
+                    economy: e.target.value as EconomyTier | "all",
+                  }))
+                }
+                className="w-full appearance-none rounded border border-[#20242e] bg-[#0c0e13] py-1.5 pl-2.5 pr-7 text-xs text-[#edf1f7] focus:border-[#00aeef] focus:outline-none disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                <option value="all">All Economies</option>
+                <option value="full_buy">Full Buy (19.5k+)</option>
+                <option value="force">Force / Half Buy</option>
+                <option value="eco">Eco / Save</option>
+                <option value="pistol">Pistol Rounds</option>
+              </select>
+              <CaretDown
+                size={12}
+                weight="bold"
+                className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-[#6b7485]"
+              />
+            </div>
           </div>
 
           {/* Period Filter */}
@@ -638,31 +643,38 @@ export function SightlineWorkbench({
             <div className="space-y-1">
               <label
                 htmlFor="period-select"
-                className="block text-[11px] font-semibold uppercase tracking-wider text-[#9bb0c9]"
+                className="block text-[11px] font-semibold uppercase tracking-wider text-[#9aa3b2]"
               >
-                Period
+                Tournament stage
               </label>
-              <select
-                id="period-select"
-                value={filter.event ?? "all"}
-                onChange={(e) =>
-                  setFilter((f) => ({
-                    ...f,
-                    event: e.target.value,
-                    economy: isSnapshot && e.target.value !== "all" ? "all" : f.economy,
-                  }))
-                }
-                className="w-full min-w-0 rounded border border-[#1e2c42] bg-[#090f19] px-2.5 py-1.5 text-xs text-white focus:border-[#00aeef] focus:outline-none"
-              >
-                <option value="all">All periods ({analysis.availableEvents.reduce((n, e) => n + e.rounds, 0)} rds)</option>
-                {analysis.availableEvents.map((e) => (
-                  <option key={e.name} value={e.name} title={e.name}>
-                    {formatPeriodOption(e.name)} ({e.rounds} rds)
-                  </option>
-                ))}
-              </select>
+              <div className="relative">
+                <select
+                  id="period-select"
+                  value={filter.event ?? "all"}
+                  onChange={(e) =>
+                    setFilter((f) => ({
+                      ...f,
+                      event: e.target.value,
+                      economy: isSnapshot && e.target.value !== "all" ? "all" : f.economy,
+                    }))
+                  }
+                  className="w-full min-w-0 appearance-none rounded border border-[#20242e] bg-[#0c0e13] py-1.5 pl-2.5 pr-7 text-xs text-[#edf1f7] focus:border-[#00aeef] focus:outline-none"
+                >
+                  <option value="all">All periods ({analysis.availableEvents.reduce((n, e) => n + e.rounds, 0)} rds)</option>
+                  {analysis.availableEvents.map((e) => (
+                    <option key={e.name} value={e.name} title={e.name}>
+                      {formatPeriodOption(e.name)} ({e.rounds} rds)
+                    </option>
+                  ))}
+                </select>
+                <CaretDown
+                  size={12}
+                  weight="bold"
+                  className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-[#6b7485]"
+                />
+              </div>
               {isSnapshot && periodActive ? (
-                <p className="font-mono text-[10px] text-[#889eb8]">
+                <p className="font-mono text-[10px] text-[#828b9c]">
                   Period slices cover all economies in aggregate mode.
                 </p>
               ) : null}
@@ -671,69 +683,86 @@ export function SightlineWorkbench({
 
           {/* Agent & Utility Category (hidden in snapshot mode to keep Map Layers above fold) */}
           {isSnapshot ? (
-            <p className="font-mono text-[10px] text-[#889eb8]">
-              Agent, utility &amp; clock filters: local GRID mode (npm run ingest).
+            <p
+              className="font-mono text-[10px] text-[#6b7485]"
+              title="Run npm run ingest locally against the GRID starter pack to enable agent, utility category, and round-clock filters."
+            >
+              Agent, utility &amp; clock filters need local replay data.
             </p>
           ) : (
             <div className="grid grid-cols-2 gap-2">
               <div className="space-y-1">
                 <label
                   htmlFor="agent-select"
-                  className="block text-[11px] font-semibold uppercase tracking-wider text-[#9bb0c9]"
+                  className="block text-[11px] font-semibold uppercase tracking-wider text-[#9aa3b2]"
                 >
                   Agent
                 </label>
-                <select
-                  id="agent-select"
-                  value={filter.agent}
-                  onChange={(e) =>
-                    setFilter((f) => ({ ...f, agent: e.target.value }))
-                  }
-                  className="w-full rounded border border-[#1e2c42] bg-[#090f19] px-2 py-1.5 text-xs text-white focus:border-[#00aeef] focus:outline-none"
-                >
-                  <option value="all">All</option>
-                  {analysis.availableAgents.map((agent) => (
-                    <option key={agent} value={agent}>
-                      {agent}
-                    </option>
-                  ))}
-                </select>
+                <div className="relative">
+                  <select
+                    id="agent-select"
+                    value={filter.agent}
+                    onChange={(e) =>
+                      setFilter((f) => ({ ...f, agent: e.target.value }))
+                    }
+                    className="w-full appearance-none rounded border border-[#20242e] bg-[#0c0e13] py-1.5 pl-2 pr-6 text-xs text-[#edf1f7] focus:border-[#00aeef] focus:outline-none"
+                  >
+                    <option value="all">All</option>
+                    {analysis.availableAgents.map((agent) => (
+                      <option key={agent} value={agent}>
+                        {agent}
+                      </option>
+                    ))}
+                  </select>
+                  <CaretDown
+                    size={11}
+                    weight="bold"
+                    className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-[#6b7485]"
+                  />
+                </div>
               </div>
 
               <div className="space-y-1">
                 <label
                   htmlFor="util-category-select"
-                  className="block text-[11px] font-semibold uppercase tracking-wider text-[#9bb0c9]"
+                  className="block text-[11px] font-semibold uppercase tracking-wider text-[#9aa3b2]"
                 >
                   Utility
                 </label>
-                <select
-                  id="util-category-select"
-                  value={filter.utilityCategory}
-                  onChange={(e) =>
-                    setFilter((f) => ({
-                      ...f,
-                      utilityCategory: e.target.value as UtilityCategory | "all",
-                    }))
-                  }
-                  className="w-full rounded border border-[#1e2c42] bg-[#090f19] px-2 py-1.5 text-xs text-white focus:border-[#00aeef] focus:outline-none"
-                >
-                  <option value="all">All</option>
-                  <option value="smoke">Smokes</option>
-                  <option value="recon">Recon</option>
-                  <option value="flash">Flashes</option>
-                  <option value="sentinel">Sentinel</option>
-                  <option value="molly">Mollies</option>
-                </select>
+                <div className="relative">
+                  <select
+                    id="util-category-select"
+                    value={filter.utilityCategory}
+                    onChange={(e) =>
+                      setFilter((f) => ({
+                        ...f,
+                        utilityCategory: e.target.value as UtilityCategory | "all",
+                      }))
+                    }
+                    className="w-full appearance-none rounded border border-[#20242e] bg-[#0c0e13] py-1.5 pl-2 pr-6 text-xs text-[#edf1f7] focus:border-[#00aeef] focus:outline-none"
+                  >
+                    <option value="all">All</option>
+                    <option value="smoke">Smokes</option>
+                    <option value="recon">Recon</option>
+                    <option value="flash">Flashes</option>
+                    <option value="sentinel">Sentinel</option>
+                    <option value="molly">Mollies</option>
+                  </select>
+                  <CaretDown
+                    size={11}
+                    weight="bold"
+                    className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-[#6b7485]"
+                  />
+                </div>
               </div>
             </div>
           )}
 
           {/* Counter-Strat Sandbox Tools */}
-          <div className="space-y-1.5 border-t border-[#1e2c42] pt-2.5">
+          <div className="space-y-1.5 border-t border-[#20242e] pt-2.5">
             <div className="flex items-center justify-between">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-[#9bb0c9]">
-                Canvas Tool
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-[#9aa3b2]">
+                Counter tool
               </span>
               <button
                 type="button"
@@ -742,8 +771,8 @@ export function SightlineWorkbench({
                 disabled={analysis.operatorProfile.anchors.length === 0}
                 className="flex items-center gap-1 font-mono text-[10px] text-[#34d399] hover:underline disabled:cursor-not-allowed disabled:opacity-40"
               >
-                <Sparkle size={12} />
-                Auto-Pin
+                <Target size={12} weight="bold" />
+                Auto-smoke
               </button>
             </div>
             <div className="grid grid-cols-2 gap-1.5">
@@ -764,8 +793,8 @@ export function SightlineWorkbench({
                     onClick={() => setToolMode(tool.id)}
                     className={`flex items-center gap-1.5 rounded border px-2.5 py-1.5 text-xs font-medium transition ${
                       active
-                        ? "border-[#00aeef] bg-[#00aeef]/15 text-white"
-                        : "border-[#1e2c42] bg-[#090f19] text-[#9bb0c9] hover:border-[#2d4263] hover:text-white"
+                        ? "border-[#00aeef] bg-[#00aeef]/14 text-[#edf1f7]"
+                        : "border-[#20242e] bg-[#0c0e13] text-[#9aa3b2] hover:border-[#2d3342] hover:text-[#edf1f7]"
                     }`}
                   >
                     <Icon size={13} weight="bold" />
@@ -776,11 +805,13 @@ export function SightlineWorkbench({
             </div>
           </div>
 
-          {/* Visual Layer Toggles */}
-          <div className="space-y-1 border-t border-[#1e2c42] pt-2.5">
-            <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#9bb0c9]">
-              <Eye size={13} />
-              <span>Map Layers (Keys 1-5)</span>
+          {/* Flat Map Layer Rows */}
+          <div className="space-y-0.5 border-t border-[#20242e] pt-2.5">
+            <div className="mb-1 flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-[#9aa3b2]">
+              <span>Layers</span>
+              <span className="font-mono text-[10px] font-normal text-[#6b7485]">
+                keys 1-5
+              </span>
             </div>
             {(
               [
@@ -825,10 +856,10 @@ export function SightlineWorkbench({
                       ? "Per-cast trajectories require local GRID replay mode (disabled in aggregate snapshots)"
                       : layer.hint
                   }
-                  className={`flex items-center justify-between rounded border border-[#1e2c42] bg-[#090f19] px-2.5 py-1 text-xs ${
+                  className={`flex items-center justify-between rounded px-2 py-1 text-xs transition ${
                     disabled
-                      ? "cursor-not-allowed text-[#687f9c] opacity-55"
-                      : "cursor-pointer text-[#cbd5e1] hover:border-[#2d4263]"
+                      ? "cursor-not-allowed text-[#6b7485] opacity-50"
+                      : "cursor-pointer text-[#d0d6e0] hover:bg-white/[0.04]"
                   }`}
                 >
                   <span className="flex items-center gap-2">
@@ -848,11 +879,11 @@ export function SightlineWorkbench({
                     <span>{layer.label}</span>
                   </span>
                   {disabled ? (
-                    <span className="rounded bg-[#121c2d] px-1.5 py-0.5 font-mono text-[9px] text-[#687f9c]">
+                    <span className="rounded bg-[#181b22] px-1.5 py-0.5 font-mono text-[9px] text-[#6b7485]">
                       local
                     </span>
                   ) : (
-                    <kbd className="rounded bg-[#121c2d] px-1.5 py-0.5 font-mono text-[10px] text-[#687f9c]">
+                    <kbd className="font-mono text-[10px] text-[#6b7485]">
                       {layer.hot}
                     </kbd>
                   )}
@@ -862,17 +893,17 @@ export function SightlineWorkbench({
           </div>
         </section>
 
-        {/* Center Stage: Live Telemetry KPIs + 2D Tactical Blueprint Canvas + Takeaways/Timeline */}
+        {/* Center Stage: Unified Telemetry Strip + 2D Blueprint Canvas + Takeaways */}
         <section className="order-1 flex flex-col gap-2.5 lg:order-2">
-          {/* 4 Live Computed Telemetry KPIs */}
-          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-            <div className="rounded-lg border border-[#1e2c42] bg-[#0d1420] px-3 py-2">
-              <div className="text-[11px] text-[#9bb0c9]">Filtered Sample</div>
-              <div className="mt-0.5 font-mono text-lg font-bold text-white">
+          {/* Unified 4-Column Hairline-Divided Telemetry Strip */}
+          <div className="grid grid-cols-2 divide-x divide-y divide-[#20242e] overflow-hidden rounded-md border border-[#20242e] bg-[#111318] sm:grid-cols-4 sm:divide-y-0">
+            <div className="px-3 py-2">
+              <div className="text-[11px] text-[#9aa3b2]">Sample</div>
+              <div className="mt-0.5 font-mono text-lg font-bold text-[#edf1f7]">
                 {analysis.matchedRounds}/{analysis.totalRounds}{" "}
-                <span className="text-xs font-normal text-[#889eb8]">rds</span>
+                <span className="text-xs font-normal text-[#828b9c]">rds</span>
               </div>
-              <div className="font-mono text-[10px] text-[#00aeef]">
+              <div className="font-mono text-[10px] text-[#828b9c]">
                 {analysis.matchedWinRatePct}% {meta.teamName} win rate
                 {analysis.matchedRounds > 0 && analysis.matchedRounds < REPORT_THRESHOLDS.smallSampleRounds ? (
                   <span className="ml-1 text-[#fbbf24]">· small sample</span>
@@ -880,47 +911,54 @@ export function SightlineWorkbench({
               </div>
             </div>
 
-            <div className="rounded-lg border border-[#1e2c42] bg-[#0d1420] px-3 py-2">
-              <div className="text-[11px] text-[#9bb0c9]">Tracked Utility</div>
-              <div className="mt-0.5 font-mono text-lg font-bold text-white">
+            <div className="px-3 py-2">
+              <div className="text-[11px] text-[#9aa3b2]">Utility casts</div>
+              <div className="mt-0.5 font-mono text-lg font-bold text-[#edf1f7]">
                 {analysis.heatmap.sampleCount}
               </div>
-              <div className="font-mono text-[10px] text-[#9bb0c9]">
+              <div className="font-mono text-[10px] text-[#828b9c]">
                 {analysis.signatureSetups.length} repeated setups
               </div>
             </div>
 
-            <div className="rounded-lg border border-[#1e2c42] bg-[#0d1420] px-3 py-2">
-              <div className="text-[11px] text-[#9bb0c9]">Op First-Kill %</div>
+            <div className="px-3 py-2">
+              <div className="text-[11px] text-[#9aa3b2]">Op First-Kill %</div>
               {analysis.operatorProfile.totalDuels < REPORT_THRESHOLDS.lowDuels ? (
                 <>
-                  <div className="mt-0.5 font-mono text-lg font-bold text-[#9bb0c9]">
+                  <div className="mt-0.5 font-mono text-lg font-bold text-[#9aa3b2]">
                     -
                   </div>
                   <div className="font-mono text-[10px] text-[#fbbf24]">
-                    {analysis.operatorProfile.totalDuels} duels (low n) · {analysis.operatorProfile.opBuyRatePct}% Op buy
+                    {analysis.operatorProfile.totalDuels} duels (low n){" "}
+                    <span className="text-[#828b9c]">
+                      · {analysis.operatorProfile.opBuyRatePct}% Op buy
+                    </span>
                   </div>
                 </>
               ) : (
                 <>
-                  <div className="mt-0.5 font-mono text-lg font-bold text-[#f43f5e]">
+                  <div
+                    className={`mt-0.5 font-mono text-lg font-bold ${
+                      isSelfScout ? "text-[#edf1f7]" : "text-[#f43f5e]"
+                    }`}
+                  >
                     {analysis.operatorProfile.overallFirstKillPct}%
                   </div>
-                  <div className="font-mono text-[10px] text-[#f59e0b]">
+                  <div className="font-mono text-[10px] text-[#828b9c]">
                     {analysis.operatorProfile.totalDuels} duels · {analysis.operatorProfile.opBuyRatePct}% Op buy
                   </div>
                 </>
               )}
             </div>
 
-            <div className="rounded-lg border border-[#1e2c42] bg-[#0d1420] px-3 py-2">
-              <div className="text-[11px] text-[#9bb0c9]">Op Corridors Smoked</div>
+            <div className="px-3 py-2">
+              <div className="text-[11px] text-[#9aa3b2]">Op Corridors Smoked</div>
               {counterPins.length === 0 ? (
                 <>
-                  <div className="mt-0.5 font-mono text-lg font-bold text-[#9bb0c9]">
+                  <div className="mt-0.5 font-mono text-lg font-bold text-[#9aa3b2]">
                     -
                   </div>
-                  <div className="font-mono text-[10px] text-[#889eb8]">
+                  <div className="font-mono text-[10px] text-[#828b9c]">
                     Place a smoke pin
                   </div>
                 </>
@@ -960,7 +998,7 @@ export function SightlineWorkbench({
 
           {/* Compact Mobile Heatmap Legend directly under canvas */}
           {isSnapshot && (
-            <div className="flex items-center justify-between rounded border border-[#1e2c42] bg-[#0d1420] px-3 py-1.5 font-mono text-[10px] text-[#9bb0c9] sm:hidden">
+            <div className="flex items-center justify-between rounded border border-[#20242e] bg-[#111318] px-3 py-1.5 font-mono text-[10px] text-[#9aa3b2] sm:hidden">
               <span className="flex items-center gap-2">
                 <span className="h-2 w-12 rounded-full bg-gradient-to-r from-[#00c6ff] via-[#facc15] to-[#f43f5e]" />
                 REL. DENSITY
@@ -979,7 +1017,7 @@ export function SightlineWorkbench({
           )}
 
           {analysis.suppressed ? (
-            <div className="rounded-lg border border-[#f59e0b]/40 bg-[#f59e0b]/5 px-3 py-2 text-xs text-[#fbbf24]">
+            <div className="rounded-md border border-[#f59e0b]/40 bg-[#f59e0b]/5 px-3 py-2 text-xs text-[#fbbf24]">
               This side and economy slice has fewer than 10 rounds, so the aggregate build does
               not publish it. Pick a broader economy tier.
             </div>
@@ -989,7 +1027,7 @@ export function SightlineWorkbench({
           {briefingReport && (
             <div
               data-testid="workbench-takeaways"
-              className="rounded-lg border border-[#1e2c42] bg-[#0d1420] px-3.5 py-2.5"
+              className="rounded-md border border-[#20242e] bg-[#111318] px-3.5 py-2.5"
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[#34d399]">
@@ -997,14 +1035,14 @@ export function SightlineWorkbench({
                 </span>
                 {isSnapshot && (
                   <span
-                    className="font-mono text-[10px] text-[#889eb8]"
-                    title="Aggregate build holds densities, setup summaries, and Operator anchors. Run npm run ingest locally for round clock timestamps."
+                    className="font-mono text-[10px] text-[#828b9c]"
+                    title="Aggregate snapshot holds densities, setup summaries, and Operator anchors. Run npm run ingest locally for round clock timestamps."
                   >
-                    Aggregate mode (round clock local only)
+                    Aggregate snapshot
                   </span>
                 )}
               </div>
-              <ul className="mt-1.5 space-y-1 text-xs leading-snug text-[#cbd5e1]">
+              <ul className="mt-1.5 space-y-1 text-xs leading-snug text-[#d0d6e0]">
                 {briefingReport.keyTakeaways.slice(0, 3).map((item, idx) => (
                   <li key={idx} className="flex gap-1.5">
                     <span className="font-mono text-[#38bdf8]">{idx + 1}.</span>
@@ -1069,15 +1107,14 @@ export function SightlineWorkbench({
       </main>
 
       {/* Compliance & Engineering Footer */}
-      <footer className="no-print border-t border-[#1e2c42] bg-[#080d16] px-4 py-3 text-[11px] text-[#687f9c]">
+      <footer className="no-print border-t border-[#20242e] bg-[#0a0b0e] px-4 py-3 text-[11px] text-[#6b7485]">
         <div className="mx-auto flex max-w-[1600px] flex-col justify-between gap-2 sm:flex-row sm:items-center">
           <div>
-            Sightline (MIT License) · Built for Cloud9 x JetBrains: Sky&apos;s The
-            Limit Hackathon 2026 using JetBrains WebStorm &amp; Junie.
+            Sightline · MIT License
           </div>
           <div>
-            Not endorsed by Riot Games. Maps are learned from GRID player
-            positions or drawn as original schematics, never Riot artwork.
+            Not endorsed by Riot Games. Learned map contours from GRID
+            positions, never Riot artwork.
           </div>
         </div>
       </footer>

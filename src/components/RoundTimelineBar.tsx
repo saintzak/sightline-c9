@@ -28,14 +28,14 @@ export function RoundTimelineBar({
   onSelectPhase,
 }: RoundTimelineBarProps) {
   return (
-    <div className="rounded-lg border border-[#1e2c42] bg-[#0d1420] px-4 py-3">
+    <div className="rounded-md border border-[#20242e] bg-[#111318] px-4 py-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2">
           <button
             type="button"
             onClick={onTogglePlay}
             aria-label={isPlaying ? "Pause round timeline" : "Play round timeline"}
-            className="flex h-8 w-8 items-center justify-center rounded border border-[#2d4263] bg-[#121c2d] text-[#00aeef] transition hover:border-[#00aeef] hover:bg-[#00aeef]/15 active:scale-[0.97]"
+            className="flex h-8 w-8 items-center justify-center rounded border border-[#2d3342] bg-[#181b22] text-[#00aeef] transition hover:border-[#00aeef] hover:bg-[#00aeef]/14 active:scale-[0.97]"
           >
             {isPlaying ? <Pause size={15} weight="fill" /> : <Play size={15} weight="fill" />}
           </button>
@@ -43,16 +43,16 @@ export function RoundTimelineBar({
             type="button"
             onClick={onResetClock}
             aria-label="Reset round timeline to full round"
-            className="flex h-8 w-8 items-center justify-center rounded border border-[#1e2c42] bg-[#090f19] text-[#9bb0c9] transition hover:border-[#2d4263] hover:text-white active:scale-[0.97]"
+            className="flex h-8 w-8 items-center justify-center rounded border border-[#20242e] bg-[#0c0e13] text-[#9aa3b2] transition hover:border-[#2d3342] hover:text-[#edf1f7] active:scale-[0.97]"
           >
             <ArrowCounterClockwise size={15} weight="bold" />
           </button>
           <div className="ml-1">
-            <div className="font-mono text-xs font-semibold text-white">
+            <div className="font-mono text-xs font-semibold text-[#edf1f7]">
               CLOCK {formatRoundClock(maxClockSec)}{" "}
-              <span className="text-[#687f9c]">(T+{maxClockSec}s)</span>
+              <span className="text-[#6b7485]">(T+{maxClockSec}s)</span>
             </div>
-            <div className="text-[11px] text-[#9bb0c9]">
+            <div className="text-[11px] text-[#9aa3b2]">
               Scrub round clock · Space to play/pause
             </div>
           </div>
@@ -73,8 +73,8 @@ export function RoundTimelineBar({
               onClick={() => onSelectPhase(item.id)}
               className={`rounded px-2.5 py-1 font-mono text-[11px] font-medium transition ${
                 activePhase === item.id
-                  ? "border border-[#00aeef] bg-[#00aeef]/15 text-[#eef4fb]"
-                  : "border border-[#1e2c42] bg-[#090f19] text-[#9bb0c9] hover:border-[#2d4263] hover:text-white"
+                  ? "border border-[#00aeef] bg-[#00aeef]/14 text-[#edf1f7]"
+                  : "border border-[#20242e] bg-[#0c0e13] text-[#9aa3b2] hover:border-[#2d3342] hover:text-[#edf1f7]"
               }`}
             >
               {item.label}
@@ -110,10 +110,10 @@ export function RoundTimelineBar({
           value={maxClockSec}
           onChange={(e) => onClockChange(Number(e.target.value))}
           aria-label="Round elapsed seconds"
-          className="h-2 w-full cursor-pointer appearance-none rounded-lg bg-[#162235] accent-[#00aeef]"
+          className="h-2 w-full cursor-pointer appearance-none rounded-lg bg-[#1c202a] accent-[#00aeef]"
         />
 
-        <div className="mt-1 flex justify-between font-mono text-[10px] text-[#687f9c]">
+        <div className="mt-1 flex justify-between font-mono text-[10px] text-[#6b7485]">
           <span>T+0s (1:40)</span>
           <span>T+20s (Early)</span>
           <span>T+50s (Mid)</span>
