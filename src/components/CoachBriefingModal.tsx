@@ -44,49 +44,49 @@ export function CoachBriefingModal({
       aria-label="Scouting report"
       className="print-report fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
     >
-      <div className="flex max-h-[88dvh] w-full max-w-3xl flex-col overflow-hidden rounded-lg border border-[#2d4263] bg-[#0d1420] shadow-2xl">
-        <div className="no-print flex items-center justify-between border-b border-[#1e2c42] px-5 py-3.5">
+      <div className="flex max-h-[88dvh] w-full max-w-3xl flex-col overflow-hidden rounded-lg border border-[#2d3342] bg-[#111318] shadow-2xl">
+        <div className="no-print flex items-center justify-between border-b border-[#20242e] px-5 py-3.5">
           <div>
-            <h2 className="text-base font-bold text-white">
+            <h2 className="text-base font-bold text-[#edf1f7]">
               Export scouting report
             </h2>
-            <p className="font-mono text-[11px] text-[#9bb0c9]">
-              Computed from the current filters · no AI service involved
+            <p className="font-mono text-[11px] text-[#9aa3b2]">
+              Deterministic report computed from active filters
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close briefing dialog"
-            className="rounded p-1.5 text-[#9bb0c9] transition hover:bg-[#121c2d] hover:text-white"
+            className="rounded p-1.5 text-[#9aa3b2] transition hover:bg-[#181b22] hover:text-[#edf1f7]"
           >
             <X size={18} />
           </button>
         </div>
 
         <div className="flex-1 space-y-5 overflow-y-auto p-5">
-          <div className="rounded-md border border-[#00aeef]/40 bg-[#00aeef]/10 p-4">
-            <h3 className="text-sm font-bold text-white">{report.headline}</h3>
-            <p className="mt-1 font-mono text-[11px] text-[#9bb0c9]" data-testid="report-scope">
+          <div className="rounded-md border border-[#20242e] bg-[#0c0e13] p-4">
+            <h3 className="text-sm font-bold text-[#edf1f7]">{report.headline}</h3>
+            <p className="mt-1 font-mono text-[11px] text-[#9aa3b2]" data-testid="report-scope">
               {report.scope}
             </p>
-            <p className="mt-1.5 text-xs leading-relaxed text-[#dbeafe]">
+            <p className="mt-1.5 text-xs leading-relaxed text-[#d0d6e0]">
               {report.summary}
             </p>
-            <p className="mt-2 text-[11px] leading-relaxed text-[#9bb0c9]">
+            <p className="mt-2 text-[11px] leading-relaxed text-[#9aa3b2]">
               {report.sourceNote}
             </p>
           </div>
 
           {report.keyTakeaways.length > 0 && (
             <section
-              className="rounded-md border border-[#10b981]/35 bg-[#10b981]/10 p-3.5"
+              className="rounded-md border border-[#20242e] border-l-[#10b981] bg-[#0c0e13] p-3.5"
               data-testid="report-takeaways"
             >
               <h4 className="text-xs font-semibold uppercase tracking-wider text-[#34d399]">
                 Key takeaways
               </h4>
-              <ul className="mt-2 space-y-1.5 text-xs leading-relaxed text-[#e2f8f0]">
+              <ul className="mt-2 space-y-1.5 text-xs leading-relaxed text-[#edf1f7]">
                 {report.keyTakeaways.map((item, idx) => (
                   <li key={idx} className="flex gap-2">
                     <span className="font-mono text-[#34d399]">{idx + 1}.</span>
@@ -113,15 +113,12 @@ export function CoachBriefingModal({
 
           {report.sections.map((section) => (
             <section key={section.title} className="space-y-2">
-              <h4 className="border-b border-[#1e2c42] pb-1.5 text-xs font-semibold uppercase tracking-wider text-[#00aeef]">
+              <h4 className="border-b border-[#20242e] pb-1.5 text-xs font-semibold uppercase tracking-wider text-[#00aeef]">
                 {section.title}
               </h4>
-              <ul className="space-y-2 text-xs leading-relaxed text-[#cbd5e1]">
+              <ul className="divide-y divide-[#20242e] rounded-md border border-[#20242e] bg-[#0c0e13] text-xs leading-relaxed text-[#d0d6e0]">
                 {section.bullets.map((bullet, idx) => (
-                  <li
-                    key={idx}
-                    className="rounded border border-[#1e2c42] bg-[#090f19] px-3 py-2"
-                  >
+                  <li key={idx} className="px-3.5 py-2.5">
                     {bullet}
                   </li>
                 ))}
@@ -130,11 +127,11 @@ export function CoachBriefingModal({
           ))}
         </div>
 
-        <div className="no-print flex flex-wrap items-center justify-end gap-2 border-t border-[#1e2c42] bg-[#0a101a] px-5 py-3">
+        <div className="no-print flex flex-wrap items-center justify-end gap-2 border-t border-[#20242e] bg-[#0c0e13] px-5 py-3">
           <button
             type="button"
             onClick={handleCopy}
-            className="flex items-center gap-1.5 rounded border border-[#2d4263] bg-[#121c2d] px-3 py-1.5 text-xs font-medium text-white transition hover:border-[#00aeef]"
+            className="flex items-center gap-1.5 rounded border border-[#2d3342] bg-[#181b22] px-3 py-1.5 text-xs font-medium text-[#edf1f7] transition hover:border-[#00aeef]"
           >
             {copied ? <Check size={14} className="text-[#10b981]" /> : <Copy size={14} />}
             <span>{copied ? "Copied Markdown" : "Copy Markdown"}</span>
@@ -143,7 +140,7 @@ export function CoachBriefingModal({
           <button
             type="button"
             onClick={handleDownload}
-            className="flex items-center gap-1.5 rounded border border-[#2d4263] bg-[#121c2d] px-3 py-1.5 text-xs font-medium text-white transition hover:border-[#00aeef]"
+            className="flex items-center gap-1.5 rounded border border-[#2d3342] bg-[#181b22] px-3 py-1.5 text-xs font-medium text-[#edf1f7] transition hover:border-[#00aeef]"
           >
             <DownloadSimple size={14} />
             <span>Download .md</span>

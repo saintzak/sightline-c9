@@ -59,15 +59,15 @@ export function GridImportModal({
       aria-label="Import GRID Esports JSONL Telemetry"
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
     >
-      <div className="flex max-h-[88dvh] w-full max-w-2xl flex-col overflow-hidden rounded-lg border border-[#2d4263] bg-[#0d1420] shadow-2xl">
-        <div className="flex items-center justify-between border-b border-[#1e2c42] px-5 py-3.5">
+      <div className="flex max-h-[88dvh] w-full max-w-2xl flex-col overflow-hidden rounded-lg border border-[#2d3342] bg-[#111318] shadow-2xl">
+        <div className="flex items-center justify-between border-b border-[#20242e] px-5 py-3.5">
           <div className="flex items-center gap-2">
             <Database size={18} className="text-[#00aeef]" />
             <div>
-              <h2 className="text-base font-bold text-white">
+              <h2 className="text-base font-bold text-[#edf1f7]">
                 GRID Esports JSONL Telemetry Adapter
               </h2>
-              <p className="font-mono text-[11px] text-[#9bb0c9]">
+              <p className="font-mono text-[11px] text-[#9aa3b2]">
                 Validated via Zod · Supports round_meta, utility_cast, operator_duel streams
               </p>
             </div>
@@ -76,7 +76,7 @@ export function GridImportModal({
             type="button"
             onClick={onClose}
             aria-label="Close import dialog"
-            className="rounded p-1.5 text-[#9bb0c9] transition hover:bg-[#121c2d] hover:text-white"
+            className="rounded p-1.5 text-[#9aa3b2] transition hover:bg-[#181b22] hover:text-[#edf1f7]"
           >
             <X size={18} />
           </button>
@@ -86,7 +86,7 @@ export function GridImportModal({
           <div className="flex items-center justify-between">
             <label
               htmlFor="grid-jsonl-input"
-              className="text-xs font-semibold text-[#cbd5e1]"
+              className="text-xs font-semibold text-[#d0d6e0]"
             >
               Chronological JSONL Event Payload
             </label>
@@ -108,7 +108,7 @@ export function GridImportModal({
             onChange={(e) => setRawJsonl(e.target.value)}
             rows={12}
             spellCheck={false}
-            className="w-full rounded border border-[#2d4263] bg-[#070b12] p-3 font-mono text-[11px] leading-relaxed text-[#dbeafe] focus:border-[#00aeef] focus:outline-none"
+            className="w-full rounded border border-[#2d3342] bg-[#0a0b0e] p-3 font-mono text-[11px] leading-relaxed text-[#dbeafe] focus:border-[#00aeef] focus:outline-none"
           />
 
           {errors.length > 0 && (
@@ -129,11 +129,11 @@ export function GridImportModal({
           )}
         </div>
 
-        <div className="flex items-center justify-end gap-2 border-t border-[#1e2c42] bg-[#0a101a] px-5 py-3">
+        <div className="flex items-center justify-end gap-2 border-t border-[#20242e] bg-[#0c0e13] px-5 py-3">
           <button
             type="button"
             onClick={onClose}
-            className="rounded border border-[#2d4263] bg-[#121c2d] px-3.5 py-1.5 text-xs font-medium text-[#cbd5e1] transition hover:text-white"
+            className="rounded border border-[#2d3342] bg-[#181b22] px-3.5 py-1.5 text-xs font-medium text-[#d0d6e0] transition hover:text-[#edf1f7]"
           >
             Cancel
           </button>
