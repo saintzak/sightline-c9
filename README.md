@@ -3,7 +3,7 @@
 **Stop scrubbing VODs to guess where a VALORANT or Game Changers opponent plays their Operator.** Sightline turns real GRID match telemetry into concrete defensive and counter-prep decisions in under 60 seconds: drop a smoke pin on the tactical blueprint and immediately measure how much sniper line-of-sight and historical first-kill threat it blocks.
 
 - **Live Web App:** https://sightline-c9.vercel.app
-- **Demo Video (under 3 min):** https://youtu.be/RdaE8C5m3x0
+- **Demo Video (under 3 min):** https://youtu.be/xppH8ajjlq0
 
 Built for **Cloud9 x JetBrains: Sky's The Limit Hackathon 2026** (Category 1: VALORANT & Game Changers + Bonus: Best AI-Powered Workflow Story).
 
