@@ -1,18 +1,61 @@
 {
   "segments": [
-    { "id": "hook1", "text": "Before a match, a coach wants to know where an opponent throws utility." },
-    { "id": "hook2", "text": "And where their Operator takes the first fight. Sightline answers both from real GRID match data.", "spoken": "And, uh, where their Operator takes the first fight. Sightline answers both from real GRID match data." },
-    { "id": "data", "text": "This is FlyQuest Red on Haven. Twelve games from Game Changers North America, two hundred seventy one rounds in total." },
-    { "id": "slice", "text": "Slice by side and economy. Defense on a full buy is one hundred and one rounds, and the heatmap shows where their utility lands." },
-    { "id": "period", "text": "A period filter narrows it to one stage, so a coach can compare the latest split with the full history.", "spoken": "A period filter narrows it to one stage, um, so a coach can compare the latest split with the full history." },
-    { "id": "setups", "text": "Repeating utility combinations are grouped into setups. Each one shows how many rounds used it, and how often the team won those rounds." },
-    { "id": "operator", "text": "The Operator tab shows when they buy one, and the anchors where it holds, with first-kill rates over a stated number of duels.", "spoken": "The Operator tab shows when they buy one, and the anchors where it holds, uh, with first-kill rates over a stated number of duels." },
-    { "id": "counter", "text": "Pin a counter-smoke, and the sightline is clipped against the map walls. The card shows how many past duels that smoke would have denied." },
-    { "id": "report", "text": "One click builds the scouting report, with the scope, the data source, and a sample size next to every rate.", "spoken": "One click builds the scouting report, with the scope, the data source, and, um, a sample size next to every rate." },
-    { "id": "thin", "text": "Where the data is thin, it says so. Twelve pistol rounds is a small sample, and the report warns the coach." },
-    { "id": "export", "text": "The report copies as Markdown or prints to PDF for the team huddle." },
-    { "id": "limits", "text": "The online build ships aggregate results only. Agent and clock filters need the local data build, and the report names its source." },
-    { "id": "tools", "text": "Sightline was built in WebStorm. Junie Lite wrote the raycast and validation tests from a guidelines file, and later real-data work used Claude Code." },
-    { "id": "closing", "text": "Sightline is open source under the MIT license. Data from GRID, shown as aggregates. Not endorsed by Riot Games." }
+    {
+      "id": "hook",
+      "text": "Coaches spend hours scrubbing match replays to map utility and Operator timings. Sightline answers both from real GRID match data."
+    },
+    {
+      "id": "selfscout",
+      "text": "It opens on Cloud9 on Haven in Self-Scout mode: eighty defense rounds, five hundred ninety four utility casts, and twenty six Operator duels."
+    },
+    {
+      "id": "takeaway",
+      "text": "Takeaway one flags an immediate fix: OXY won one of seven opening duels on East Site, so Sightline recommends rotating or trading.",
+      "spoken": "Takeaway one flags an immediate fix, uh, OXY won one of seven opening duels on East Site, so Sightline recommends rotating or trading."
+    },
+    {
+      "id": "quickscout",
+      "text": "One click on Quick Scout switches to G2 Esports on Haven and flips the briefing to Opponent-Scout.",
+      "spoken": "One click on Quick Scout switches to G two Esports on Haven and flips the briefing to Opponent-Scout."
+    },
+    {
+      "id": "shift",
+      "text": "The Shift tab orders four tournament stages chronologically, using two-proportion gating to separate persistent habits from small-sample noise.",
+      "spoken": "The Shift tab orders four tournament stages chronologically, um, using two-proportion gating to separate persistent habits from small-sample noise."
+    },
+    {
+      "id": "setups",
+      "text": "Next, FlyQuest Red on Haven from Game Changers North America: spatial clustering groups repeated setups with round frequency and win rate."
+    },
+    {
+      "id": "operator",
+      "text": "The Operator tab profiles fifty seven sniper duels, buy-trigger economy thresholds, and wall-occluded sightline cones across each active anchor.",
+      "spoken": "The Operator tab profiles fifty seven sniper duels, uh, buy-trigger economy thresholds, and wall-occluded sightline cones across each active anchor."
+    },
+    {
+      "id": "counter",
+      "text": "Drop a counter-smoke with Auto-Counter, and raycasting clips the cone against map walls: twenty five point two percent smoked, thirteen past duels denied."
+    },
+    {
+      "id": "report",
+      "text": "Coach Briefing builds a decision-first scouting report with key takeaways, exact sample counts, and Markdown or PDF export."
+    },
+    {
+      "id": "thin",
+      "text": "Filter down to twelve pistol rounds, and Sightline refuses false confidence: it warns staff to treat rates as directional.",
+      "spoken": "Filter down to twelve pistol rounds, um, and Sightline refuses false confidence: it warns staff to treat rates as directional."
+    },
+    {
+      "id": "data",
+      "text": "The hosted demo ships non-reconstructable aggregates across one hundred twenty profiles and thirteen maps, while full replay filters run locally."
+    },
+    {
+      "id": "tools",
+      "text": "Built in WebStorm using the JetBrains Air plugin and Junie Lite across three verified tasks, including the self-scout helper and seventy nine tests."
+    },
+    {
+      "id": "closing",
+      "text": "Sightline is open source under the MIT license. Real GRID aggregates, zero Riot artwork. Try it live."
+    }
   ]
 }
