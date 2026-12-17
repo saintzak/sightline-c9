@@ -9,6 +9,7 @@ import {
   REPORT_THRESHOLDS,
   describeScope,
   generateCoachBriefing,
+  selfScoutAnchorAdvice,
   simulateCounterStrats,
 } from "@/domain/engines/counterStrat";
 import { getMapBlueprint } from "@/domain/maps/blueprints";
@@ -27,6 +28,29 @@ afterEach(() => {
 
 const series = CURATED_SERIES_LIST[0]!;
 const blueprint = getMapBlueprint(series.mapId);
+
+describe("self-scout anchor advice", () => {
+  it("selects advice across the win-rate ranges and their boundaries", () => {
+    expect(selfScoutAnchorAdvice("Player", 2, 6, 34)).toBe(
+      "Player loses this angle (2 of 6): rotate off it or pair with support to trade."
+    );
+    expect(selfScoutAnchorAdvice("Player", 2, 6, 35)).toBe(
+      "Player loses this angle (2 of 6): rotate off it or pair with support to trade."
+    );
+    expect(selfScoutAnchorAdvice("Player", 2, 6, 36)).toBe(
+      "Coin-flip duel (2 of 6): vary timing or ask for utility before peeking."
+    );
+    expect(selfScoutAnchorAdvice("Player", 2, 6, 54)).toBe(
+      "Coin-flip duel (2 of 6): vary timing or ask for utility before peeking."
+    );
+    expect(selfScoutAnchorAdvice("Player", 2, 6, 55)).toBe(
+      "Keep anti-smoke support or an off-angle ready."
+    );
+    expect(selfScoutAnchorAdvice("Player", 2, 6, 56)).toBe(
+      "Keep anti-smoke support or an off-angle ready."
+    );
+  });
+});
 
 function reportFor(filter: ScoutFilter, pins: CounterPin[] = [], source: "grid" | "aggregate" | "simulated" = "simulated") {
   const analysis = runScoutAnalysis(series, filter, pins, blueprint);

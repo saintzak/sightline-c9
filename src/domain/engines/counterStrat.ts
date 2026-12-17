@@ -270,6 +270,16 @@ function anchorKills(anchor: OperatorAnchorProfile): number {
   );
 }
 
+export function selfScoutAnchorAdvice(player: string, kills: number, duelCount: number, winPct: number): string {
+  if (winPct <= 35) {
+    return `${player} loses this angle (${kills} of ${duelCount}): rotate off it or pair with support to trade.`;
+  }
+  if (winPct >= 55) {
+    return "Keep anti-smoke support or an off-angle ready.";
+  }
+  return `Coin-flip duel (${kills} of ${duelCount}): vary timing or ask for utility before peeking.`;
+}
+
 function selectTakeawayAnchor(anchors: OperatorAnchorProfile[]): OperatorAnchorProfile | undefined {
   if (anchors.length === 0) return undefined;
   const expectedImpact = (a: OperatorAnchorProfile) =>
@@ -332,7 +342,7 @@ export function generateCoachBriefing(
       const duelDetail = `won ${kills} of ${primaryAnchor.duelCount} opening duels there (${primaryAnchor.duelCount} of ${duels} Op duels)`;
       keyTakeaways.push(
         isSelfScout
-          ? `Opponents can expect ${primaryAnchor.primaryPlayer} at ${primaryAnchor.zone} around ${formatRoundClock(primaryAnchor.medianPeekSec)}: ${duelDetail}. Keep anti-smoke support or an off-angle ready.`
+          ? `Opponents can expect ${primaryAnchor.primaryPlayer} at ${primaryAnchor.zone} around ${formatRoundClock(primaryAnchor.medianPeekSec)}: ${duelDetail}. ${selfScoutAnchorAdvice(primaryAnchor.primaryPlayer, kills, primaryAnchor.duelCount, primaryAnchor.firstKillWinPct)}`
           : `Deny ${primaryAnchor.zone} (${primaryAnchor.primaryPlayer}) before ${formatRoundClock(targetSec)}: ${duelDetail}.`
       );
     }
