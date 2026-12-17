@@ -1,17 +1,18 @@
-# AI workflow story: building Sightline with WebStorm and Junie
+# AI workflow story: building Sightline with WebStorm, Air, and Junie
 
-Write-up for the Best AI-Powered Workflow Story bonus at Cloud9 x JetBrains: Sky's The Limit Hackathon 2026. Every claim below points to a file or screenshot in this repository.
+Write-up for the Best AI-Powered Workflow Story bonus at Cloud9 x JetBrains: Sky's The Limit Hackathon 2026. Every claim below points to a file, commit, or screenshot in this repository.
 
 ## At a glance
 
 | Task | Tool | Evidence | Result |
 |---|---|---|---|
 | Project rules before any delegation | Junie (guidelines file) | [`.junie/guidelines.md`](./.junie/guidelines.md) | Five architecture rules and a three-command check the agent reads first |
-| Raycast edge-case tests | Junie Lite in WebStorm | [screenshot](./docs/screenshots/junie-air-task1.jpg), `tests/sightlineRaycast.test.ts` | Agent reports `+48` lines in 1m 10s; `npm test` and `npm run typecheck` pass in the session |
-| GRID JSONL validation tests | Junie Lite in WebStorm | [screenshot](./docs/screenshots/junie-air-task2.jpg), `tests/gridAdapter.test.ts` | Agent reports `+40` lines in 44s; 22 tests across 6 files, lint and typecheck pass in the session |
-| Shared editor setup | WebStorm | `.idea/runConfigurations/`, `.idea/inspectionProfiles/`, `requests/*.http` | Vitest and dev-server run configurations, a project inspection profile, and an HTTP Client collection for the four API routes |
+| Raycast edge-case tests | Junie Lite in WebStorm Air plugin | [screenshot](./docs/screenshots/junie-air-task1.jpg), `tests/sightlineRaycast.test.ts` | Agent reports `+48` lines in 1m 10s; `npm test` and `npm run typecheck` pass in the session |
+| GRID JSONL validation tests | Junie Lite in WebStorm Air plugin | [screenshot](./docs/screenshots/junie-air-task2.jpg), `tests/gridAdapter.test.ts` | Agent reports `+40` lines in 44s; 22 tests across 6 files, lint and typecheck pass in the session |
+| Win-rate-aware self-scout advice | Junie Lite in WebStorm Air plugin | [screenshot](./docs/screenshots/junie-air-task3.jpg), `src/domain/engines/counterStrat.ts`, `tests/coachReport.test.ts`, commit `74d0151` | Pure helper `selfScoutAnchorAdvice` (`+11/-1`) and boundary tests (`+24`) in 1m 56s; 79 tests across 15 files, typecheck and lint pass |
+| Shared editor setup | WebStorm 2026.3 | `.idea/runConfigurations/`, `.idea/inspectionProfiles/`, `requests/*.http` | Vitest and dev-server run configurations, a project inspection profile, and HTTP Client collections for GRID Central Data and local API routes |
 
-The two Junie tasks ran on 27 November 2026, before the real-data work described in section 4. The test counts in the screenshots are the counts at that time.
+Tasks 1 and 2 ran inside WebStorm's built-in JetBrains Air plugin (`air-plugin`, Agents tab) using Junie Lite on 27 November 2026. Task 3 ran in WebStorm 2026.3's Air plugin using Junie Lite on 17 December 2026 after the real-data and coaching-workflow upgrades. Screenshots preserve exact agent outputs and test counts from each session.
 
 ## 1. Rules first: `.junie/guidelines.md`
 
@@ -41,18 +42,30 @@ A second task covered `tests/gridAdapter.test.ts`: whitespace-only JSONL must fa
 
 ![Junie Lite reporting the JSONL validation tests in WebStorm](./docs/screenshots/junie-air-task2.jpg)
 
-## 4. Work after the first submission: Claude Code and Antigravity
+## 4. Delegated task (Dec 2026): win-rate-aware self-scout takeaway
 
-The move from simulated data to real GRID telemetry and subsequent coaching-workflow upgrades were built with Claude Code and Antigravity, not with JetBrains tools:
+Reviewing the Cloud9 on Haven self-scout default (`80` defense rounds, `OXY` winning `1` of `7` opening duels on `E SITE`) exposed a coaching flaw in `src/domain/engines/counterStrat.ts`: `generateCoachBriefing` appended `"Keep anti-smoke support or an off-angle ready."` to `keyTakeaways[0]` even when the sniper lost that angle. Advising staff to hold a `14.3%` opening-duel spot contradicts the numbers.
+
+Inside WebStorm `2026.3.0.1` (Agents tab / built-in JetBrains Air plugin, `Junie Lite`, governed by `.junie/guidelines.md`), we delegated the fix strictly scoped to `src/domain/engines/counterStrat.ts` and `tests/coachReport.test.ts`:
+
+> Extract a pure helper `selfScoutAnchorAdvice(player, kills, duelCount, winPct)` with three outcome ranges (`<= 35` rotate off or pair support to trade; `36-54` coin-flip timing or utility variation; `>= 55` keep anti-smoke support or an off-angle ready), keep the takeaway prefix and non-self-scout `Deny` branch unchanged, add `34/35/36/54/55/56` boundary tests, and verify typecheck, Vitest, and ESLint.
+
+Junie Lite delivered `selfScoutAnchorAdvice` (`+11 -1` lines in `src/domain/engines/counterStrat.ts`) and six exact boundary assertions (`+24` lines in `tests/coachReport.test.ts`) in `1m 56s`, reported all `79` tests across `15` files plus `typecheck` and `lint` passing, and was committed verbatim in `74d0151`.
+
+![Junie Lite inside WebStorm Air plugin implementing selfScoutAnchorAdvice](./docs/screenshots/junie-air-task3.jpg)
+
+## 5. Work built with Claude Code and Antigravity
+
+Between the 27 November and 17 December JetBrains WebStorm/Air sessions, the move from simulated data to real GRID telemetry, coaching-workflow upgrades, and Obsidian Graphite UI cleanup used Claude Code and Antigravity rather than JetBrains tools:
 
 - A replay-to-profile ingest for the public GRID starter data, with Operator and ability-cast reconstruction (`src/data/grid/`, `tests/gridIngest.test.ts`).
 - Aggregate snapshots that can be committed without redistributing the licensed data, with their format and thresholds written down in [`CONTRACT.md`](./CONTRACT.md) (`tests/aggregateExport.test.ts`).
 - The one-page scouting report with sample sizes, small-sample warnings, priority-ordered Key Takeaways, self-scout vs opponent-scout framing, and a period filter (`tests/coachReport.test.ts`, `tests/periodFilter.test.ts`).
-- Chronological stage-to-stage habit stability (`src/domain/engines/periodDrift.ts`), Quick Scout presets (`src/domain/featuredProfiles.ts`), bounded wall-loop simplification (`src/domain/maps/wallLoops.ts`), and unified collision-free canvas label layout (`src/domain/render/labelLayout.ts`).
+- Chronological stage-to-stage habit stability (`src/domain/engines/periodDrift.ts`), Quick Scout presets (`src/domain/featuredProfiles.ts`), bounded wall-loop simplification (`src/domain/maps/wallLoops.ts`), unified collision-free canvas label layout (`src/domain/render/labelLayout.ts`), and tactical workbench layout refinement.
 
-These changes followed the same pure-domain architecture guidelines and test-first verification, and remain separate from the Junie Lite evidence in sections 2 and 3.
+These changes followed the same pure-domain architecture guidelines and test-first verification, and remain cleanly separated from the JetBrains WebStorm Air plugin + Junie Lite sessions documented in sections 2, 3, and 4.
 
-## 5. Where decisions stayed with a person
+## 6. Where decisions stayed with a person
 
 - Hand-drawn normalized wall polygons and callouts for five maps (Ascent, Haven, Split, Bind, Lotus) in `src/domain/maps/blueprints.ts`. They drive the simulated series; real-data profiles use floors learned from GRID positions (`src/data/grid/mapGeometry.ts`).
 - Bayesian-smoothed threat scoring in `src/domain/engines/operatorProfiler.ts`, using `(kills + 1) / (count + 2)` so that a one-duel, 100% first-kill outlier cannot outrank an anchor with several duels.

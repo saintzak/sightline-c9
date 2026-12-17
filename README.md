@@ -26,8 +26,8 @@ Built for **Cloud9 x JetBrains: Sky's The Limit Hackathon 2026** (Category 1: VA
 
 ## JetBrains tooling workflow
 
-- **JetBrains WebStorm:** Shared Run Configurations (`.idea/runConfigurations/Test_Vitest.xml`, `Dev_Server.xml`), a project inspection profile (`.idea/inspectionProfiles/Project_Default.xml`), and HTTP Client collections (`requests/grid-central-data.http`, `requests/local-analytics-api.http`).
-- **Junie Lite:** Guided by `.junie/guidelines.md` to add raycast and JSONL edge-case tests. Later real-data, aggregate, stage-shift, and UI work used Claude Code and Antigravity. [`AI_SHOWCASE.md`](./AI_SHOWCASE.md) maps each artifact to its tool with evidence.
+- **JetBrains WebStorm 2026.3 (`plugins/air-plugin`):** Shared Run Configurations (`.idea/runConfigurations/Test_Vitest.xml`, `Dev_Server.xml`), a project inspection profile (`.idea/inspectionProfiles/Project_Default.xml`), HTTP Client collections (`requests/grid-central-data.http`, `requests/local-analytics-api.http`), and the built-in JetBrains Air plugin (`Agents` tab).
+- **Junie Lite via WebStorm Air plugin:** Guided by `.junie/guidelines.md` across three verified tasks: raycast edge-case tests (`tests/sightlineRaycast.test.ts`), GRID JSONL validation tests (`tests/gridAdapter.test.ts`), and win-rate-aware self-scout Operator takeaway logic (`selfScoutAnchorAdvice` in `src/domain/engines/counterStrat.ts` plus boundary tests in `tests/coachReport.test.ts`, commit `74d0151`). Real-data ingest, aggregate export, stage-shift analytics, bounded wall smoothing, and UI layout updates used Claude Code and Antigravity. [`AI_SHOWCASE.md`](./AI_SHOWCASE.md) separates each session and screenshot transparently.
 
 ## Data: what is real and what is estimated
 
@@ -84,7 +84,7 @@ node scripts/demo/record-demo.mjs                               # scripted demo 
 
 ```bash
 npm run typecheck
-npm test           # 78 unit, geometry, layout, stage-shift and API tests across 15 files
+npm test           # 79 unit, geometry, layout, stage-shift and API tests across 15 files
 npm run lint
 npm run build
 ```
