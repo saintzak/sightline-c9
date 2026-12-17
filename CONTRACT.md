@@ -51,7 +51,7 @@ TacticalMapBlueprint built from occupancy cells with at least 3 position samples
 | GET | /api/series/:seriesId | path id | `LoadedSeries` (`kind: "series"` or `"snapshot"`) | 404 `{ error }` |
 | POST | /api/scout | ScoutRequestSchema | ScoutAnalysisResult | 400, 404 `{ error }`. Snapshot profiles honour `side`, `economy` and `event` (an `event` other than `all` combined with an economy other than `all` returns a suppressed result); `phase`, `agent`, `utilityCategory`, `maxClockSec` are ignored and the response sets `snapshot: true` |
 | POST | /api/counter-sim | as before | CounterSimResult | unchanged |
-| POST | /api/briefing | as before | CoachBriefingReport | unchanged |
+| POST | /api/briefing | BriefingRequestSchema (same body) | CoachBriefingReport (includes `keyTakeaways` & cross-stage `stageShift` context) | 400, 404 `{ error }` |
 
 Precedence when the same `seriesId` exists in several sources: grid, then aggregate, then simulated.
 

@@ -81,9 +81,13 @@ describe("Next.js API route handlers (end-to-end deterministic contracts)", () =
     );
     expect(res.status).toBe(200);
     const data = (await res.json()) as {
+      keyTakeaways: string[];
       sections: unknown[];
       markdown: string;
     };
+    expect(Array.isArray(data.keyTakeaways)).toBe(true);
+    expect(data.keyTakeaways.length).toBeGreaterThanOrEqual(1);
+    expect(data.keyTakeaways.length).toBeLessThanOrEqual(3);
     expect(data.sections).toHaveLength(3);
     expect(data.markdown).toContain("Demo Opponent B");
   });

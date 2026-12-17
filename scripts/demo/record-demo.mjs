@@ -177,14 +177,14 @@ await page.locator("#economy-select").selectOption("full_buy");
 await scene("setups", 7000, async () => {
   await click(page.getByRole("button", { name: /Setups/ }));
   await pause(400);
-  await click(page.locator("button.rounded-md.border.p-3").first());
+  await click(page.locator('[data-testid="setup-card"]').first());
 });
 
 // 6. Operator profile
 await scene("operator", 7500, async () => {
   await click(page.getByRole("button", { name: /^Operator/ }));
   await pause(400);
-  await click(page.locator("button.rounded-md.border.p-3").first());
+  await click(page.locator('[data-testid="anchor-card"]').first());
 });
 
 // 7. Counter-smoke

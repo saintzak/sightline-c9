@@ -1,6 +1,10 @@
-import { describe, expect, it } from "vitest";
+import path from "node:path";
+import { tmpdir } from "node:os";
+import { afterEach, describe, expect, it } from "vitest";
 import { CURATED_SERIES_LIST } from "@/data/datasets/tournamentTelemetry";
+import { loadSeriesBundle } from "@/data/seriesRepository";
 import { DEFAULT_SCOUT_FILTER, runScoutAnalysis } from "@/domain/engines/scoutPipeline";
+import { analyzeLoadedSeries } from "@/domain/engines/snapshotAnalysis";
 import {
   REPORT_THRESHOLDS,
   describeScope,
@@ -9,6 +13,17 @@ import {
 } from "@/domain/engines/counterStrat";
 import { getMapBlueprint } from "@/domain/maps/blueprints";
 import type { CounterPin, ScoutFilter } from "@/domain/types";
+
+const ORIG_DATA = process.env.SIGHTLINE_DATA_DIR;
+const ORIG_AGG = process.env.SIGHTLINE_AGGREGATE_DIR;
+const REAL_AGG_DIR = path.resolve("src", "data", "aggregates");
+
+afterEach(() => {
+  if (ORIG_DATA === undefined) delete process.env.SIGHTLINE_DATA_DIR;
+  else process.env.SIGHTLINE_DATA_DIR = ORIG_DATA;
+  if (ORIG_AGG === undefined) delete process.env.SIGHTLINE_AGGREGATE_DIR;
+  else process.env.SIGHTLINE_AGGREGATE_DIR = ORIG_AGG;
+});
 
 const series = CURATED_SERIES_LIST[0]!;
 const blueprint = getMapBlueprint(series.mapId);
@@ -43,10 +58,34 @@ describe("coach scouting report", () => {
 
   it("puts a sample size next to every rate it reports", () => {
     const { report } = reportFor({ ...DEFAULT_SCOUT_FILTER, side: "all" });
-    const bullets = report.sections.flatMap((s) => s.bullets);
+    const bullets = [
+      ...report.keyTakeaways,
+      ...report.sections.flatMap((s) => s.bullets),
+    ];
     const rates = bullets.filter((b) => /\d+(\.\d+)?%/.test(b));
     expect(rates.length).toBeGreaterThan(0);
     for (const b of rates) expect(b, b).toMatch(/\d+\s*(\/\s*\d+\s*)?(rounds|duels|casts)\b/);
+  });
+
+  it("produces 1 to 3 plain-English key takeaways and supports self-scout framing", () => {
+    const { report } = reportFor({ ...DEFAULT_SCOUT_FILTER, side: "defense" });
+    expect(report.keyTakeaways.length).toBeGreaterThanOrEqual(1);
+    expect(report.keyTakeaways.length).toBeLessThanOrEqual(3);
+    for (const item of report.keyTakeaways) {
+      expect(item).not.toMatch(/KDE|DBSCAN|raycast/i);
+    }
+
+    const analysis = runScoutAnalysis(series, { ...DEFAULT_SCOUT_FILTER, side: "defense" }, [], blueprint);
+    const sim = simulateCounterStrats(analysis.operatorProfile.anchors, blueprint.wallSegments, []);
+    const selfReport = generateCoachBriefing(analysis, sim, {
+      source: "aggregate",
+      mapName: blueprint.name,
+      scope: describeScope({ ...DEFAULT_SCOUT_FILTER, side: "defense" }, analysis),
+      focus: "cloud9",
+    });
+    expect(selfReport.summary).toMatch(/self-scout/i);
+    const counterSection = selfReport.sections[2]?.bullets.join(" ") ?? "";
+    expect(counterSection).not.toMatch(/Bait or delay/i);
   });
 
   it("warns when the sample is small and flags low-n items", () => {
@@ -83,5 +122,99 @@ describe("coach scouting report", () => {
   it("writes plain text without emoji", () => {
     const { report } = reportFor({ ...DEFAULT_SCOUT_FILTER, side: "defense", economy: "force" });
     expect(/\p{Extended_Pictographic}/u.test(report.markdown)).toBe(false);
+  });
+
+  it("selects 5+ duel anchors by expected impact and avoids quoting 100% or 0% from under 5 duels", () => {
+    const { analysis } = reportFor({ ...DEFAULT_SCOUT_FILTER, side: "defense" });
+    const baseAnchor = analysis.operatorProfile.anchors[0]!;
+    const makeAnchor = (zone: string, duelCount: number, firstKillWinPct: number) => ({
+      ...baseAnchor,
+      id: zone.toLowerCase(),
+      zone,
+      duelCount,
+      firstKillWinPct,
+    });
+
+    const fivePlusAnalysis = {
+      ...analysis,
+      operatorProfile: {
+        ...analysis.operatorProfile,
+        totalDuels: 20,
+        anchors: [
+          makeAnchor("LOW SPIKE", 3, 100),
+          makeAnchor("LOW ZERO", 2, 0),
+          makeAnchor("MID MAIN", 7, 42.9),
+        ],
+      },
+    };
+    const fivePlusSim = simulateCounterStrats(fivePlusAnalysis.operatorProfile.anchors, blueprint.wallSegments, []);
+    const fivePlusReport = generateCoachBriefing(fivePlusAnalysis, fivePlusSim, {
+      source: "aggregate",
+      mapName: blueprint.name,
+      scope: describeScope({ ...DEFAULT_SCOUT_FILTER, side: "defense" }, fivePlusAnalysis),
+    });
+    expect(fivePlusReport.keyTakeaways[0]).toContain("MID MAIN");
+    expect(fivePlusReport.keyTakeaways[0]).toMatch(/won 3 of 7 opening duels there \(7 of 20 Op duels\)/);
+
+    const lowOnlyAnalysis = {
+      ...analysis,
+      operatorProfile: {
+        ...analysis.operatorProfile,
+        totalDuels: 12,
+        anchors: [makeAnchor("SMALL C", 3, 100), makeAnchor("SMALL B", 2, 0)],
+      },
+    };
+    const lowOnlySim = simulateCounterStrats(lowOnlyAnalysis.operatorProfile.anchors, blueprint.wallSegments, []);
+    const lowOnlyReport = generateCoachBriefing(lowOnlyAnalysis, lowOnlySim, {
+      source: "aggregate",
+      mapName: blueprint.name,
+      scope: describeScope({ ...DEFAULT_SCOUT_FILTER, side: "defense" }, lowOnlyAnalysis),
+    });
+    expect(lowOnlyReport.keyTakeaways[0]).toContain("SMALL C");
+    expect(lowOnlyReport.keyTakeaways[0]).toMatch(/won 3 of 3 opening duels there \(3 of 12 Op duels\)/);
+    for (const item of lowOnlyReport.keyTakeaways) {
+      expect(item).not.toMatch(/(?:^|\s|\()(?:100|0)%/);
+    }
+  });
+
+  it("uses real committed Cloud9 and G2 Haven aggregates without low-n 100% headlines", () => {
+    process.env.SIGHTLINE_DATA_DIR = path.join(tmpdir(), "sightline-no-cache");
+    process.env.SIGHTLINE_AGGREGATE_DIR = REAL_AGG_DIR;
+
+    const c9 = loadSeriesBundle("grid:cloud9:haven");
+    expect(c9?.kind).toBe("snapshot");
+    if (c9) {
+      const analysis = analyzeLoadedSeries(c9, { ...DEFAULT_SCOUT_FILTER, side: "defense" });
+      const sim = simulateCounterStrats(analysis.operatorProfile.anchors, c9.blueprint.wallSegments, []);
+      const report = generateCoachBriefing(analysis, sim, {
+        source: "aggregate",
+        mapName: c9.blueprint.name,
+        scope: describeScope({ ...DEFAULT_SCOUT_FILTER, side: "defense" }, analysis),
+        focus: c9.entry.focus,
+      });
+      expect(report.keyTakeaways[0]).toContain("E SITE");
+      expect(report.keyTakeaways[0]).toContain("won 1 of 7 opening duels there (7 of 26 Op duels)");
+      for (const item of report.keyTakeaways) {
+        expect(item).not.toMatch(/(?:^|\s|\()(?:100|0)%/);
+      }
+    }
+
+    const g2 = loadSeriesBundle("grid:g2-esports:haven");
+    expect(g2?.kind).toBe("snapshot");
+    if (g2) {
+      const analysis = analyzeLoadedSeries(g2, { ...DEFAULT_SCOUT_FILTER, side: "defense" });
+      const sim = simulateCounterStrats(analysis.operatorProfile.anchors, g2.blueprint.wallSegments, []);
+      const report = generateCoachBriefing(analysis, sim, {
+        source: "aggregate",
+        mapName: g2.blueprint.name,
+        scope: describeScope({ ...DEFAULT_SCOUT_FILTER, side: "defense" }, analysis),
+        focus: g2.entry.focus,
+      });
+      expect(report.keyTakeaways[0]).toContain("W APPROACH");
+      expect(report.keyTakeaways[0]).toContain("won 3 of 7 opening duels there (7 of 37 Op duels)");
+      for (const item of report.keyTakeaways) {
+        expect(item).not.toMatch(/(?:^|\s|\()(?:100|0)%/);
+      }
+    }
   });
 });

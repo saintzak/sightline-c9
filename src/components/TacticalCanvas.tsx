@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type {
   CounterPin,
   CounterPinKind,
@@ -14,6 +14,13 @@ import type {
   Vec2,
 } from "@/domain/types";
 import { findNearestCallout } from "@/domain/maps/blueprints";
+import { buildVisualWallLoops } from "@/domain/maps/wallLoops";
+import {
+  layoutLabels,
+  type LabelInput,
+  type LabelKind,
+  type LabelRect,
+} from "@/domain/render/labelLayout";
 
 export interface CanvasLayerVisibility {
   blueprint: boolean;
@@ -36,6 +43,7 @@ interface TacticalCanvasProps {
   toolMode: CanvasToolMode;
   selectedSetup: SignatureSetupCluster | null;
   selectedAnchorId: string | null;
+  isSnapshot?: boolean;
   onPlacePin: (x: number, y: number) => void;
   onRemovePin: (pinId: string) => void;
   onSelectAnchor: (anchorId: string | null) => void;
@@ -55,34 +63,59 @@ const PIN_RADIUS_BY_KIND: Record<CounterPinKind, number> = {
   recon: 0.082,
 };
 
-function heatmapColor(t: number): [number, number, number, number] {
-  if (t <= 0.06) return [0, 0, 0, 0];
-  const clamped = Math.min(1, Math.max(0, t));
-  if (clamped < 0.45) {
-    const k = clamped / 0.45;
-    return [
-      Math.round(0 + k * 0),
-      Math.round(115 + k * 65),
-      Math.round(215 + k * 25),
-      Math.round(35 + k * 115),
-    ];
+type ColorStop = [number, number, number, number, number];
+
+const HEATMAP_STOPS: ColorStop[] = [
+  [0.0, 0, 125, 235, 0],
+  [0.02, 0, 125, 235, 0],
+  [0.18, 0, 175, 255, 72],
+  [0.42, 0, 212, 185, 112],
+  [0.64, 250, 204, 21, 138],
+  [0.82, 249, 115, 22, 178],
+  [1.0, 244, 63, 94, 210],
+];
+
+// Precomputed 256-entry perceptual LUT with saturated cyan -> teal -> gold -> orange -> rose stops.
+const HEATMAP_LUT = (() => {
+  const lut = new Uint8ClampedArray(256 * 4);
+  for (let i = 0; i < 256; i += 1) {
+    const t = i / 255;
+    let lo = HEATMAP_STOPS[0]!;
+    let hi = HEATMAP_STOPS[HEATMAP_STOPS.length - 1]!;
+    for (let s = 0; s < HEATMAP_STOPS.length - 1; s += 1) {
+      const curr = HEATMAP_STOPS[s]!;
+      const next = HEATMAP_STOPS[s + 1]!;
+      if (t >= curr[0] && t <= next[0]) {
+        lo = curr;
+        hi = next;
+        break;
+      }
+    }
+    const span = Math.max(1e-6, hi[0] - lo[0]);
+    const k = (t - lo[0]) / span;
+    const base = i * 4;
+    lut[base] = Math.round(lo[1] + (hi[1] - lo[1]) * k);
+    lut[base + 1] = Math.round(lo[2] + (hi[2] - lo[2]) * k);
+    lut[base + 2] = Math.round(lo[3] + (hi[3] - lo[3]) * k);
+    lut[base + 3] = Math.round(lo[4] + (hi[4] - lo[4]) * k);
   }
-  if (clamped < 0.78) {
-    const k = (clamped - 0.45) / 0.33;
-    return [
-      Math.round(0 + k * 245),
-      Math.round(180 - k * 22),
-      Math.round(240 - k * 229),
-      Math.round(150 + k * 55),
-    ];
+  return lut;
+})();
+
+function classifyCalloutKind(name: string, emphasis?: "site" | "lane"): LabelKind {
+  if (emphasis === "site") return "site";
+  if (/spawn/i.test(name)) return "spawn";
+  if (/^mid\b/i.test(name)) return "mid";
+  return "lane";
+}
+
+function buildRoundedLoopPath(path: Path2D, ring: Vec2[], toPx: (v: number) => number): void {
+  if (ring.length < 3) return;
+  path.moveTo(toPx(ring[0]!.x), toPx(ring[0]!.y));
+  for (let i = 1; i < ring.length; i += 1) {
+    path.lineTo(toPx(ring[i]!.x), toPx(ring[i]!.y));
   }
-  const k = (clamped - 0.78) / 0.22;
-  return [
-    Math.round(245 - k * 1),
-    Math.round(158 - k * 95),
-    Math.round(11 + k * 83),
-    Math.round(205 + k * 35),
-  ];
+  path.closePath();
 }
 
 export function TacticalCanvas({
@@ -96,24 +129,173 @@ export function TacticalCanvas({
   toolMode,
   selectedSetup,
   selectedAnchorId,
+  isSnapshot = false,
   onPlacePin,
   onRemovePin,
   onSelectAnchor,
 }: TacticalCanvasProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const overlayCanvasRef = useRef<HTMLCanvasElement>(null);
   const hoverCoordRef = useRef<Vec2 | null>(null);
   const hudTextRef = useRef<HTMLSpanElement>(null);
-  const renderTriggerRef = useRef<() => void>(() => {});
+  const canvasSizeRef = useRef<number>(520);
+  const rafRef = useRef<number | null>(null);
+
+  const [fontsVersion, setFontsVersion] = useState(0);
+  const [resolvedFonts, setResolvedFonts] = useState<{ display: string; mono: string }>({
+    display: `"Space Grotesk", sans-serif`,
+    mono: `"JetBrains Mono", monospace`,
+  });
+
+  // Resolve hashed Next.js local font families and trigger redraw once fonts finish loading.
+  useEffect(() => {
+    const syncFonts = () => {
+      const style = getComputedStyle(document.documentElement);
+      const displayVar = style.getPropertyValue("--font-space-grotesk").trim();
+      const monoVar = style.getPropertyValue("--font-jetbrains-mono").trim();
+      setResolvedFonts({
+        display: displayVar ? `${displayVar}, sans-serif` : `"Space Grotesk", sans-serif`,
+        mono: monoVar ? `${monoVar}, monospace` : `"JetBrains Mono", monospace`,
+      });
+      setFontsVersion((v) => v + 1);
+    };
+
+    syncFonts();
+    let cancelled = false;
+    if (typeof document !== "undefined" && document.fonts?.ready) {
+      document.fonts.ready.then(() => {
+        if (!cancelled) syncFonts();
+      });
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Precompute simplified closed wall loops (pure geometry; null for hand-drawn schematics).
+  const visualWalls = useMemo(
+    () => buildVisualWallLoops(blueprint.wallSegments),
+    [blueprint.wallSegments]
+  );
+
+  // Precompute 4x smoothed offscreen bitmap once per heatmap change instead of on every pointer move.
+  const heatmapBitmap = useMemo(() => {
+    if (typeof document === "undefined" || heatmap.sampleCount === 0) return null;
+    const rawCanvas = document.createElement("canvas");
+    rawCanvas.width = heatmap.gridSize;
+    rawCanvas.height = heatmap.gridSize;
+    const rawCtx = rawCanvas.getContext("2d");
+    if (!rawCtx) return null;
+
+    // Separable 1-pass [0.25, 0.5, 0.25] scalar smoothing + gamma 1.48 breaks quantized broad plateaus into readable gradients while keeping dense peaks crisp.
+    const n = heatmap.gridSize;
+    const cellCount = n * n;
+    const raw = new Float32Array(cellCount);
+    const tmp = new Float32Array(cellCount);
+    const smooth = new Float32Array(cellCount);
+    let rawMax = 1e-6;
+    for (let i = 0; i < cellCount; i += 1) {
+      const clamped = Math.min(1, Math.max(0, heatmap.values[i] ?? 0));
+      raw[i] = clamped;
+      if (clamped > rawMax) rawMax = clamped;
+    }
+    for (let y = 0; y < n; y += 1) {
+      const rowOffset = y * n;
+      for (let x = 0; x < n; x += 1) {
+        const l = raw[rowOffset + Math.max(0, x - 1)] ?? 0;
+        const c = raw[rowOffset + x] ?? 0;
+        const r = raw[rowOffset + Math.min(n - 1, x + 1)] ?? 0;
+        tmp[rowOffset + x] = 0.25 * l + 0.5 * c + 0.25 * r;
+      }
+    }
+    for (let y = 0; y < n; y += 1) {
+      const uRow = Math.max(0, y - 1) * n;
+      const cRow = y * n;
+      const dRow = Math.min(n - 1, y + 1) * n;
+      for (let x = 0; x < n; x += 1) {
+        const u = tmp[uRow + x] ?? 0;
+        const c = tmp[cRow + x] ?? 0;
+        const d = tmp[dRow + x] ?? 0;
+        smooth[cRow + x] = 0.25 * u + 0.5 * c + 0.25 * d;
+      }
+    }
+
+    const img = rawCtx.createImageData(n, n);
+    for (let i = 0; i < cellCount; i += 1) {
+      const blended = Math.min(1, (0.35 * (raw[i] ?? 0) + 0.65 * (smooth[i] ?? 0)) / rawMax);
+      const stretched = blended <= 0.03 ? 0 : Math.pow(blended, 1.48);
+      const lutIdx = Math.round(stretched * 255) * 4;
+      const p = i * 4;
+      img.data[p] = HEATMAP_LUT[lutIdx] ?? 0;
+      img.data[p + 1] = HEATMAP_LUT[lutIdx + 1] ?? 0;
+      img.data[p + 2] = HEATMAP_LUT[lutIdx + 2] ?? 0;
+      img.data[p + 3] = HEATMAP_LUT[lutIdx + 3] ?? 0;
+    }
+    rawCtx.putImageData(img, 0, 0);
+
+    const smoothCanvas = document.createElement("canvas");
+    smoothCanvas.width = heatmap.gridSize * 4;
+    smoothCanvas.height = heatmap.gridSize * 4;
+    const smoothCtx = smoothCanvas.getContext("2d");
+    if (!smoothCtx) return rawCanvas;
+    smoothCtx.imageSmoothingEnabled = true;
+    smoothCtx.imageSmoothingQuality = "high";
+    smoothCtx.drawImage(rawCanvas, 0, 0, smoothCanvas.width, smoothCanvas.height);
+    return smoothCanvas;
+  }, [heatmap]);
+
+  const drawHoverOverlay = () => {
+    const overlay = overlayCanvasRef.current;
+    if (!overlay) return;
+    const size = canvasSizeRef.current;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+    if (overlay.width !== Math.round(size * dpr) || overlay.height !== Math.round(size * dpr)) {
+      overlay.width = Math.round(size * dpr);
+      overlay.height = Math.round(size * dpr);
+      overlay.style.width = `${size}px`;
+      overlay.style.height = `${size}px`;
+    }
+
+    const ctx = overlay.getContext("2d");
+    if (!ctx) return;
+
+    ctx.save();
+    ctx.scale(dpr, dpr);
+    ctx.clearRect(0, 0, size, size);
+
+    const hover = hoverCoordRef.current;
+    if (hover && toolMode !== "inspect") {
+      const hx = hover.x * size;
+      const hy = hover.y * size;
+      const radius = PIN_RADIUS_BY_KIND[toolMode] * size;
+      ctx.beginPath();
+      ctx.arc(hx, hy, radius, 0, Math.PI * 2);
+      ctx.setLineDash([5, 4]);
+      ctx.strokeStyle =
+        toolMode === "smoke"
+          ? "#10b981"
+          : toolMode === "flash"
+            ? "#f59e0b"
+            : "#22d3ee";
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+      ctx.fillStyle = "rgba(255, 255, 255, 0.06)";
+      ctx.fill();
+    }
+    ctx.restore();
+  };
 
   useEffect(() => {
     const canvas = canvasRef.current;
     const container = containerRef.current;
     if (!canvas || !container) return;
 
-    const draw = () => {
+    const drawMain = () => {
       const rect = container.getBoundingClientRect();
       const size = Math.max(300, Math.min(rect.width, rect.height));
+      canvasSizeRef.current = size;
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
 
       if (canvas.width !== Math.round(size * dpr) || canvas.height !== Math.round(size * dpr)) {
@@ -131,12 +313,11 @@ export function TacticalCanvas({
 
       const toPx = (v: number) => v * size;
 
-      // 1. Deep dark blueprint backdrop
+      // 1. Deep dark blueprint backdrop + coordinate grid
       ctx.fillStyle = "#080d16";
       ctx.fillRect(0, 0, size, size);
 
-      // Architectural coordinate grid
-      ctx.strokeStyle = "rgba(30, 44, 66, 0.45)";
+      ctx.strokeStyle = "rgba(30, 44, 66, 0.42)";
       ctx.lineWidth = 1;
       const gridStep = size / 10;
       for (let i = 1; i < 10; i += 1) {
@@ -152,19 +333,40 @@ export function TacticalCanvas({
         ctx.stroke();
       }
 
-      // 2. Floor polygon & Site Zones
-      if (layers.blueprint) {
-        for (const poly of blueprint.floorPolygons) {
-          if (poly.length < 3) continue;
-          ctx.beginPath();
-          poly.forEach((pt, idx) => {
-            if (idx === 0) ctx.moveTo(toPx(pt.x), toPx(pt.y));
-            else ctx.lineTo(toPx(pt.x), toPx(pt.y));
-          });
-          ctx.closePath();
-          ctx.fillStyle = "rgba(15, 24, 38, 0.88)";
-          ctx.fill();
+      // Build unified floor and wall paths: use evenodd simplified loops when cleanly non-crossing,
+      // otherwise fill/clip via raw floorPolygons while still stroking smoothed wall loops.
+      const wallPath = new Path2D();
+      if (visualWalls) {
+        for (const loop of visualWalls.loops) {
+          buildRoundedLoopPath(wallPath, loop, toPx);
         }
+      }
+
+      const floorPath = new Path2D();
+      const useEvenOddLoopFill = Boolean(visualWalls?.safeEvenOdd);
+      if (useEvenOddLoopFill && visualWalls) {
+        for (const loop of visualWalls.loops) {
+          buildRoundedLoopPath(floorPath, loop, toPx);
+        }
+      } else {
+        for (const poly of blueprint.floorPolygons) {
+          buildRoundedLoopPath(floorPath, poly, toPx);
+        }
+      }
+      const fillRule: CanvasFillRule = useEvenOddLoopFill ? "evenodd" : "nonzero";
+
+      // 2. Map Floor & Site Zones
+      if (layers.blueprint) {
+        ctx.fillStyle = "rgba(15, 24, 38, 0.92)";
+        ctx.fill(floorPath, fillRule);
+
+        // Subtle inner edge tint using floor clip (no polygon offsetting needed)
+        ctx.save();
+        ctx.clip(floorPath, fillRule);
+        ctx.strokeStyle = "rgba(0, 174, 239, 0.085)";
+        ctx.lineWidth = 6;
+        ctx.stroke(visualWalls ? wallPath : floorPath);
+        ctx.restore();
 
         for (const zone of blueprint.siteZones) {
           if (zone.points.length < 3) continue;
@@ -191,43 +393,32 @@ export function TacticalCanvas({
         }
       }
 
-      // 3. 2D Gaussian KDE Utility Heatmap (offscreen pixel buffer)
-      if (layers.heatmap && heatmap.sampleCount > 0) {
-        const off = document.createElement("canvas");
-        off.width = heatmap.gridSize;
-        off.height = heatmap.gridSize;
-        const offCtx = off.getContext("2d");
-        if (offCtx) {
-          const img = offCtx.createImageData(heatmap.gridSize, heatmap.gridSize);
-          for (let i = 0; i < heatmap.values.length; i += 1) {
-            const [r, g, b, a] = heatmapColor(heatmap.values[i] ?? 0);
-            const p = i * 4;
-            img.data[p] = r;
-            img.data[p + 1] = g;
-            img.data[p + 2] = b;
-            img.data[p + 3] = a;
-          }
-          offCtx.putImageData(img, 0, 0);
-          ctx.save();
-          ctx.imageSmoothingEnabled = true;
-          ctx.globalCompositeOperation = "screen";
-          ctx.drawImage(off, 0, 0, size, size);
-          ctx.restore();
-
-          // Hotspot contour reticles
-          for (const peak of heatmap.hotspots) {
-            const px = toPx(peak.x);
-            const py = toPx(peak.y);
-            ctx.beginPath();
-            ctx.arc(px, py, size * 0.022, 0, Math.PI * 2);
-            ctx.strokeStyle = "rgba(255, 255, 255, 0.52)";
-            ctx.lineWidth = 1;
-            ctx.stroke();
-          }
+      // 3. Utility Density Heatmap (clipped to the floor footprint when blueprint is shown)
+      if (layers.heatmap && heatmapBitmap) {
+        ctx.save();
+        if (layers.blueprint) {
+          ctx.clip(floorPath, fillRule);
         }
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = "high";
+        ctx.globalCompositeOperation = "source-over";
+        ctx.drawImage(heatmapBitmap, 0, 0, size, size);
+        ctx.restore();
+
+        heatmap.hotspots.forEach((peak) => {
+          const px = toPx(peak.x);
+          const py = toPx(peak.y);
+          ctx.save();
+          ctx.beginPath();
+          ctx.arc(px, py, 7, 0, Math.PI * 2);
+          ctx.strokeStyle = "rgba(255, 255, 255, 0.78)";
+          ctx.lineWidth = 1.2;
+          ctx.stroke();
+          ctx.restore();
+        });
       }
 
-      // 4. Operator Raycast Sightline Cones (Baseline vs Countered Occlusion)
+      // 4. Operator Raycast Sightline Cones
       if (layers.operatorCones) {
         const impactById = new Map(
           counterSim.anchorImpacts.map((imp) => [imp.anchorId, imp])
@@ -239,7 +430,6 @@ export function TacticalCanvas({
           const impact = impactById.get(anchor.id);
           const hasOcclusion = (impact?.smokeOccludedPct ?? 0) > 1;
 
-          // Baseline sightline polygon
           const basePoly = anchor.sightline.baselinePolygon;
           if (basePoly.length >= 3) {
             ctx.beginPath();
@@ -250,7 +440,6 @@ export function TacticalCanvas({
             ctx.closePath();
 
             if (hasOcclusion) {
-              // Show the baseline area that has now been denied in translucent emerald
               ctx.fillStyle = isDimmed
                 ? "rgba(16, 185, 129, 0.07)"
                 : "rgba(16, 185, 129, 0.18)";
@@ -270,25 +459,28 @@ export function TacticalCanvas({
                 toPx(anchor.anchor.y),
                 size * 0.44
               );
+              const coneFillTop = layers.heatmap && heatmapBitmap ? 0.14 : 0.34;
+              const coneFillDim = layers.heatmap && heatmapBitmap ? 0.06 : 0.12;
               grad.addColorStop(
                 0,
-                isDimmed ? "rgba(244, 63, 94, 0.12)" : "rgba(244, 63, 94, 0.36)"
+                isDimmed
+                  ? `rgba(244, 63, 94, ${coneFillDim})`
+                  : `rgba(244, 63, 94, ${coneFillTop})`
               );
               grad.addColorStop(
                 1,
-                isDimmed ? "rgba(245, 158, 11, 0.02)" : "rgba(245, 158, 11, 0.06)"
+                isDimmed ? "rgba(245, 158, 11, 0.01)" : "rgba(245, 158, 11, 0.04)"
               );
               ctx.fillStyle = grad;
               ctx.fill();
               ctx.strokeStyle = isSelected
                 ? "rgba(245, 158, 11, 0.95)"
-                : "rgba(244, 63, 94, 0.55)";
+                : "rgba(244, 63, 94, 0.64)";
               ctx.lineWidth = isSelected ? 1.8 : 1.1;
               ctx.stroke();
             }
           }
 
-          // Remaining active sightline polygon when smoke pins clip the corridor
           if (hasOcclusion && impact && impact.counteredPolygon.length >= 3) {
             ctx.beginPath();
             impact.counteredPolygon.forEach((pt, idx) => {
@@ -327,7 +519,6 @@ export function TacticalCanvas({
           ctx.save();
           ctx.globalAlpha = isDimmed ? 0.16 : isHighlighted ? 0.96 : 0.62;
 
-          // Trajectory line
           ctx.beginPath();
           ctx.setLineDash([3, 3]);
           ctx.moveTo(ox, oy);
@@ -337,7 +528,6 @@ export function TacticalCanvas({
           ctx.stroke();
           ctx.setLineDash([]);
 
-          // Landing AoE ring
           ctx.beginPath();
           ctx.arc(tx, ty, rPx, 0, Math.PI * 2);
           ctx.fillStyle = `${color}22`;
@@ -346,7 +536,6 @@ export function TacticalCanvas({
           ctx.lineWidth = isHighlighted ? 1.8 : 1.1;
           ctx.stroke();
 
-          // Center impact dot
           ctx.beginPath();
           ctx.arc(tx, ty, isHighlighted ? 3.5 : 2.3, 0, Math.PI * 2);
           ctx.fillStyle = color;
@@ -356,22 +545,27 @@ export function TacticalCanvas({
         }
       }
 
-      // 6. Architectural Wall Segments (Single source of truth with raycaster)
+      // 6. Architectural Wall Segments
       if (layers.blueprint) {
         ctx.save();
-        ctx.strokeStyle = "#89a5c9";
-        ctx.lineWidth = 2.4;
-        ctx.lineCap = "square";
-        for (const wall of blueprint.wallSegments) {
-          ctx.beginPath();
-          ctx.moveTo(toPx(wall.x1), toPx(wall.y1));
-          ctx.lineTo(toPx(wall.x2), toPx(wall.y2));
-          ctx.stroke();
+        ctx.strokeStyle = "#85a3c7";
+        ctx.lineWidth = visualWalls ? 2 : 2.4;
+        ctx.lineJoin = "round";
+        ctx.lineCap = "round";
+        if (visualWalls) {
+          ctx.stroke(wallPath);
+        } else {
+          for (const wall of blueprint.wallSegments) {
+            ctx.beginPath();
+            ctx.moveTo(toPx(wall.x1), toPx(wall.y1));
+            ctx.lineTo(toPx(wall.x2), toPx(wall.y2));
+            ctx.stroke();
+          }
         }
         ctx.restore();
       }
 
-      // 7. Operator Anchor Diamonds & Labels (drawn above walls for clarity)
+      // 7. Operator Anchor Diamonds (geometry only; badges rendered in unified pass)
       if (layers.operatorCones) {
         for (const anchor of operatorAnchors) {
           const ax = toPx(anchor.anchor.x);
@@ -388,26 +582,10 @@ export function TacticalCanvas({
           ctx.lineWidth = 1.4;
           ctx.strokeRect(-d, -d, d * 2, d * 2);
           ctx.restore();
-
-          // Anchor micro badge
-          const label = `${anchor.primaryPlayer} · ${anchor.firstKillWinPct}% FK`;
-          ctx.font = `600 10px "JetBrains Mono", monospace`;
-          const textW = ctx.measureText(label).width;
-          const bx = Math.min(size - textW - 14, Math.max(8, ax - textW / 2 - 5));
-          const by = Math.max(10, ay - 22);
-
-          ctx.fillStyle = "rgba(7, 11, 18, 0.88)";
-          ctx.fillRect(bx, by, textW + 10, 15);
-          ctx.strokeStyle = isSelected ? "#f59e0b" : "rgba(244, 63, 94, 0.7)";
-          ctx.lineWidth = 1;
-          ctx.strokeRect(bx, by, textW + 10, 15);
-
-          ctx.fillStyle = "#f8fafc";
-          ctx.fillText(label, bx + 5, by + 11);
         }
       }
 
-      // 8. Interactive Counter-Strat Pins
+      // 8. Interactive Counter-Strat Pin Shapes (tags rendered in unified pass)
       if (layers.counterPins) {
         for (const pin of counterPins) {
           const px = toPx(pin.x);
@@ -445,92 +623,231 @@ export function TacticalCanvas({
             ctx.setLineDash([]);
           }
 
-          // Center pin glyph
           ctx.beginPath();
           ctx.arc(px, py, 4.5, 0, Math.PI * 2);
           ctx.fillStyle = "#ffffff";
           ctx.fill();
+          ctx.restore();
+        }
+      }
 
-          const tag = pin.kind.toUpperCase();
-          ctx.font = `700 9px "JetBrains Mono", monospace`;
-          const tw = ctx.measureText(tag).width;
-          ctx.fillStyle = "#070b12";
-          ctx.fillRect(px - tw / 2 - 4, py + 7, tw + 8, 13);
-          ctx.fillStyle =
+      // 9. Unified Collision-Free Label Pass (callouts + sample-backed anchor badges + pin tags)
+      const labelInputs: LabelInput[] = [];
+      const markerObstacles: LabelRect[] = [];
+
+      if (layers.heatmap && heatmapBitmap) {
+        heatmap.hotspots.forEach((peak, idx) => {
+          const px = toPx(peak.x);
+          const py = toPx(peak.y);
+          markerObstacles.push({ x: px - 7, y: py - 7, width: 14, height: 14 });
+          labelInputs.push({
+            id: `hotspot-rank-${idx + 1}`,
+            text: `#${idx + 1}`,
+            kind: "hotspot",
+            x: px,
+            y: py,
+            color: "rgba(248, 250, 252, 0.78)",
+            textColor: "#f8fafc",
+          });
+        });
+      }
+
+      if (layers.blueprint) {
+        blueprint.callouts.forEach((callout, idx) => {
+          const kind = classifyCalloutKind(callout.name, callout.emphasis);
+          labelInputs.push({
+            id: `callout-${idx}-${callout.name}`,
+            text: callout.name,
+            kind,
+            x: toPx(callout.x),
+            y: toPx(callout.y),
+            color:
+              kind === "site"
+                ? "rgba(0, 174, 239, 0.72)"
+                : kind === "spawn"
+                  ? "rgba(148, 163, 184, 0.48)"
+                  : "rgba(148, 163, 184, 0.35)",
+            textColor:
+              kind === "site" ? "#38bdf8" : kind === "spawn" ? "#cbd5e1" : "#9bb0c9",
+          });
+        });
+      }
+
+      if (layers.operatorCones) {
+        const multiPlayer =
+          new Set(operatorAnchors.map((a) => a.primaryPlayer)).size > 1;
+        for (const anchor of operatorAnchors) {
+          const ax = toPx(anchor.anchor.x);
+          const ay = toPx(anchor.anchor.y);
+          markerObstacles.push({ x: ax - 6, y: ay - 6, width: 12, height: 12 });
+
+          const isSelected = selectedAnchorId === anchor.id;
+          const kills = Math.round(
+            (anchor.firstKillWinPct / 100) * anchor.duelCount
+          );
+          const fkTag = `${kills}/${anchor.duelCount} FK`;
+          const badgeText = multiPlayer
+            ? `${anchor.primaryPlayer} · ${fkTag}`
+            : fkTag;
+
+          labelInputs.push({
+            id: `anchor-${anchor.id}`,
+            text: badgeText,
+            kind: isSelected ? "selected_anchor" : "anchor",
+            x: ax,
+            y: ay,
+            color: isSelected ? "#f59e0b" : "rgba(244, 63, 94, 0.78)",
+            textColor: "#f8fafc",
+            opacity: anchor.duelCount < 3 ? 0.65 : 1,
+          });
+        }
+      }
+
+      if (layers.counterPins) {
+        for (const pin of counterPins) {
+          const px = toPx(pin.x);
+          const py = toPx(pin.y);
+          markerObstacles.push({ x: px - 5, y: py - 5, width: 10, height: 10 });
+
+          const color =
+            pin.kind === "smoke"
+              ? "#10b981"
+              : pin.kind === "flash"
+                ? "#f59e0b"
+                : "#22d3ee";
+          const textColor =
             pin.kind === "smoke"
               ? "#34d399"
               : pin.kind === "flash"
                 ? "#fbbf24"
                 : "#67e8f9";
-          ctx.fillText(tag, px - tw / 2, py + 16);
+          labelInputs.push({
+            id: `pin-${pin.id}`,
+            text: pin.kind.toUpperCase(),
+            kind: "pin",
+            x: px,
+            y: py,
+            color,
+            textColor,
+          });
+        }
+      }
+
+      const fontForKind = (kind: LabelKind) =>
+        kind === "site"
+          ? `700 11px ${resolvedFonts.display}`
+          : kind === "selected_anchor" || kind === "anchor" || kind === "pin"
+            ? `600 9.5px ${resolvedFonts.mono}`
+            : `500 9.5px ${resolvedFonts.mono}`;
+
+      const reservedHudRects: LabelRect[] = [
+        // Top-left mode pill
+        { x: 6, y: 6, width: Math.min(size * 0.68, 260), height: 34 },
+        // Bottom-left coordinate telemetry pill
+        { x: 6, y: Math.max(6, size - 40), width: Math.min(size * 0.56, 265), height: 34 },
+        // Bottom-right legend pill
+        {
+          x: Math.max(6, size - (isSnapshot ? 205 : 275)),
+          y: Math.max(6, size - 40),
+          width: isSnapshot ? 200 : 270,
+          height: 34,
+        },
+      ];
+
+      const placedLabels = layoutLabels(
+        labelInputs,
+        reservedHudRects,
+        size,
+        (text, kind) => {
+          ctx.font = fontForKind(kind);
+          return {
+            width: Math.ceil(ctx.measureText(text).width),
+            height: kind === "site" ? 13 : 11,
+          };
+        },
+        markerObstacles
+      );
+
+      container.dataset.labels = JSON.stringify(placedLabels.map((l) => l.text));
+
+      for (const lbl of placedLabels) {
+        if (lbl.needsLeader) {
+          ctx.save();
+          ctx.beginPath();
+          ctx.setLineDash([2, 2]);
+          ctx.moveTo(lbl.anchorX, lbl.anchorY);
+          ctx.lineTo(lbl.rect.x + lbl.rect.width * 0.5, lbl.rect.y + lbl.rect.height * 0.5);
+          ctx.strokeStyle = lbl.color;
+          ctx.globalAlpha = 0.55 * lbl.opacity;
+          ctx.lineWidth = 1;
+          ctx.stroke();
           ctx.restore();
         }
-      }
 
-      // 9. Hover Placement Ghost Preview
-      const hover = hoverCoordRef.current;
-      if (hover && toolMode !== "inspect") {
-        const hx = toPx(hover.x);
-        const hy = toPx(hover.y);
-        const radius = toPx(PIN_RADIUS_BY_KIND[toolMode]);
         ctx.save();
+        ctx.globalAlpha = lbl.opacity;
+        ctx.fillStyle = "rgba(7, 11, 18, 0.88)";
         ctx.beginPath();
-        ctx.arc(hx, hy, radius, 0, Math.PI * 2);
-        ctx.setLineDash([5, 4]);
-        ctx.strokeStyle =
-          toolMode === "smoke"
-            ? "#10b981"
-            : toolMode === "flash"
-              ? "#f59e0b"
-              : "#22d3ee";
-        ctx.lineWidth = 1.6;
-        ctx.stroke();
-        ctx.fillStyle = "rgba(255,255,255,0.06)";
+        if (typeof ctx.roundRect === "function") {
+          ctx.roundRect(lbl.rect.x, lbl.rect.y, lbl.rect.width, lbl.rect.height, 4);
+        } else {
+          ctx.rect(lbl.rect.x, lbl.rect.y, lbl.rect.width, lbl.rect.height);
+        }
         ctx.fill();
-        ctx.restore();
-      }
+        ctx.strokeStyle = lbl.color;
+        ctx.lineWidth = 1;
+        ctx.stroke();
 
-      // 10. Crisp Map Callout Typography
-      if (layers.blueprint) {
-        ctx.save();
+        ctx.font = fontForKind(lbl.kind);
+        ctx.fillStyle = lbl.textColor;
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
-        for (const callout of blueprint.callouts) {
-          const cx = toPx(callout.x);
-          const cy = toPx(callout.y);
-          if (callout.emphasis === "site") {
-            ctx.font = `700 12px "Space Grotesk", sans-serif`;
-            ctx.fillStyle = "rgba(0, 174, 239, 0.92)";
-          } else {
-            ctx.font = `500 9.5px "JetBrains Mono", monospace`;
-            ctx.fillStyle = "rgba(176, 198, 224, 0.65)";
-          }
-          ctx.fillText(callout.name, cx, cy);
-        }
+        ctx.fillText(
+          lbl.text,
+          lbl.rect.x + lbl.rect.width * 0.5,
+          lbl.rect.y + lbl.rect.height * 0.5 + 0.5
+        );
         ctx.restore();
       }
 
       ctx.restore();
+      drawHoverOverlay();
     };
 
-    renderTriggerRef.current = draw;
-    draw();
+    drawMain();
 
-    const observer = new ResizeObserver(() => draw());
+    const observer = new ResizeObserver(() => drawMain());
     observer.observe(container);
     return () => observer.disconnect();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     blueprint,
-    heatmap,
+    visualWalls,
+    heatmapBitmap,
+    heatmap.hotspots,
     utilityEvents,
     operatorAnchors,
     counterPins,
     counterSim,
     layers,
-    toolMode,
     selectedSetup,
     selectedAnchorId,
+    isSnapshot,
+    resolvedFonts,
+    fontsVersion,
   ]);
+
+  // Redraw overlay immediately if toolMode changes while pointer hovers.
+  useEffect(() => {
+    drawHoverOverlay();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [toolMode]);
+
+  useEffect(() => {
+    return () => {
+      if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
+    };
+  }, []);
 
   const getNormalizedCoords = (e: React.MouseEvent<HTMLCanvasElement>): Vec2 | null => {
     const canvas = canvasRef.current;
@@ -542,6 +859,14 @@ export function TacticalCanvas({
     return { x: Number(x.toFixed(3)), y: Number(y.toFixed(3)) };
   };
 
+  const scheduleOverlayRedraw = () => {
+    if (rafRef.current !== null) return;
+    rafRef.current = requestAnimationFrame(() => {
+      rafRef.current = null;
+      drawHoverOverlay();
+    });
+  };
+
   const handlePointerMove = (e: React.MouseEvent<HTMLCanvasElement>) => {
     const pt = getNormalizedCoords(e);
     hoverCoordRef.current = pt;
@@ -550,7 +875,7 @@ export function TacticalCanvas({
       hudTextRef.current.textContent = `X ${pt.x.toFixed(3)} · Y ${pt.y.toFixed(3)} · ${callout}`;
     }
     if (toolMode !== "inspect") {
-      renderTriggerRef.current();
+      scheduleOverlayRedraw();
     }
   };
 
@@ -560,7 +885,7 @@ export function TacticalCanvas({
       hudTextRef.current.textContent = `${blueprint.name.toUpperCase()} · NORMALIZED GRID [0.000 - 1.000]`;
     }
     if (toolMode !== "inspect") {
-      renderTriggerRef.current();
+      scheduleOverlayRedraw();
     }
   };
 
@@ -568,7 +893,6 @@ export function TacticalCanvas({
     const pt = getNormalizedCoords(e);
     if (!pt) return;
 
-    // Clicking an existing counter pin removes it immediately
     const existingPin = counterPins.find(
       (pin) => Math.hypot(pin.x - pt.x, pin.y - pt.y) <= 0.032
     );
@@ -582,7 +906,6 @@ export function TacticalCanvas({
       return;
     }
 
-    // In inspect mode, clicking near an Operator anchor selects/deselects it
     const clickedAnchor = operatorAnchors.find(
       (anchor) => Math.hypot(anchor.anchor.x - pt.x, anchor.anchor.y - pt.y) <= 0.04
     );
@@ -598,7 +921,8 @@ export function TacticalCanvas({
   return (
     <div
       ref={containerRef}
-      className="relative flex aspect-square max-h-[500px] w-full items-center justify-center overflow-hidden rounded-lg border border-[#1e2c42] bg-[#080d16] xl:max-h-[520px]"
+      data-testid="tactical-canvas-wrap"
+      className="relative flex aspect-square max-h-[500px] w-full items-center justify-center overflow-hidden rounded-lg border border-[#1e2c42] bg-[#080d16] xl:max-h-[510px]"
     >
       <canvas
         ref={canvasRef}
@@ -609,6 +933,11 @@ export function TacticalCanvas({
         className={
           toolMode === "inspect" ? "cursor-pointer" : "cursor-crosshair"
         }
+      />
+      <canvas
+        ref={overlayCanvasRef}
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 m-auto"
       />
 
       {/* Top-left Mode Status Badge */}
@@ -638,20 +967,32 @@ export function TacticalCanvas({
         </span>
       </div>
 
-      {/* Bottom-right Compact Legend */}
-      <div className="pointer-events-none absolute bottom-3 right-3 hidden items-center gap-3 rounded border border-[#1e2c42] bg-[#070b12]/90 px-2.5 py-1 font-mono text-[10px] text-[#9bb0c9] sm:flex">
-        <span className="flex items-center gap-1">
-          <span className="h-2 w-2 rounded-full bg-[#00aeef]" />
-          SMOKE
-        </span>
-        <span className="flex items-center gap-1">
-          <span className="h-2 w-2 rounded-full bg-[#22d3ee]" />
-          RECON
-        </span>
-        <span className="flex items-center gap-1">
-          <span className="h-2 w-2 rounded-full bg-[#f59e0b]" />
-          FLASH
-        </span>
+      {/* Bottom-right Mode-Aware Legend */}
+      <div
+        data-testid="canvas-legend"
+        className="pointer-events-none absolute bottom-3 right-3 hidden items-center gap-3 rounded border border-[#1e2c42] bg-[#070b12]/90 px-2.5 py-1 font-mono text-[10px] text-[#9bb0c9] sm:flex"
+      >
+        {isSnapshot ? (
+          <span className="flex items-center gap-1.5">
+            <span className="h-2 w-10 rounded-full bg-gradient-to-r from-[#00c6ff] via-[#facc15] to-[#f43f5e]" />
+            REL. DENSITY
+          </span>
+        ) : (
+          <>
+            <span className="flex items-center gap-1">
+              <span className="h-2 w-2 rounded-full bg-[#00aeef]" />
+              SMOKE
+            </span>
+            <span className="flex items-center gap-1">
+              <span className="h-2 w-2 rounded-full bg-[#22d3ee]" />
+              RECON
+            </span>
+            <span className="flex items-center gap-1">
+              <span className="h-2 w-2 rounded-full bg-[#f59e0b]" />
+              FLASH
+            </span>
+          </>
+        )}
         <span className="flex items-center gap-1">
           <span className="h-2 w-2 rotate-45 bg-[#f43f5e]" />
           OP LINE

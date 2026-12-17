@@ -282,6 +282,78 @@ export interface CoachBriefingSection {
   bullets: string[];
 }
 
+export interface StageRateDelta {
+  fromPct: number;
+  toPct: number;
+  deltaPct: number;
+  fromCount: number;
+  fromTotal: number;
+  toCount: number;
+  toTotal: number;
+  notable: boolean;
+  lowSample: boolean;
+  status: "notable" | "stable" | "low-sample";
+}
+
+export interface PersistentSetupMatch {
+  fromLabel: string;
+  toLabel: string;
+  zone: string;
+  abilities: string[];
+  fromFrequencyPct: number;
+  toFrequencyPct: number;
+  fromRoundCount: number;
+  toRoundCount: number;
+  fromWinRatePct: number;
+  toWinRatePct: number;
+  frequencyDeltaPct: number;
+}
+
+export interface StageSetupSummary {
+  label: string;
+  zone: string;
+  abilities: string[];
+  frequencyPct: number;
+  roundCount: number;
+}
+
+export interface AnchorShiftItem {
+  zone: string;
+  status: "retained" | "player-changed" | "new" | "unseen";
+  fromPlayer?: string;
+  toPlayer?: string;
+  fromDuelCount?: number;
+  toDuelCount?: number;
+  fromFirstKillPct?: number;
+  toFirstKillPct?: number;
+}
+
+export type StageShiftResult =
+  | {
+      status: "single-stage";
+      side: Side | "all";
+      stageCount: number;
+      currentStage: string | null;
+      reason: string;
+    }
+  | {
+      status: "compared";
+      side: Side | "all";
+      fromEvent: string;
+      toEvent: string;
+      fromRounds: number;
+      toRounds: number;
+      orderedStages: EventSample[];
+      winRate: StageRateDelta;
+      opBuyRate: StageRateDelta;
+      opFirstKillRate: StageRateDelta;
+      persistentSetups: PersistentSetupMatch[];
+      newSetups: StageSetupSummary[];
+      absentSetups: StageSetupSummary[];
+      anchorChanges: AnchorShiftItem[];
+      summaryBullets: string[];
+    };
+
 export interface CoachBriefingReport {
   generatedAt: string;
   headline: string;
@@ -290,6 +362,8 @@ export interface CoachBriefingReport {
   /** Where the numbers come from (real GRID data, GRID aggregates or simulated demo data). */
   sourceNote: string;
   summary: string;
+  /** Top decision-first coach bullets (max 3), each carrying explicit sample sizes. */
+  keyTakeaways: string[];
   /** Sample-size cautions a coach should read before trusting the rates. */
   warnings: string[];
   sections: CoachBriefingSection[];

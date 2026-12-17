@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { loadSeriesBundle } from "@/data/seriesRepository";
 import { analyzeLoadedSeries } from "@/domain/engines/snapshotAnalysis";
+import { computeStageShift } from "@/domain/engines/periodDrift";
 import {
   describeScope,
   generateCoachBriefing,
@@ -77,11 +78,14 @@ export async function POST(request: Request): Promise<NextResponse> {
     parsed.data.pins
   );
 
+  const stageShift = computeStageShift(bundle, filter.side, filter.event);
   const report = generateCoachBriefing(analysis, counterSim, {
     source: bundle.entry.source,
     mapName: blueprint.name,
     scope: describeScope(filter, analysis),
     event: filter.event,
+    focus: bundle.entry.focus,
+    stageShift,
   });
   return NextResponse.json(report);
 }
