@@ -15,10 +15,10 @@ The two Junie tasks ran on 27 November 2026, before the real-data work described
 
 ## 1. Rules first: `.junie/guidelines.md`
 
-Before delegating any task, the repository got a guidelines file with five rules:
+Before delegating any task, the repository got a guidelines file with five rules (rule 2 amended December 2026 for render-only wall smoothing):
 
 1. Domain math in `src/domain/` stays pure TypeScript: no React, Next.js, DOM or network imports, normalized `[0, 1]` coordinates, and every engine function must survive empty input without `NaN`.
-2. One `wallSegments` array per map feeds both the Canvas renderer and the raycast engine, so drawn walls and computed walls cannot drift apart.
+2. Each map's `wallSegments` array drives both rendering and the raycast engine; visual loop smoothing (`src/domain/maps/wallLoops.ts`) stays strictly bounded within 1 grid cell Hausdorff distance of raw `wallSegments` while `sightlineRaycast.ts` always intersects the exact raw segments.
 3. External JSONL and API bodies are validated with Zod and rejected with a `400` that names the failing field.
 4. No Riot Games artwork or textures; map visuals are original vector schematics.
 5. Secrets such as `GRID_API_KEY` are never hard-coded, logged or sent to the client.
@@ -41,15 +41,16 @@ A second task covered `tests/gridAdapter.test.ts`: whitespace-only JSONL must fa
 
 ![Junie Lite reporting the JSONL validation tests in WebStorm](./docs/screenshots/junie-air-task2.jpg)
 
-## 4. Work after the first submission: Claude Code
+## 4. Work after the first submission: Claude Code and Antigravity
 
-The move from simulated data to real GRID telemetry was done with Claude Code, not with JetBrains tools:
+The move from simulated data to real GRID telemetry and subsequent coaching-workflow upgrades were built with Claude Code and Antigravity, not with JetBrains tools:
 
 - A replay-to-profile ingest for the public GRID starter data, with Operator and ability-cast reconstruction (`src/data/grid/`, `tests/gridIngest.test.ts`).
 - Aggregate snapshots that can be committed without redistributing the licensed data, with their format and thresholds written down in [`CONTRACT.md`](./CONTRACT.md) (`tests/aggregateExport.test.ts`).
-- The one-page scouting report with sample sizes, small-sample warnings and a period filter (`tests/coachReport.test.ts`, `tests/periodFilter.test.ts`).
+- The one-page scouting report with sample sizes, small-sample warnings, priority-ordered Key Takeaways, self-scout vs opponent-scout framing, and a period filter (`tests/coachReport.test.ts`, `tests/periodFilter.test.ts`).
+- Chronological stage-to-stage habit stability (`src/domain/engines/periodDrift.ts`), Quick Scout presets (`src/domain/featuredProfiles.ts`), bounded wall-loop simplification (`src/domain/maps/wallLoops.ts`), and unified collision-free canvas label layout (`src/domain/render/labelLayout.ts`).
 
-The aggregate, report and period-filter work started from failing tests, and the screens follow the design notes in [`DESIGN.md`](./DESIGN.md). These changes are not part of the Junie evidence above.
+These changes followed the same pure-domain architecture guidelines and test-first verification, and remain separate from the Junie Lite evidence in sections 2 and 3.
 
 ## 5. Where decisions stayed with a person
 

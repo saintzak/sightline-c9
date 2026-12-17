@@ -1,30 +1,33 @@
 # Sightline
 
-2D tactical utility heatmaps, raycast Operator sightline profiling, and counter-strat simulation for VALORANT and Game Changers coaches.
+**Stop scrubbing VODs to guess where a VALORANT or Game Changers opponent plays their Operator.** Sightline turns real GRID match telemetry into concrete defensive and counter-prep decisions in under 60 seconds: drop a smoke pin on the tactical blueprint and immediately measure how much sniper line-of-sight and historical first-kill threat it blocks.
+
+- **Live Web App:** https://sightline-c9.vercel.app
+- **Demo Video (under 3 min):** https://youtu.be/RdaE8C5m3x0
 
 Built for **Cloud9 x JetBrains: Sky's The Limit Hackathon 2026** (Category 1: VALORANT & Game Changers + Bonus: Best AI-Powered Workflow Story).
 
-## Core capabilities
+## What decisions Sightline answers for coaches
 
-1. **2D Gaussian KDE utility heatmap and vector canvas (`src/domain/engines/kdeHeatmap.ts`):**
-   Computes continuous kernel density estimates over each map's learned floor, filterable by side, economy tier, tournament stage (period), round phase, agent, utility category, and round clock (`0s-100s`).
-2. **DBSCAN signature setup detection (`src/domain/engines/setupCluster.ts`):**
-   Groups recurring spatio-temporal utility combinations across rounds, reporting frequency, median trigger timestamp, and opponent round win rate.
-3. **Operator tendency and raycast sightline profiler (`src/domain/engines/operatorProfiler.ts`, `sightlineRaycast.ts`):**
-   Tracks sniper buy-economy trigger curves, opening duel first-kill conversion, angle predictability (Shannon entropy), Bayesian-smoothed threat scores, and geometrically wall-occluded sightline polygons.
-4. **Interactive counter-strat sandbox and coach dossier (`src/domain/engines/counterStrat.ts`):**
-   Click directly on the 2D blueprint to place a Counter-Smoke, Flash, or Recon pin. The raycaster recalculates polygon occlusion in milliseconds and reports the share of past Operator duels the smoke would have denied.
-   The **scouting report** (Coach Briefing) turns the current filters into a one-page Markdown or print-to-PDF document: scope, data source, a sample size next to every rate, and a caution whenever a slice has fewer than 20 rounds or 10 Operator duels.
-5. **Real GRID match data (`scripts/ingest-grid.ts`, `src/data/grid/`):**
-   Streams the official hackathon GRID VALORANT feeds plus the ability-position supplement and builds one scouting profile per team and map: Cloud9, Cloud9 GC and every team they faced in the downloaded events. Economy tiers come from round-start team loadout, Operator holders from round-start inventories, opening duels from `player-killed-player` events, and utility from `player-used-ability` joined to the supplement's caster position and aim.
-6. **Maps learned from telemetry (`src/data/grid/mapGeometry.ts`):**
-   No Riot map art and no hand-placed callouts. Each map's floor is the set of cells where players actually stood across every ingested game; walls are the edge of that floor (and are the same segments the Operator raycaster uses); bomb sites are clusters of spike-plant positions, named by compass direction because GRID does not say which site is A or B.
-7. **Zod-validated GRID JSONL and Series State importer (`src/data/gridAdapter.ts`, `/api/grid/import`)** for a coach's own scrim exports.
+1. **Counter-smoke placement under real geometry (`src/domain/engines/sightlineRaycast.ts`, `counterStrat.ts`):**
+   Click on the 2D tactical floor to drop a hypothetical smoke, flash, or recon pin. Sightline casts visibility rays against map walls and circular utility occluders to calculate the exact share of an opponent Operator corridor smoked off and historical duels denied, down to the round-clock deploy target.
+2. **Self-scout vs opponent-scout perspective:**
+   Sightline defaults to **Cloud9 on Haven** (`80` defense / `172` total rounds, `7` active Operator positions) in **Self-Scout mode** so staff immediately see what opponents can exploit against Cloud9. Switching to an opponent preset (**G2 · Haven**, **FlyQuest Red · Haven**, or **Cloud9 GC · Lotus**) flips the briefing language to counter-calling against that team.
+3. **Habit stability across tournament stages (`src/domain/engines/periodDrift.ts`):**
+   Compares chronologically ordered stages (`entry.tournament` order, never raw round-count order) with two-proportion significance gating (`>= 2 * SE` plus minimum sample guards) to separate persistent repeated setups and genuine economy shifts from small-sample noise.
+4. **Action-first scouting report (`CoachBriefingModal.tsx`):**
+   Opens directly with up to three **Key takeaways** backed by exact `k/N` sample sizes, flags any slice under `20` rounds or `10` Operator duels, and exports as clean Markdown or print-to-PDF.
+5. **Plain-English tactical workbench backed by real spatial math:**
+   Primary controls and readouts speak coaching language (**Utility Density**, **Repeated Setups**, **Sniper Positions**, **Projected Op First-Kill**), while tooltips and domain engines expose the underlying **2D Gaussian KDE**, **2-step spatio-temporal DBSCAN**, and **raycast polygon clipping** (`src/domain/engines/`).
+6. **Learned map contours without Riot artwork (`src/data/grid/mapGeometry.ts`, `src/domain/maps/wallLoops.ts`):**
+   Each of the 13 real-data maps derives its walkable floor and wall perimeter from GRID player coordinates and clusters spike plants into compass-named zones. Render-time boundary smoothing uses Ramer-Douglas-Peucker within `<= 1` grid cell Hausdorff distance while raycasting stays anchored to the raw segments.
+7. **Three-source data layer & Zod-validated custom GRID JSONL (`src/data/gridAdapter.ts`, `src/data/seriesRepository.ts`):**
+   Reads full replay telemetry when ingested locally, non-reconstructable aggregates (`120` team-and-map profiles across `13` maps) in the hosted demo, and labeled simulated series as an offline fallback.
 
 ## JetBrains tooling workflow
 
 - **JetBrains WebStorm:** Shared Run Configurations (`.idea/runConfigurations/Test_Vitest.xml`, `Dev_Server.xml`), a project inspection profile (`.idea/inspectionProfiles/Project_Default.xml`), and HTTP Client collections (`requests/grid-central-data.http`, `requests/local-analytics-api.http`).
-- **Junie Lite:** Guided by `.junie/guidelines.md` to add raycast and JSONL edge-case tests. The later real-data work used Claude Code. [`AI_SHOWCASE.md`](./AI_SHOWCASE.md) lists which tool did what, with evidence.
+- **Junie Lite:** Guided by `.junie/guidelines.md` to add raycast and JSONL edge-case tests. Later real-data, aggregate, stage-shift, and UI work used Claude Code and Antigravity. [`AI_SHOWCASE.md`](./AI_SHOWCASE.md) maps each artifact to its tool with evidence.
 
 ## Data: what is real and what is estimated
 
@@ -81,7 +84,7 @@ node scripts/demo/record-demo.mjs                               # scripted demo 
 
 ```bash
 npm run typecheck
-npm test           # unit, ingest and API route tests (synthetic fixtures, no GRID data needed)
+npm test           # 78 unit, geometry, layout, stage-shift and API tests across 15 files
 npm run lint
 npm run build
 ```
@@ -92,4 +95,4 @@ Licensed under the [MIT License](./LICENSE).
 
 Sightline is an independent open-source coaching tool and is not endorsed by Riot Games. It does not reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Map layouts are learned from GRID player positions or drawn as original schematics; no Riot artwork is used.
 
-Match data © GRID, provided for the Sky's The Limit 2026 hackathon under its data license. The data is not included in this repository.
+Match data copyright GRID, provided for the Sky's The Limit 2026 hackathon under its data license. The data is not included in this repository.

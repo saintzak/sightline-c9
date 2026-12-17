@@ -9,6 +9,7 @@ import type {
   WallSegment,
   EconomyTier,
   ScoutFilter,
+  StageShiftResult,
 } from "@/domain/types";
 import type { SeriesSource } from "@/domain/seriesSources";
 import {
@@ -245,6 +246,10 @@ export interface BriefingContext {
   scope: string;
   /** Period filter in force; when set it replaces the profile's full list of stages in the report. */
   event: string;
+  /** Team role in catalog ("cloud9" switches copy to self-scout framing). */
+  focus?: "cloud9" | "opponent" | "demo";
+  /** Optional cross-stage comparison computed by periodDrift.ts. */
+  stageShift?: StageShiftResult | null;
 }
 
 const SOURCE_NOTES: Record<SeriesSource, string> = {
@@ -256,6 +261,26 @@ const SOURCE_NOTES: Record<SeriesSource, string> = {
 
 function pct(n: number): string {
   return `${n}%`;
+}
+
+function anchorKills(anchor: OperatorAnchorProfile): number {
+  return Math.max(
+    0,
+    Math.min(anchor.duelCount, Math.round((anchor.firstKillWinPct / 100) * anchor.duelCount))
+  );
+}
+
+function selectTakeawayAnchor(anchors: OperatorAnchorProfile[]): OperatorAnchorProfile | undefined {
+  if (anchors.length === 0) return undefined;
+  const expectedImpact = (a: OperatorAnchorProfile) =>
+    a.duelCount * ((anchorKills(a) + 1) / (a.duelCount + 2));
+  const fivePlus = anchors.filter((a) => a.duelCount >= 5);
+  const pool = fivePlus.length > 0 ? fivePlus : anchors;
+  return [...pool].sort((a, b) =>
+    fivePlus.length > 0
+      ? expectedImpact(b) - expectedImpact(a) || b.duelCount - a.duelCount
+      : b.duelCount - a.duelCount || expectedImpact(b) - expectedImpact(a)
+  )[0];
 }
 
 export function generateCoachBriefing(
@@ -272,6 +297,8 @@ export function generateCoachBriefing(
   const events = context.event && context.event !== "all" ? context.event : seriesMeta.tournament;
   const sourceNote = SOURCE_NOTES[source];
   const duels = operatorProfile.totalDuels;
+  const isSelfScout = context.focus === "cloud9";
+  const stageShift = context.stageShift ?? null;
 
   const warnings: string[] = [];
   if (analysis.suppressed) {
@@ -291,7 +318,67 @@ export function generateCoachBriefing(
   const summary =
     matchedRounds === 0
       ? `No rounds match this slice (${scope}).`
-      : `${seriesMeta.teamName} won ${pct(matchedWinRatePct)} of ${matchedRounds} rounds in this slice. Events: ${events}.`;
+      : isSelfScout
+        ? `Self-scout view: ${seriesMeta.teamName} won ${pct(matchedWinRatePct)} of ${matchedRounds} rounds in this slice (showing what opponents can read). Events: ${events}.`
+        : `${seriesMeta.teamName} won ${pct(matchedWinRatePct)} of ${matchedRounds} rounds in this slice. Events: ${events}.`;
+
+  // Priority-ordered deterministic key takeaways (max 3), each sample-gated and citing sample sizes.
+  const keyTakeaways: string[] = [];
+  if (!analysis.suppressed) {
+    const primaryAnchor = selectTakeawayAnchor(operatorProfile.anchors);
+    if (primaryAnchor && duels >= REPORT_THRESHOLDS.lowDuels) {
+      const targetSec = Math.max(2, primaryAnchor.medianPeekSec - 3);
+      const kills = anchorKills(primaryAnchor);
+      const duelDetail = `won ${kills} of ${primaryAnchor.duelCount} opening duels there (${primaryAnchor.duelCount} of ${duels} Op duels)`;
+      keyTakeaways.push(
+        isSelfScout
+          ? `Opponents can expect ${primaryAnchor.primaryPlayer} at ${primaryAnchor.zone} around ${formatRoundClock(primaryAnchor.medianPeekSec)}: ${duelDetail}. Keep anti-smoke support or an off-angle ready.`
+          : `Deny ${primaryAnchor.zone} (${primaryAnchor.primaryPlayer}) before ${formatRoundClock(targetSec)}: ${duelDetail}.`
+      );
+    }
+
+    const primarySetup = signatureSetups[0];
+    if (primarySetup && primarySetup.roundCount >= REPORT_THRESHOLDS.lowSetupRounds && keyTakeaways.length < 3) {
+      keyTakeaways.push(
+        isSelfScout
+          ? `Your ${primarySetup.label} setup repeats in ${pct(primarySetup.frequencyPct)} of rounds (${primarySetup.roundCount}/${matchedRounds} rounds, ${pct(primarySetup.winRatePct)} win rate): easy to anti-strat, add a timing variation.`
+          : `Prep against ${primarySetup.label}: repeats in ${pct(primarySetup.frequencyPct)} of rounds (${primarySetup.roundCount}/${matchedRounds} rounds, ${pct(primarySetup.winRatePct)} win rate) around ${formatRoundClock(primarySetup.medianTimestampSec)}.`
+      );
+    }
+
+    const buyTrigger = operatorProfile.economyCurve.find(
+      (b) => b.minCredits === operatorProfile.buyTriggerCredits && b.opRounds >= 5
+    );
+    if (buyTrigger && keyTakeaways.length < 3) {
+      keyTakeaways.push(
+        isSelfScout
+          ? `Your Operator enters play at ${buyTrigger.label} team credits: ${pct(buyTrigger.buyRatePct)} buy rate (${buyTrigger.opRounds}/${buyTrigger.totalRounds} rounds).`
+          : `Operator enters play at ${buyTrigger.label} team credits: ${pct(buyTrigger.buyRatePct)} buy rate (${buyTrigger.opRounds}/${buyTrigger.totalRounds} rounds).`
+      );
+    }
+
+    if (stageShift?.status === "compared" && keyTakeaways.length < 3) {
+      if (stageShift.opBuyRate.notable) {
+        keyTakeaways.push(
+          `Stage shift (${stageShift.fromEvent} -> ${stageShift.toEvent}): Op buy rate moved ${pct(stageShift.opBuyRate.fromPct)} (${stageShift.opBuyRate.fromCount}/${stageShift.opBuyRate.fromTotal} rounds) -> ${pct(stageShift.opBuyRate.toPct)} (${stageShift.opBuyRate.toCount}/${stageShift.opBuyRate.toTotal} rounds).`
+        );
+      } else if (stageShift.winRate.notable) {
+        keyTakeaways.push(
+          `Stage shift (${stageShift.fromEvent} -> ${stageShift.toEvent}): round win rate moved ${pct(stageShift.winRate.fromPct)} (${stageShift.winRate.fromCount}/${stageShift.winRate.fromTotal} rounds) -> ${pct(stageShift.winRate.toPct)} (${stageShift.winRate.toCount}/${stageShift.winRate.toTotal} rounds).`
+        );
+      } else if (stageShift.persistentSetups.length > 0) {
+        const topPersist = stageShift.persistentSetups[0]!;
+        keyTakeaways.push(
+          `Cross-stage habit (${stageShift.fromEvent} -> ${stageShift.toEvent}): ${topPersist.toLabel} persisted at ${pct(topPersist.fromFrequencyPct)} (${topPersist.fromRoundCount}/${stageShift.fromRounds} rounds) and ${pct(topPersist.toFrequencyPct)} (${topPersist.toRoundCount}/${stageShift.toRounds} rounds).`
+        );
+      }
+    }
+  }
+  if (keyTakeaways.length === 0) {
+    keyTakeaways.push(
+      `Insufficient sample (${matchedRounds} rounds, ${duels} duels): widen economy or period filters before making match calls.`
+    );
+  }
 
   const utilityBullets: string[] = [];
   const topHotspot = heatmap.hotspots[0];
@@ -304,6 +391,12 @@ export function generateCoachBriefing(
     const lowN = setup.roundCount < REPORT_THRESHOLDS.lowSetupRounds ? " (low n)" : "";
     utilityBullets.push(
       `${setup.label}${lowN}: used in ${pct(setup.frequencyPct)} of rounds (${setup.roundCount}/${matchedRounds} rounds), median clock ${formatRoundClock(setup.medianTimestampSec)} (T+${setup.medianTimestampSec}s), ${setup.abilities.join(", ")}. ${seriesMeta.teamName} won ${pct(setup.winRatePct)} of those ${setup.roundCount} rounds.`
+    );
+  }
+  if (stageShift?.status === "compared" && stageShift.persistentSetups.length > 0) {
+    const topPersist = stageShift.persistentSetups[0]!;
+    utilityBullets.push(
+      `Habit stability (${stageShift.fromEvent} -> ${stageShift.toEvent}): ${topPersist.toLabel} stayed active at ${pct(topPersist.fromFrequencyPct)} (${topPersist.fromRoundCount}/${stageShift.fromRounds} rounds) vs ${pct(topPersist.toFrequencyPct)} (${topPersist.toRoundCount}/${stageShift.toRounds} rounds).`
     );
   }
   if (utilityBullets.length === 0) {
@@ -352,13 +445,17 @@ export function generateCoachBriefing(
     if (topAnchor) {
       const targetSec = Math.max(2, topAnchor.medianPeekSec - 3);
       counterBullets.push(
-        `Deny ${topAnchor.zone} before clock ${formatRoundClock(targetSec)} (T+${targetSec}s) when ${seriesMeta.teamName} can afford the Operator (${operatorProfile.buyTriggerCredits.toLocaleString("en-US")}+ team credits).`
+        isSelfScout
+          ? `Expect opponents to smoke ${topAnchor.zone} before clock ${formatRoundClock(targetSec)} (T+${targetSec}s) when ${seriesMeta.teamName} reaches ${operatorProfile.buyTriggerCredits.toLocaleString("en-US")}+ team credits (${topAnchor.duelCount} duels).`
+          : `Deny ${topAnchor.zone} before clock ${formatRoundClock(targetSec)} (T+${targetSec}s) when ${seriesMeta.teamName} can afford the Operator (${operatorProfile.buyTriggerCredits.toLocaleString("en-US")}+ team credits, ${topAnchor.duelCount} duels).`
       );
     }
     const topSetup = signatureSetups[0];
     if (topSetup) {
       counterBullets.push(
-        `Bait or delay ${topSetup.label} around T+${topSetup.medianTimestampSec}s before committing site-hit utility.`
+        isSelfScout
+          ? `Your ${topSetup.label} setup repeats around T+${topSetup.medianTimestampSec}s (${topSetup.roundCount}/${matchedRounds} rounds); vary timing or site assignment to reduce opponent counter-prep.`
+          : `Bait or delay ${topSetup.label} around T+${topSetup.medianTimestampSec}s before committing site-hit utility (${topSetup.roundCount}/${matchedRounds} rounds).`
       );
     }
     if (counterBullets.length === 0) {
@@ -369,7 +466,7 @@ export function generateCoachBriefing(
   const sections: CoachBriefingSection[] = [
     { title: "1. Utility setups", bullets: utilityBullets },
     { title: "2. Operator profile", bullets: operatorBullets },
-    { title: "3. Counter calls", bullets: counterBullets },
+    { title: isSelfScout ? "3. Opponent counter-prep risks" : "3. Counter calls", bullets: counterBullets },
   ];
 
   const markdownLines: string[] = [
@@ -386,6 +483,9 @@ export function generateCoachBriefing(
     "",
   ];
   for (const w of warnings) markdownLines.push(`> Caution: ${w}`, "");
+  markdownLines.push("## Key takeaways", "");
+  for (const tk of keyTakeaways) markdownLines.push(`- ${tk}`);
+  markdownLines.push("");
   for (const sec of sections) {
     markdownLines.push(`## ${sec.title}`, "");
     for (const bullet of sec.bullets) markdownLines.push(`- ${bullet}`);
@@ -398,6 +498,7 @@ export function generateCoachBriefing(
     scope,
     sourceNote,
     summary,
+    keyTakeaways,
     warnings,
     sections,
     markdown: markdownLines.join("\n"),

@@ -320,5 +320,57 @@ function summarize(
     return b.eventCount - a.eventCount;
   });
 
-  return clusters.slice(0, maxClusters);
+  return formatSetupLabels(clusters.slice(0, maxClusters));
+}
+
+function formatClockShort(elapsedSec: number): string {
+  const remaining = Math.max(0, 100 - Math.round(elapsedSec));
+  const mins = Math.floor(remaining / 60);
+  const secs = remaining % 60;
+  return `${mins}:${secs.toString().padStart(2, "0")}`;
+}
+
+function baseSetupLabel(setup: SignatureSetupCluster): string {
+  const phase =
+    setup.medianTimestampSec <= 20
+      ? "Early"
+      : setup.medianTimestampSec <= 50
+        ? "Mid"
+        : "Late";
+  if (setup.abilities.length === 0) {
+    return `${setup.zone} · ${phase}`;
+  }
+  const ab =
+    setup.abilities.length <= 2
+      ? setup.abilities.join(" + ")
+      : `${setup.abilities.slice(0, 2).join(" + ")} +${setup.abilities.length - 2}`;
+  return `${setup.zone} · ${ab}`;
+}
+
+/**
+ * Ensures every setup in a slice carries a descriptive, unique zone + abilities label
+ * so distinct clusters in the same zone and phase never collide in lists or Stage Shift.
+ */
+export function formatSetupLabels(
+  setups: SignatureSetupCluster[]
+): SignatureSetupCluster[] {
+  const bases = setups.map(baseSetupLabel);
+  const baseCounts = new Map<string, number>();
+  for (const b of bases) baseCounts.set(b, (baseCounts.get(b) ?? 0) + 1);
+
+  const seenFinal = new Map<string, number>();
+  return setups.map((setup, idx) => {
+    const base = bases[idx]!;
+    let label =
+      (baseCounts.get(base) ?? 0) > 1
+        ? `${base} (${formatClockShort(setup.medianTimestampSec)})`
+        : base;
+
+    const dupCount = seenFinal.get(label) ?? 0;
+    seenFinal.set(label, dupCount + 1);
+    if (dupCount > 0) {
+      label = `${label} (#${dupCount + 1})`;
+    }
+    return label === setup.label ? setup : { ...setup, label };
+  });
 }

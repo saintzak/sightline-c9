@@ -48,7 +48,7 @@ export function CoachBriefingModal({
         <div className="no-print flex items-center justify-between border-b border-[#1e2c42] px-5 py-3.5">
           <div>
             <h2 className="text-base font-bold text-white">
-              Scouting report
+              Export scouting report
             </h2>
             <p className="font-mono text-[11px] text-[#9bb0c9]">
               Computed from the current filters · no AI service involved
@@ -77,6 +77,25 @@ export function CoachBriefingModal({
               {report.sourceNote}
             </p>
           </div>
+
+          {report.keyTakeaways.length > 0 && (
+            <section
+              className="rounded-md border border-[#10b981]/35 bg-[#10b981]/10 p-3.5"
+              data-testid="report-takeaways"
+            >
+              <h4 className="text-xs font-semibold uppercase tracking-wider text-[#34d399]">
+                Key takeaways
+              </h4>
+              <ul className="mt-2 space-y-1.5 text-xs leading-relaxed text-[#e2f8f0]">
+                {report.keyTakeaways.map((item, idx) => (
+                  <li key={idx} className="flex gap-2">
+                    <span className="font-mono text-[#34d399]">{idx + 1}.</span>
+                    <span>{item}</span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
 
           {report.warnings.length > 0 && (
             <ul className="space-y-1.5" aria-label="Sample-size cautions" data-testid="report-warnings">

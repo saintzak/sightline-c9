@@ -13,6 +13,7 @@ import {
 } from "@/domain/seriesSources";
 import { computeKdeHeatmap } from "@/domain/engines/kdeHeatmap";
 import { buildOperatorProfile } from "@/domain/engines/operatorProfiler";
+import { formatSetupLabels } from "@/domain/engines/setupCluster";
 import { computeSightlineOcclusion } from "@/domain/engines/sightlineRaycast";
 import { runScoutAnalysis } from "@/domain/engines/scoutPipeline";
 
@@ -80,7 +81,7 @@ export function analyzeSnapshot(
       ...heatmapMeta,
       values: decodeHeatmapValues(encodedValues, heatmapMeta.maxDensity, heatmapMeta.gridSize * heatmapMeta.gridSize),
     },
-    signatureSetups: snap.signatureSetups,
+    signatureSetups: formatSetupLabels(snap.signatureSetups),
     operatorProfile: {
       ...snap.operatorProfile,
       anchors: snap.operatorProfile.anchors.map((a) => ({

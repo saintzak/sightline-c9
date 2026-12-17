@@ -101,4 +101,51 @@ describe("detectSignatureSetups (spatio-temporal DBSCAN)", () => {
   it("returns empty array when no utility events match", () => {
     expect(detectSignatureSetups([], [])).toEqual([]);
   });
+
+  it("assigns descriptive unique labels across distinct zone and ability combinations", () => {
+    const rounds: RoundTelemetry[] = [1, 2, 3, 4].map((roundNumber) => ({
+      roundNumber,
+      side: "defense",
+      economy: "full_buy",
+      teamCredits: 22000,
+      won: true,
+      operatorBought: false,
+      utilityEvents: [],
+      operatorDuels: [],
+    }));
+    const events: UtilityEvent[] = [1, 2, 3].flatMap((r) => [
+      {
+        id: `recon-${r}`,
+        roundNumber: r,
+        timestampSec: 5,
+        agent: "Sova",
+        role: "Initiator" as const,
+        ability: "Recon Bolt",
+        category: "recon" as const,
+        origin: { x: 0.25, y: 0.2 },
+        target: { x: 0.22, y: 0.45 },
+        radius: 0.075,
+        zone: "A Main",
+      },
+      {
+        id: `smoke-${r}`,
+        roundNumber: r,
+        timestampSec: 6,
+        agent: "Omen",
+        role: "Controller" as const,
+        ability: "Dark Cover",
+        category: "smoke" as const,
+        origin: { x: 0.35, y: 0.25 },
+        target: { x: 0.65, y: 0.45 },
+        radius: 0.065,
+        zone: "A Main",
+      },
+    ]);
+
+    const setups = detectSignatureSetups(events, rounds);
+    const labels = setups.map((s) => s.label);
+    expect(new Set(labels).size).toBe(labels.length);
+    expect(labels.some((l) => l.includes("Recon Bolt"))).toBe(true);
+    expect(labels.some((l) => l.includes("Dark Cover"))).toBe(true);
+  });
 });
