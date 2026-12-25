@@ -1128,7 +1128,7 @@ export function SightlineWorkbench({
                     {counterSim.totalCorridorOccludedPct}%
                   </div>
                   <div className="font-mono text-[10px] text-[#34d399]">
-                    smoke only · est. {counterSim.historicalEngagementsDenied} duels (capped)
+                    smoke corridors · est. {counterSim.historicalEngagementsDenied} duels (94% cap)
                   </div>
                 </>
               )}

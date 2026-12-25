@@ -47,5 +47,9 @@ describe("match prep game plan", () => {
     expect(/\p{Extended_Pictographic}/u.test(plan.discordSummary)).toBe(false);
     expect(plan.markdown).toContain("## Attack Plan");
     expect(plan.markdown).toContain("## Defense Plan");
+    expect(plan.defenseCalls.some((c) => /spawn/i.test(c.title))).toBe(false);
+    const econCall = plan.defenseCalls.find((c) => c.tag.startsWith("ECON CALL"));
+    expect(econCall?.tag).toBe("ECON CALL (LOW N)");
+    expect(econCall?.detail).toContain("4/114 rds");
   });
 });
