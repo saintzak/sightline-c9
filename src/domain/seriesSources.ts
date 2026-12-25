@@ -39,9 +39,14 @@ export interface SeriesCatalogEntry {
 export const AGGREGATE_THRESHOLDS = {
   minProfileRounds: 40,
   minSnapshotRounds: 10,
+  /** Smallest derivable mix of slices that nothing in the app names. */
+  minMixedGroupRounds: 5,
   minHeatmapSamples: 20,
   minSetupRounds: 3,
   minAnchorDuels: 2,
+  minBinDuels: 3,
+  minQuartileDuels: 4,
+  minCreditBucketRounds: 3,
 } as const;
 
 export const SNAPSHOT_SIDES = ["attack", "defense", "all"] as const;
@@ -53,7 +58,7 @@ export function snapshotKey(side: Side | "all", economy: EconomyTier | "all", ev
 }
 
 export interface AggregateHeatmap extends Omit<KdeHeatmapGrid, "values"> {
-  /** base64, one byte per cell: round(255 * value / maxDensity). Empty when the slice is too sparse. */
+  /** base64, one byte per cell: round(255 * value), value in 0..1 of the peak. Empty when the slice is too sparse. */
   encodedValues: string;
 }
 
@@ -70,7 +75,7 @@ export interface AggregateSnapshot {
 
 export interface AggregateProfile {
   kind: "sightline-aggregate";
-  version: 1;
+  version: 2;
   entry: SeriesCatalogEntry;
   availableAgents: string[];
   /** Tournament stages with at least AGGREGATE_THRESHOLDS.minSnapshotRounds rounds, and their round counts. */
@@ -81,7 +86,7 @@ export interface AggregateProfile {
 export function isAggregateProfile(value: unknown): value is AggregateProfile {
   if (!value || typeof value !== "object") return false;
   const v = value as Partial<AggregateProfile>;
-  return v.kind === "sightline-aggregate" && v.version === 1 && typeof v.snapshots === "object" && v.snapshots !== null;
+  return v.kind === "sightline-aggregate" && v.version === 2 && typeof v.snapshots === "object" && v.snapshots !== null;
 }
 
 /** What the workbench and the API routes analyse: full telemetry or a result snapshot. */
@@ -90,21 +95,23 @@ export type LoadedSeries = { entry: SeriesCatalogEntry; blueprint: TacticalMapBl
   | { kind: "snapshot"; profile: AggregateProfile }
 );
 
-export function encodeHeatmapValues(values: number[], maxDensity: number): string {
-  const bytes = new Uint8Array(values.length);
-  if (maxDensity > 0) {
-    values.forEach((v, i) => {
-      bytes[i] = Math.max(0, Math.min(255, Math.round((255 * v) / maxDensity)));
-    });
-  }
+/** Stages a request may filter by. Snapshots list only the stages that are large enough to name. */
+export function listEventNames(loaded: LoadedSeries): string[] {
+  if (loaded.kind === "snapshot") return (loaded.profile.events ?? []).map((e) => e.name);
+  return [...new Set(loaded.series.rounds.flatMap((r) => (r.event ? [r.event] : [])))];
+}
+
+/** `values` are already relative to the peak (0..1), so the full byte range is used whatever the peak is. */
+export function encodeHeatmapValues(values: number[]): string {
+  const bytes = Uint8Array.from(values, (v) => Math.max(0, Math.min(255, Math.round(255 * v))));
   let binary = "";
   for (const b of bytes) binary += String.fromCharCode(b);
   return btoa(binary);
 }
 
-export function decodeHeatmapValues(encoded: string, maxDensity: number, cellCount: number): number[] {
+export function decodeHeatmapValues(encoded: string, cellCount: number): number[] {
   const zeros = () => new Array<number>(cellCount).fill(0);
-  if (!encoded || maxDensity <= 0) return zeros();
+  if (!encoded) return zeros();
   let binary: string;
   try {
     binary = atob(encoded);
@@ -113,6 +120,6 @@ export function decodeHeatmapValues(encoded: string, maxDensity: number, cellCou
   }
   if (binary.length !== cellCount) return zeros();
   const out = new Array<number>(cellCount);
-  for (let i = 0; i < cellCount; i += 1) out[i] = (binary.charCodeAt(i) / 255) * maxDensity;
+  for (let i = 0; i < cellCount; i += 1) out[i] = binary.charCodeAt(i) / 255;
   return out;
 }

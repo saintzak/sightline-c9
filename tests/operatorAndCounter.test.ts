@@ -5,9 +5,12 @@ import {
   runScoutAnalysis,
 } from "@/domain/engines/scoutPipeline";
 import {
+  SMOKE_DURATION_SEC,
+  estimateSmokeWindowFraction,
   generateCoachBriefing,
   simulateCounterStrats,
 } from "@/domain/engines/counterStrat";
+import { buildOperatorProfile } from "@/domain/engines/operatorProfiler";
 import { getMapBlueprint } from "@/domain/maps/blueprints";
 import type { CounterPin } from "@/domain/types";
 
@@ -35,7 +38,7 @@ describe("operatorProfiler, counterStrat, and coach briefing pipeline", () => {
       x: Math.min(0.9, Math.max(0.1, topAnchor.anchor.x + Math.cos(rad) * 0.1)),
       y: Math.min(0.9, Math.max(0.1, topAnchor.anchor.y + Math.sin(rad) * 0.1)),
       radius: 0.068,
-      deployTimeSec: Math.max(2, topAnchor.medianPeekSec - 3),
+      deployTimeSec: Math.max(2, (topAnchor.medianPeekSec ?? 15) - 3),
     };
 
     const blueprint = getMapBlueprint(ascentSeries.mapId);
@@ -93,10 +96,96 @@ describe("operatorProfiler, counterStrat, and coach briefing pipeline", () => {
 
     expect(sim.anchorImpacts[0]?.combinedMitigationPct).toBe(94);
     expect(sim.historicalEngagementsDenied).toBe(sim.anchorImpacts[0]?.duelsDenied);
+    expect(sim.smokeDurationSec).toBe(SMOKE_DURATION_SEC);
     expect(sim.tacticalVerdict).toContain("smoke only");
     expect(sim.tacticalVerdict).toContain(", capped at 94%");
     expect(sim.tacticalVerdict).toContain("early p25 Op peek at T+18s");
     expect(sim.tacticalVerdict).toContain("by T+15s");
+  });
+
+  it("estimates 18s smoke-window overlap from quartiles and handles missing or degenerate inputs", () => {
+    expect(estimateSmokeWindowFraction(15, 18, 20, 30, 40)).toBeGreaterThan(0.4);
+    expect(estimateSmokeWindowFraction(15, 18, 20, 30, 40)).toBeLessThan(0.7);
+    expect(estimateSmokeWindowFraction(80, 18, 10, 20, 30)).toBe(0);
+    expect(estimateSmokeWindowFraction(10, 18, undefined, 25, 40)).toBeNull();
+    expect(estimateSmokeWindowFraction(10, 18, 20, null, 40)).toBeNull();
+    expect(estimateSmokeWindowFraction(10, 18, 20, 20, 20)).toBe(1);
+    expect(estimateSmokeWindowFraction(30, 18, 20, 20, 20)).toBe(0);
+  });
+
+  it("counts only mapped 30-deg duel lines hit and returns null medianPeekSec when timestamps are missing", () => {
+    const profile = buildOperatorProfile(
+      [],
+      [
+        {
+          id: "d1",
+          roundNumber: 1,
+          timestampSec: Number.NaN,
+          player: "P1",
+          agent: "Jett",
+          anchor: { x: 0.2, y: 0.5 },
+          aimAngleDeg: 0,
+          fovDeg: 32,
+          duelDist: 0.2,
+          zone: "A",
+          firstContact: true,
+          killSecured: true,
+          repositioned: false,
+        },
+        {
+          id: "d2",
+          roundNumber: 2,
+          timestampSec: Number.NaN,
+          player: "P1",
+          agent: "Jett",
+          anchor: { x: 0.2, y: 0.5 },
+          aimAngleDeg: 5,
+          fovDeg: 32,
+          duelDist: 0.22,
+          zone: "A",
+          firstContact: true,
+          killSecured: false,
+          repositioned: false,
+        },
+        {
+          id: "d3",
+          roundNumber: 3,
+          timestampSec: Number.NaN,
+          player: "P1",
+          agent: "Jett",
+          anchor: { x: 0.2, y: 0.5 },
+          aimAngleDeg: 355,
+          fovDeg: 32,
+          duelDist: 0.24,
+          zone: "A",
+          firstContact: true,
+          killSecured: true,
+          repositioned: false,
+        },
+      ],
+      []
+    );
+    const anchor = profile.anchors[0]!;
+    expect(anchor.medianPeekSec).toBeNull();
+    expect(anchor.p25PeekSec).toBeUndefined();
+    expect(anchor.p75PeekSec).toBeUndefined();
+    expect(anchor.duelAngleBins).toEqual([{ angleDeg: 0, count: 3, medianDist: 0.22 }]);
+
+    const pin: CounterPin = {
+      id: "hit",
+      kind: "smoke",
+      x: 0.35,
+      y: 0.5,
+      radius: 0.068,
+      deployTimeSec: 12,
+    };
+    const sim = simulateCounterStrats([anchor], [], [pin]);
+    expect(sim.duelRaysHitTotal).toBe(3);
+    expect(sim.duelRaysEvaluatedTotal).toBe(3);
+    expect(sim.historicalEngagementsDenied).toBe(3);
+    expect(sim.anchorImpacts[0]?.smokeWindowFraction).toBeNull();
+    expect(sim.anchorImpacts[0]?.estimatedWindowDuels).toBeNull();
+    expect(sim.tacticalVerdict).toContain("cuts 3/3 mapped duel lines");
   });
 
   it("includes all 5 competitive maps across both VCT and Game Changers circuits", () => {

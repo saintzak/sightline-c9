@@ -57,7 +57,16 @@ describe("self-scout anchor advice", () => {
 });
 
 describe("opponent anchor advice", () => {
-  it("uses pressure, utility contest, and denial advice at the win-rate boundaries", () => {
+  it("uses sample-gated wording across win-rate and duel-count boundaries", () => {
+    expect(opponentAnchorAdvice("Player", "A Main", 2, 4, 50, 15)).toBe(
+      "Contest A Main (Player) with utility before 1:25: early read (2 of 4, small sample)."
+    );
+    expect(opponentAnchorAdvice("Player", "A Main", 3, 4, 75, 15)).toBe(
+      "Deny A Main (Player) before 1:25: early read (3 of 4, small sample)."
+    );
+    expect(opponentAnchorAdvice("Player", "A Main", 1, 4, 25, 15)).toBe(
+      "Challenge A Main (Player): early read (1 of 4, small sample), apply pressure or trade it."
+    );
     expect(opponentAnchorAdvice("Player", "A Main", 2, 6, 35, 15)).toBe(
       "Challenge A Main (Player): loses this angle (2 of 6), apply pressure or trade it."
     );
@@ -68,7 +77,10 @@ describe("opponent anchor advice", () => {
       "Contest A Main (Player) with utility before 1:25: even matchup (3 of 6)."
     );
     expect(opponentAnchorAdvice("Player", "A Main", 4, 6, 55, 15)).toBe(
-      "Deny A Main (Player) before 1:25: strong hold (4 of 6)."
+      "Deny A Main (Player) before 1:25: favorable hold (4 of 6, moderate sample)."
+    );
+    expect(opponentAnchorAdvice("Player", "A Main", 7, 12, 58.3, 15)).toBe(
+      "Deny A Main (Player) before 1:25: strong hold (7 of 12)."
     );
   });
 });
@@ -145,10 +157,10 @@ describe("coach scouting report", () => {
     expect(report.warnings.some((w) => /duel/i.test(w))).toBe(duelWarning);
   });
 
-  it("does not quote a predictability index when there are no Operator duels", () => {
+  it("does not quote a position concentration score when there are no Operator duels", () => {
     const { report, analysis } = reportFor({ ...DEFAULT_SCOUT_FILTER, side: "attack", economy: "eco" });
     expect(analysis.operatorProfile.totalDuels).toBe(0);
-    expect(report.markdown).not.toMatch(/predictability/i);
+    expect(report.markdown).not.toMatch(/position concentration|predictability/i);
   });
 
   it("uses one definition per counter metric in the report", () => {
@@ -165,6 +177,8 @@ describe("coach scouting report", () => {
     const { report } = reportFor({ ...DEFAULT_SCOUT_FILTER, side: "all" }, [pin]);
     expect(report.markdown).toMatch(/Op corridors smoked: \d+(\.\d+)?% \(smoke only, weighted by \d+ duels\)/);
     expect(report.markdown).not.toMatch(/sightline mitigation|corridor occluded/i);
+    expect(report.markdown).not.toContain("Projected Op duel win rate");
+    expect(report.markdown).not.toContain("model estimate");
   });
 
   it("writes plain text without emoji", () => {
@@ -222,7 +236,7 @@ describe("coach scouting report", () => {
       scope: describeScope({ ...DEFAULT_SCOUT_FILTER, side: "defense" }, lowOnlyAnalysis),
     });
     expect(lowOnlyReport.keyTakeaways[0]).toContain("SMALL C");
-    expect(lowOnlyReport.keyTakeaways[0]).toMatch(/strong hold \(3 of 3\)\. \(3 of 12 Op duels\)/);
+    expect(lowOnlyReport.keyTakeaways[0]).toMatch(/early read \(3 of 3, small sample\)\. \(3 of 12 Op duels\)/);
     for (const item of lowOnlyReport.keyTakeaways) {
       expect(item).not.toMatch(/(?:^|\s|\()(?:100|0)%/);
     }
@@ -284,7 +298,9 @@ describe("coach scouting report", () => {
         scope: describeScope({ ...DEFAULT_SCOUT_FILTER, side: "defense" }, analysis),
         focus: fq.entry.focus,
       });
-      const expectedClock = formatRoundClock(sim.anchorImpacts[0]!.recommendedDeploySec);
+      const deploySec = sim.anchorImpacts[0]!.recommendedDeploySec;
+      expect(deploySec).not.toBeNull();
+      const expectedClock = formatRoundClock(deploySec!);
       expect(expectedClock).toBe("1:25");
       expect(report.keyTakeaways[0]).toContain(`before ${expectedClock}`);
       expect(report.keyTakeaways[2]).toContain("Op-in-hand rate");

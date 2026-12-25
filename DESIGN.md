@@ -12,7 +12,7 @@ building one.
 
 ## Direction
 
-Tactical analysis console (Obsidian Graphite): neutral dark surfaces (`#0a0b0e` / `#111318`), hairline 1px borders (`#20242e`), one cyan accent (`#00aeef`) reserved for the selected state and primary actions, and semantic color reserved for meaning (emerald = denied / good for us, amber = caution or small sample, rose = Operator threat). The map well stays low contrast; panels around it stay quiet.
+Tactical analysis console (Obsidian Graphite): neutral dark surfaces (`#0a0b0e` / `#111318`), hairline 1px borders (`#20242e`), one cyan accent (`#00aeef`) reserved for the selected state and primary actions, and semantic color reserved for meaning (emerald = cut by smoke, amber = caution or small sample, rose = Operator). Site names and zones on the map are neutral, and win rates are not colored: at these sample sizes a red or green number would claim more than the data shows. The map well stays low contrast; panels around it stay quiet.
 
 ## Tokens
 
@@ -27,18 +27,19 @@ Tactical analysis console (Obsidian Graphite): neutral dark surfaces (`#0a0b0e` 
 | Accent (selection, primary action) | `#00aeef` |
 | Text, primary | `#edf1f7` / `#d0d6e0` |
 | Text, secondary | `#9aa3b2` |
-| Text, muted / captions | `#6b7485` |
+| Text, muted / captions | `#828b9c` (5.4:1 on panels) |
 | Success / denied | `#10b981`, light `#34d399` |
-| Caution / Operator / small sample | `#f59e0b`, light `#fbbf24` |
-| Danger | `#f43f5e` |
+| Caution / small sample | `#f59e0b`, light `#fbbf24` |
+| Operator positions, duel lines, peek times | `#f43f5e` |
+| Cast density (sequential, one hue) | `#204676` to `#3e8dc7` to `#bfe0f5` |
 
 Tinted fills use the role colour at 10 % with a 40 % border (`bg-[#00aeef]/10 border-[#00aeef]/40`).
 
 ## Type
 
 - UI text: Space Grotesk (`--font-space-grotesk`).
-- Numbers, labels, badges, captions: JetBrains Mono (`--font-jetbrains-mono`).
-- Scale: 10-11 px mono captions, 12-13 px body, 14-16 px panel titles, 18 px KPI values.
+- Values, clocks and source badges: JetBrains Mono (`--font-jetbrains-mono`). Sentences and captions stay in Space Grotesk.
+- Scale: 11 px captions (10 px only for map labels and axis ticks), 12-13 px body, 14-16 px panel titles, 18-20 px KPI values.
 - Section labels: 12 px, semibold, uppercase, wide tracking, secondary text colour.
 
 ## Numbers
@@ -48,12 +49,18 @@ Tinted fills use the role colour at 10 % with a 40 % border (`bg-[#00aeef]/10 bo
   "small sample" / "low n" flag; it is never hidden silently.
 - One name per metric everywhere: "Op Corridors Smoked" (smoke only, duel-weighted) and
   "Combined denial" (smoke + flash + recon on one anchor, capped at 94 %).
+- Times read as the round clock (`1:25`), never as `T+15s`, in the workbench.
+- Holdout results claim a difference when duel lines and corridor share move the same way, or when
+  lines tie and the corridor gap is 5 points or more, wins and losses alike; otherwise they read
+  "No clear difference from the baseline".
 - Source is always visible: SIMULATED, GRID AGGREGATE or GRID DATA badge, and a source line in
   the report.
 
 ## Layout
 
 - Desktop: compact single-row header over Quick Scout presets and a three-column workbench: flat filter/layer rail (`260px`), unified 4-column telemetry strip over the map canvas, and analytics sidebar (`360px`).
+- 1024-1279 px: map and takeaways left, filters under them, analysis right; the whole map fits the first screen.
+- Group with a heading and a hairline, not a box inside a box. The map legend sits under the canvas, never over it.
 - Under `lg` (1024 px): header wraps cleanly; center canvas stacks first, left filters second, sidebar third; zero horizontal scroll at `390 px`.
 - Layer toggles use flat interactive rows (disabled cleanly with a `local` chip in snapshot mode); primary metrics sit in one hairline-divided strip rather than separate boxed cards.
 - Radius 4-6 px (`rounded`, `rounded-md`); no shadows except modals.

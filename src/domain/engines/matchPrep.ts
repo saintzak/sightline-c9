@@ -1,4 +1,4 @@
-import type { CounterPin, OperatorAnchorProfile, ScoutAnalysisResult, StageShiftResult } from "@/domain/types";
+import type { CounterPin, OperatorAnchorProfile, ScoutAnalysisResult, Side, StageShiftResult } from "@/domain/types";
 import type { LoadedSeries, SeriesCatalogEntry } from "@/domain/seriesSources";
 import { DEFAULT_SCOUT_FILTER } from "@/domain/engines/scoutPipeline";
 import { analyzeLoadedSeries } from "@/domain/engines/snapshotAnalysis";
@@ -17,6 +17,12 @@ export interface MatchPrepCall {
   detail: string;
   evidence: string;
   timing?: string;
+  targetSeriesId?: string;
+  targetAnchorId?: string;
+  targetZone?: string;
+  targetSide?: Side;
+  /** The call tells the coach to smoke targetAnchorId, so the map view should place that smoke. */
+  placeSmoke?: boolean;
 }
 
 export interface MatchPrepGamePlan {
@@ -79,12 +85,14 @@ function anchorWinCount(anchor: OperatorAnchorProfile): number {
   );
 }
 
-function deploySecForAnchor(anchor: OperatorAnchorProfile): number {
+function deploySecForAnchor(anchor: OperatorAnchorProfile): number | null {
   const base =
     typeof anchor.p25PeekSec === "number" && Number.isFinite(anchor.p25PeekSec)
       ? anchor.p25PeekSec
       : anchor.medianPeekSec;
-  return Math.max(2, Math.round(base) - 3);
+  return typeof base === "number" && Number.isFinite(base)
+    ? Math.max(2, Math.round(base) - 3)
+    : null;
 }
 
 function formatTrigger(analysis: ScoutAnalysisResult): string {
@@ -99,7 +107,8 @@ function buildAttackCalls(
   oppDef: ScoutAnalysisResult,
   oppDefShift: StageShiftResult,
   counterSim: ReturnType<typeof simulateCounterStrats>,
-  oppTeam: string
+  oppTeam: string,
+  oppSeriesId: string
 ): MatchPrepCall[] {
   const calls: MatchPrepCall[] = [];
   const topAnchor = selectTakeawayAnchor(oppDef.operatorProfile.anchors);
@@ -109,14 +118,20 @@ function buildAttackCalls(
     const targetSec = deploySecForAnchor(topAnchor);
     const smokeNote =
       counterSim.pins.length > 0 && counterSim.totalCorridorOccludedPct > 0
-        ? ` Active pin smokes ${counterSim.totalCorridorOccludedPct}% of weighted corridors.`
+        ? ` Your current pin covers ${counterSim.totalCorridorOccludedPct}% of their Operator corridors.`
         : "";
+    const timingTitle = targetSec !== null ? ` before ${formatRoundClock(targetSec)}` : "";
     calls.push({
       tag: "OP DENIAL",
-      title: `Smoke ${topAnchor.zone} before ${formatRoundClock(targetSec)}`,
+      title: `Smoke ${topAnchor.zone}${timingTitle}`,
       detail: `${oppTeam} holds ${topAnchor.zone} with ${topAnchor.primaryPlayer} (${topAnchor.agents.join("/")}) winning ${wins} of ${topAnchor.duelCount} Op duels (${topAnchor.firstKillWinPct}%).${smokeNote}`,
       evidence: `${topAnchor.duelCount}/${oppDef.operatorProfile.totalDuels} Op duels`,
-      timing: `T+${targetSec}s (${formatRoundClock(targetSec)})`,
+      ...(targetSec !== null ? { timing: `T+${targetSec}s (${formatRoundClock(targetSec)})` } : {}),
+      targetSeriesId: oppSeriesId,
+      targetAnchorId: topAnchor.id,
+      targetZone: topAnchor.zone,
+      targetSide: "defense",
+      placeSmoke: true,
     });
   }
 
@@ -127,7 +142,10 @@ function buildAttackCalls(
       tag: "ANTI-STRAT",
       title: `Punish recurring ${persistent.zone} setup`,
       detail: `${persistent.toLabel} repeated across ${oppDefShift.fromEvent} (${persistent.fromRoundCount}/${oppDefShift.fromRounds} rds) and ${oppDefShift.toEvent} (${persistent.toRoundCount}/${oppDefShift.toRounds} rds). Bait early before committing site execute.`,
-      evidence: `${persistent.fromFrequencyPct}% -> ${persistent.toFrequencyPct}% across stages`,
+      evidence: `${persistent.fromFrequencyPct}% to ${persistent.toFrequencyPct}% across stages`,
+      targetSeriesId: oppSeriesId,
+      targetZone: persistent.zone,
+      targetSide: "defense",
     });
   } else if (oppDef.signatureSetups[0]) {
     const setup = oppDef.signatureSetups[0]!;
@@ -137,6 +155,9 @@ function buildAttackCalls(
       detail: `${oppTeam} runs this defense setup in ${setup.frequencyPct}% of rounds (${setup.winRatePct}% opp WR) around ${formatRoundClock(setup.medianTimestampSec)}.`,
       evidence: `${setup.roundCount}/${oppDef.matchedRounds} def rds`,
       timing: `T+${setup.medianTimestampSec}s (${formatRoundClock(setup.medianTimestampSec)})`,
+      targetSeriesId: oppSeriesId,
+      targetZone: setup.zone,
+      targetSide: "defense",
     });
   }
 
@@ -147,8 +168,11 @@ function buildAttackCalls(
     calls.push({
       tag: "MAP CONTROL",
       title: `Probe opposite lane of ${secondaryHotspot.nearestCallout}`,
-      detail: `${oppTeam} concentrates the highest utility activity near ${secondaryHotspot.nearestCallout} (${secondaryHotspot.eventCount} of ${oppDef.heatmap.sampleCount} casts). Conditioning early fakes pulls support off the main site.`,
+      detail: `Highest utility concentration in this slice: ${oppTeam} cast ${secondaryHotspot.eventCount} of ${oppDef.heatmap.sampleCount} abilities near ${secondaryHotspot.nearestCallout} across ${oppDef.matchedRounds} defense rounds.`,
       evidence: `${secondaryHotspot.eventCount}/${oppDef.heatmap.sampleCount} casts`,
+      targetSeriesId: oppSeriesId,
+      targetZone: secondaryHotspot.nearestCallout,
+      targetSide: "defense",
     });
   }
 
@@ -159,19 +183,30 @@ function buildDefenseCalls(
   ourDef: ScoutAnalysisResult,
   oppAtk: ScoutAnalysisResult,
   ourTeam: string,
-  oppTeam: string
+  oppTeam: string,
+  ourSeriesId: string,
+  oppSeriesId: string
 ): MatchPrepCall[] {
   const calls: MatchPrepCall[] = [];
   const ourAnchor = selectTakeawayAnchor(ourDef.operatorProfile.anchors);
 
   if (ourAnchor && ourDef.operatorProfile.totalDuels >= 2) {
     const wins = anchorWinCount(ourAnchor);
+    const targetSec = deploySecForAnchor(ourAnchor);
+    const smokeExpectation =
+      targetSec !== null
+        ? `Expect early smoke denial around ${formatRoundClock(targetSec)}; pair an off-angle or trade flash.`
+        : "Pair an off-angle or trade flash for early contact.";
     calls.push({
       tag: "SELF-SCOUT",
       title: `Protect ${ourAnchor.primaryPlayer} at ${ourAnchor.zone}`,
-      detail: `${ourTeam}'s most scoutable Operator hold is ${ourAnchor.zone} (${wins}/${ourAnchor.duelCount} Op duels won). Expect early smoke denial around ${formatRoundClock(deploySecForAnchor(ourAnchor))}; pair an off-angle or trade flash.`,
+      detail: `${ourTeam}'s most scoutable Operator hold is ${ourAnchor.zone} (${wins}/${ourAnchor.duelCount} Op duels won). ${smokeExpectation}`,
       evidence: `${ourAnchor.duelCount}/${ourDef.operatorProfile.totalDuels} Op duels`,
-      timing: `T+${deploySecForAnchor(ourAnchor)}s (${formatRoundClock(deploySecForAnchor(ourAnchor))})`,
+      ...(targetSec !== null ? { timing: `T+${targetSec}s (${formatRoundClock(targetSec)})` } : {}),
+      targetSeriesId: ourSeriesId,
+      targetAnchorId: ourAnchor.id,
+      targetZone: ourAnchor.zone,
+      targetSide: "defense",
     });
   }
 
@@ -187,6 +222,9 @@ function buildDefenseCalls(
       detail: `On attack, ${oppTeam} repeats ${oppSetup.label} around ${formatRoundClock(oppSetup.medianTimestampSec)} (${oppSetup.winRatePct}% opp WR). Hold counter-utility for that window.`,
       evidence: `${oppSetup.roundCount}/${oppAtk.matchedRounds} atk rds`,
       timing: `T+${oppSetup.medianTimestampSec}s (${formatRoundClock(oppSetup.medianTimestampSec)})`,
+      targetSeriesId: oppSeriesId,
+      targetZone: oppSetup.zone,
+      targetSide: "attack",
     });
   } else if (oppAtk.heatmap.hotspots.length > 0) {
     const hs =
@@ -197,6 +235,9 @@ function buildDefenseCalls(
       title: `Anchor heavy lane: ${hs.nearestCallout}`,
       detail: `${oppTeam}'s attack utility peaks at ${hs.nearestCallout} (${hs.eventCount} of ${oppAtk.heatmap.sampleCount} casts). Keep early info or stall ready.`,
       evidence: `${hs.eventCount}/${oppAtk.heatmap.sampleCount} casts`,
+      targetSeriesId: oppSeriesId,
+      targetZone: hs.nearestCallout,
+      targetSide: "attack",
     });
   }
 
@@ -208,6 +249,8 @@ function buildDefenseCalls(
         title: `Track ${oppTeam} Operator rounds`,
         detail: `${oppTeam} holds an attack Operator in ${oppAtk.operatorProfile.opBuyRatePct}% of rounds (${oppAtk.operatorProfile.opBuyRounds}/${oppAtk.operatorProfile.totalRounds} rds), spiking at ${triggerText}. Call jump-peeks and double-swings on full buys.`,
         evidence: `${oppAtk.operatorProfile.opBuyRounds}/${oppAtk.operatorProfile.totalRounds} atk rds`,
+        targetSeriesId: oppSeriesId,
+        targetSide: "attack",
       });
     } else {
       calls.push({
@@ -215,6 +258,8 @@ function buildDefenseCalls(
         title: `Expect rifle executes from ${oppTeam}`,
         detail: `${oppTeam} rarely holds an attack Operator (${oppAtk.operatorProfile.opBuyRounds}/${oppAtk.operatorProfile.totalRounds} rds, low sample): prioritize anti-rifle crossfires and trade setups over Operator jump-peeks.`,
         evidence: `${oppAtk.operatorProfile.opBuyRounds}/${oppAtk.operatorProfile.totalRounds} atk rds · low n`,
+        targetSeriesId: oppSeriesId,
+        targetSide: "attack",
       });
     }
   }
@@ -274,8 +319,21 @@ export function buildMatchPrepPlan(
     warnings.push(`${oppTeam} defense has only ${oppDef.operatorProfile.totalDuels} Op duels.`);
   }
 
-  const attackCalls = buildAttackCalls(oppDef, oppDefShift, counterSim, oppTeam);
-  const defenseCalls = buildDefenseCalls(ourDef, oppAtk, ourTeam, oppTeam);
+  const attackCalls = buildAttackCalls(
+    oppDef,
+    oppDefShift,
+    counterSim,
+    oppTeam,
+    oppBundle.entry.seriesId
+  );
+  const defenseCalls = buildDefenseCalls(
+    ourDef,
+    oppAtk,
+    ourTeam,
+    oppTeam,
+    ourBundle.entry.seriesId,
+    oppBundle.entry.seriesId
+  );
 
   const discordLines: string[] = [
     `**${matchupTitle}**`,

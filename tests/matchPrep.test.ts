@@ -51,5 +51,11 @@ describe("match prep game plan", () => {
     const econCall = plan.defenseCalls.find((c) => c.tag.startsWith("ECON CALL"));
     expect(econCall?.tag).toBe("ECON CALL (LOW N)");
     expect(econCall?.detail).toContain("4/114 rds");
+    expect(plan.attackCalls.some((c) => c.detail.includes("Conditioning early fakes"))).toBe(false);
+    expect(plan.attackCalls.every((c) => c.targetSeriesId === g2.entry.seriesId)).toBe(true);
+    expect(plan.attackCalls[0]?.targetAnchorId).toBeTruthy();
+    expect(plan.attackCalls[0]?.placeSmoke).toBe(true);
+    expect(plan.defenseCalls.some((c) => c.placeSmoke)).toBe(false);
+    expect(plan.defenseCalls[0]?.targetSeriesId).toBe(c9.entry.seriesId);
   });
 });

@@ -79,7 +79,7 @@ export function analyzeSnapshot(
     availableEvents,
     heatmap: {
       ...heatmapMeta,
-      values: decodeHeatmapValues(encodedValues, heatmapMeta.maxDensity, heatmapMeta.gridSize * heatmapMeta.gridSize),
+      values: decodeHeatmapValues(encodedValues, heatmapMeta.gridSize * heatmapMeta.gridSize),
     },
     signatureSetups: formatSetupLabels(snap.signatureSetups),
     operatorProfile: {

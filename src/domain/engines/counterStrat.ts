@@ -15,8 +15,136 @@ import type { SeriesSource } from "@/domain/seriesSources";
 import {
   computeSightlineOcclusion,
   hasUnobstructedLineOfSight,
+  rayCircleIntersection,
+  raySegmentIntersection,
 } from "@/domain/engines/sightlineRaycast";
 import { casterPinnedAbilitiesIn } from "@/domain/abilityLanding";
+
+export const SMOKE_DURATION_SEC = 18;
+
+/**
+ * Estimates the fraction [0..1] of an anchor's duel timestamps that fall inside
+ * [deploySec, deploySec + smokeDurationSec] using a piecewise-linear CDF over
+ * the exported quartile summary (p25, median, p75). Returns null when quartiles
+ * are absent or incomplete.
+ */
+export function estimateSmokeWindowFraction(
+  deploySec: number,
+  smokeDurationSec: number,
+  p25?: number,
+  median?: number | null,
+  p75?: number
+): number | null {
+  if (
+    !Number.isFinite(deploySec) ||
+    !Number.isFinite(smokeDurationSec) ||
+    smokeDurationSec <= 0 ||
+    typeof p25 !== "number" ||
+    !Number.isFinite(p25) ||
+    typeof median !== "number" ||
+    !Number.isFinite(median) ||
+    typeof p75 !== "number" ||
+    !Number.isFinite(p75)
+  ) {
+    return null;
+  }
+
+  const windowStart = Math.max(0, deploySec);
+  const windowEnd = Math.min(100, deploySec + smokeDurationSec);
+  if (windowEnd <= windowStart) return 0;
+
+  const q1 = Math.max(0, Math.min(100, Math.min(p25, median, p75)));
+  const q3 = Math.max(0, Math.min(100, Math.max(p25, median, p75)));
+  const q2 = Math.max(q1, Math.min(q3, median));
+  const iqr = q3 - q1;
+
+  if (iqr <= 1e-6) {
+    return q2 >= windowStart && q2 <= windowEnd ? 1 : 0;
+  }
+
+  const minStart = Math.max(0, q1 - iqr * 0.5);
+  const maxEnd = Math.min(100, q3 + iqr * 0.5);
+  const xs = [minStart, q1, q2, q3, maxEnd];
+  const ys = [0, 0.25, 0.5, 0.75, 1];
+
+  const evalCdf = (t: number): number => {
+    if (t <= xs[0]!) return 0;
+    if (t >= xs[4]!) return 1;
+    for (let i = 0; i < 4; i += 1) {
+      const x0 = xs[i]!;
+      const x1 = xs[i + 1]!;
+      const y0 = ys[i]!;
+      const y1 = ys[i + 1]!;
+      if (t <= x1) {
+        if (x1 <= x0 + 1e-9) return y1;
+        return y0 + ((t - x0) / (x1 - x0)) * (y1 - y0);
+      }
+    }
+    return 1;
+  };
+
+  const frac = Math.max(0, Math.min(1, evalCdf(windowEnd) - evalCdf(windowStart)));
+  return Number(frac.toFixed(3));
+}
+
+function evaluateDuelRays(
+  anchor: OperatorAnchorProfile,
+  walls: WallSegment[],
+  smokePins: CounterPin[]
+): { hit: number; total: number; earliestHitDeploySec: number | null } {
+  const bins = (anchor.duelAngleBins ?? []).filter(
+    (bin) =>
+      Number.isFinite(bin.angleDeg) &&
+      Number.isFinite(bin.count) &&
+      bin.count > 0 &&
+      Number.isFinite(bin.medianDist) &&
+      bin.medianDist > 0
+  );
+  if (bins.length === 0) {
+    return { hit: 0, total: 0, earliestHitDeploySec: null };
+  }
+
+  let total = 0;
+  let hit = 0;
+  let earliestHitDeploySec: number | null = null;
+
+  for (const bin of bins) {
+    total += bin.count;
+    if (smokePins.length === 0) continue;
+
+    const rad = (bin.angleDeg * Math.PI) / 180;
+    const dir = { x: Math.cos(rad), y: Math.sin(rad) };
+    let wallDistance = Number.POSITIVE_INFINITY;
+    for (const wall of walls) {
+      const t = raySegmentIntersection(anchor.anchor, dir, wall);
+      if (t !== null && t > 1e-4 && t < wallDistance) {
+        wallDistance = t;
+      }
+    }
+
+    let binHit = false;
+    for (const pin of smokePins) {
+      const hitT = rayCircleIntersection(
+        anchor.anchor,
+        dir,
+        { x: pin.x, y: pin.y },
+        pin.radius
+      );
+      if (hitT !== null && hitT <= bin.medianDist && hitT < wallDistance) {
+        binHit = true;
+        if (
+          earliestHitDeploySec === null ||
+          pin.deployTimeSec < earliestHitDeploySec
+        ) {
+          earliestHitDeploySec = pin.deployTimeSec;
+        }
+      }
+    }
+    if (binHit) hit += bin.count;
+  }
+
+  return { hit, total, earliestHitDeploySec };
+}
 
 function angularDifferenceDeg(a: number, b: number): number {
   const diff = Math.abs((((a - b) % 360) + 540) % 360 - 180);
@@ -93,6 +221,9 @@ export function simulateCounterStrats(
       pins,
       totalCorridorOccludedPct: 0,
       historicalEngagementsDenied: 0,
+      duelRaysHitTotal: 0,
+      duelRaysEvaluatedTotal: 0,
+      smokeDurationSec: SMOKE_DURATION_SEC,
       baselineFirstKillPct: Number(baselineWeightedFk.toFixed(1)),
       projectedFirstKillPct: Number(baselineWeightedFk.toFixed(1)),
       estimatedFirstKillDropPct: 0,
@@ -112,6 +243,8 @@ export function simulateCounterStrats(
   let weightedOccluded = 0;
   let weightedMitigation = 0;
   let totalDenied = 0;
+  let duelRaysHitTotal = 0;
+  let duelRaysEvaluatedTotal = 0;
   let earliestRecommendedSec: number | null = null;
   const rawCombinedByAnchor = new Map<string, number>();
 
@@ -126,6 +259,7 @@ export function simulateCounterStrats(
     const smokeOccludedPct = sightline.occludedPct;
     const flashDisruptionPct = evaluateFlashDisruption(anchor, flashPins, walls);
     const reconCoveragePct = evaluateReconCoverage(anchor, reconPins, walls);
+    const duelRays = evaluateDuelRays(anchor, walls, smokePins);
 
     // Combine orthogonal counter effects using probabilistic union (capped at 94%)
     const smokeFrac = smokeOccludedPct / 100;
@@ -136,11 +270,31 @@ export function simulateCounterStrats(
     rawCombinedByAnchor.set(anchor.id, combined);
     const combinedMitigationPct = Number(Math.min(94, combined).toFixed(1));
 
-    const duelsDenied = Math.round((anchor.duelCount * combinedMitigationPct) / 100);
     const peekTargetSec = anchor.p25PeekSec ?? anchor.medianPeekSec;
-    const recommendedDeploySec = Math.max(2, Math.round(peekTargetSec) - 3);
+    const recommendedDeploySec =
+      typeof peekTargetSec === "number" && Number.isFinite(peekTargetSec)
+        ? Math.max(2, Math.round(peekTargetSec) - 3)
+        : null;
+    const windowDeploySec = duelRays.earliestHitDeploySec ?? recommendedDeploySec;
+    const smokeWindowFraction =
+      windowDeploySec !== null
+        ? estimateSmokeWindowFraction(
+            windowDeploySec,
+            SMOKE_DURATION_SEC,
+            anchor.p25PeekSec,
+            anchor.medianPeekSec,
+            anchor.p75PeekSec
+          )
+        : null;
 
-    if (combinedMitigationPct >= 25) {
+    // Report actual mapped duel rays intersected (never duelCount * FOV wedge area).
+    const duelsDenied = duelRays.total > 0 ? duelRays.hit : 0;
+    const estimatedWindowDuels =
+      duelRays.total > 0 && smokeWindowFraction !== null
+        ? Math.round(duelRays.hit * smokeWindowFraction)
+        : null;
+
+    if (combinedMitigationPct >= 25 && recommendedDeploySec !== null) {
       if (
         earliestRecommendedSec === null ||
         recommendedDeploySec < earliestRecommendedSec
@@ -152,6 +306,8 @@ export function simulateCounterStrats(
     weightedOccluded += smokeOccludedPct * anchor.duelCount;
     weightedMitigation += combinedMitigationPct * anchor.duelCount;
     totalDenied += duelsDenied;
+    duelRaysHitTotal += duelRays.hit;
+    duelRaysEvaluatedTotal += duelRays.total;
 
     return {
       anchorId: anchor.id,
@@ -165,6 +321,11 @@ export function simulateCounterStrats(
       medianPeekSec: anchor.medianPeekSec,
       recommendedDeploySec,
       duelsDenied,
+      duelRaysHit: duelRays.hit,
+      duelRaysTotal: duelRays.total,
+      smokeWindowFraction,
+      smokeDurationSec: SMOKE_DURATION_SEC,
+      estimatedWindowDuels,
       counteredPolygon: sightline.counteredPolygon,
     };
   });
@@ -207,18 +368,36 @@ export function simulateCounterStrats(
     topImpact && (rawCombinedByAnchor.get(topImpact.anchorId) ?? 0) > 94
       ? ", capped at 94%"
       : "";
-  const peekBasis = topAnchor && Number.isFinite(topAnchor.p25PeekSec)
-    ? `early p25 Op peek at T+${topAnchor.p25PeekSec}s`
-    : `median Op peek at T+${topImpact?.medianPeekSec}s`;
+  const peekBasis =
+    topAnchor && Number.isFinite(topAnchor.p25PeekSec)
+      ? `early p25 Op peek at T+${topAnchor.p25PeekSec}s`
+      : topImpact && topImpact.medianPeekSec !== null
+        ? `median Op peek at T+${topImpact.medianPeekSec}s`
+        : "peek timing unavailable";
+  const rayNote =
+    topImpact && topImpact.duelRaysTotal > 0
+      ? `cuts ${topImpact.duelRaysHit}/${topImpact.duelRaysTotal} mapped duel lines (30-deg bins, n>=3)`
+      : "corridor coverage only (no 30-deg duel line with n>=3)";
+  const windowNote =
+    topImpact && topImpact.smokeWindowFraction !== null
+      ? ` (~${Math.round(topImpact.smokeWindowFraction * 100)}% of duels in ${SMOKE_DURATION_SEC}s smoke window)`
+      : "";
+  const deployNote =
+    topImpact && topImpact.recommendedDeploySec !== null
+      ? ` Deploy counter-utility by T+${topImpact.recommendedDeploySec}s (clock ${formatRoundClock(topImpact.recommendedDeploySec)}) before ${peekBasis}${windowNote}.`
+      : "";
   const tacticalVerdict =
     topImpact && topImpact.combinedMitigationPct >= 25
-      ? `Primary impact on ${topImpact.zone} (${topImpact.player}): ${topImpact.combinedMitigationPct}% combined denial on this anchor (${componentLabel}${capNote}), est. ${topImpact.duelsDenied}/${topImpact.duelCount} duels in covered corridors using capped per-anchor combined mitigation (${totalDenied} estimated across ${anchors.length} anchors). Deploy counter-utility by T+${topImpact.recommendedDeploySec}s (clock ${formatRoundClock(topImpact.recommendedDeploySec)}) before ${peekBasis}.`
+      ? `Primary impact on ${topImpact.zone} (${topImpact.player}): ${topImpact.combinedMitigationPct}% combined denial on this anchor (${componentLabel}${capNote}), ${rayNote}.${deployNote}`
       : "Current pin placement misses the opponent's primary sniper corridors. Reposition smoke closer to the choke sightline or flash within line-of-sight of the active anchor.";
 
   return {
     pins,
     totalCorridorOccludedPct,
     historicalEngagementsDenied: totalDenied,
+    duelRaysHitTotal,
+    duelRaysEvaluatedTotal,
+    smokeDurationSec: SMOKE_DURATION_SEC,
     baselineFirstKillPct: Number(baselineWeightedFk.toFixed(1)),
     projectedFirstKillPct,
     estimatedFirstKillDropPct,
@@ -312,15 +491,28 @@ export function opponentAnchorAdvice(
   kills: number,
   duelCount: number,
   winPct: number,
-  targetSec: number
+  targetSec: number | null
 ): string {
+  const beforeClause = targetSec !== null ? ` before ${formatRoundClock(targetSec)}` : "";
+  if (duelCount < 5) {
+    if (winPct <= 35) {
+      return `Challenge ${zone} (${player}): early read (${kills} of ${duelCount}, small sample), apply pressure or trade it.`;
+    }
+    if (winPct >= 55) {
+      return `Deny ${zone} (${player})${beforeClause}: early read (${kills} of ${duelCount}, small sample).`;
+    }
+    return `Contest ${zone} (${player}) with utility${beforeClause}: early read (${kills} of ${duelCount}, small sample).`;
+  }
   if (winPct <= 35) {
     return `Challenge ${zone} (${player}): loses this angle (${kills} of ${duelCount}), apply pressure or trade it.`;
   }
   if (winPct >= 55) {
-    return `Deny ${zone} (${player}) before ${formatRoundClock(targetSec)}: strong hold (${kills} of ${duelCount}).`;
+    if (duelCount < 10) {
+      return `Deny ${zone} (${player})${beforeClause}: favorable hold (${kills} of ${duelCount}, moderate sample).`;
+    }
+    return `Deny ${zone} (${player})${beforeClause}: strong hold (${kills} of ${duelCount}).`;
   }
-  return `Contest ${zone} (${player}) with utility before ${formatRoundClock(targetSec)}: even matchup (${kills} of ${duelCount}).`;
+  return `Contest ${zone} (${player}) with utility${beforeClause}: even matchup (${kills} of ${duelCount}).`;
 }
 
 export function selectTakeawayAnchor(anchors: OperatorAnchorProfile[]): OperatorAnchorProfile | undefined {
@@ -355,21 +547,22 @@ export function generateCoachBriefing(
 
   const warnings: string[] = [];
   if (analysis.suppressed) {
-    warnings.push("This slice has too few rounds to publish in the aggregate build. Widen the economy filter.");
+    warnings.push("This slice is not published in the aggregate build because it, or one it would reveal, has too few rounds. Widen the economy or stage filter.");
   } else if (matchedRounds < REPORT_THRESHOLDS.smallSampleRounds) {
     warnings.push(
       `Small sample: ${matchedRounds} rounds in this slice. Treat every rate as directional, not as a tendency.`
     );
   }
-  if (duels === 0) {
+  if (duels === 0 && !analysis.suppressed) {
     warnings.push("No Operator duels recorded in this slice, so the sniper section has nothing to report.");
-  } else if (duels < REPORT_THRESHOLDS.lowDuels) {
+  } else if (duels > 0 && duels < REPORT_THRESHOLDS.lowDuels) {
     warnings.push(`Only ${duels} Operator duels in this slice. Sniper rates are low confidence.`);
   }
 
   const headline = `Scouting report: ${seriesMeta.teamName} on ${mapName}`;
-  const summary =
-    matchedRounds === 0
+  const summary = analysis.suppressed
+    ? `This slice is not published (${scope}).`
+    : matchedRounds === 0
       ? `No rounds match this slice (${scope}).`
       : isSelfScout
         ? `Self-scout view: ${seriesMeta.teamName} won ${pct(matchedWinRatePct)} of ${matchedRounds} rounds in this slice (showing what opponents can read). Events: ${events}.`
@@ -380,12 +573,20 @@ export function generateCoachBriefing(
   if (!analysis.suppressed) {
     const primaryAnchor = selectTakeawayAnchor(operatorProfile.anchors);
     if (primaryAnchor && duels >= REPORT_THRESHOLDS.lowDuels) {
-      const targetSec = Math.max(2, Math.round(primaryAnchor.p25PeekSec ?? primaryAnchor.medianPeekSec) - 3);
+      const peekRef = primaryAnchor.p25PeekSec ?? primaryAnchor.medianPeekSec;
+      const targetSec =
+        typeof peekRef === "number" && Number.isFinite(peekRef)
+          ? Math.max(2, Math.round(peekRef) - 3)
+          : null;
       const kills = anchorKills(primaryAnchor);
       const duelDetail = `won ${kills} of ${primaryAnchor.duelCount} Op duels there (${primaryAnchor.duelCount} of ${duels} Op duels)`;
+      const timingPhrase =
+        primaryAnchor.medianPeekSec !== null
+          ? ` around ${formatRoundClock(primaryAnchor.medianPeekSec)}`
+          : "";
       keyTakeaways.push(
         isSelfScout
-          ? `Opponents can expect ${primaryAnchor.primaryPlayer} at ${primaryAnchor.zone} around ${formatRoundClock(primaryAnchor.medianPeekSec)}: ${duelDetail}. ${selfScoutAnchorAdvice(primaryAnchor.primaryPlayer, kills, primaryAnchor.duelCount, primaryAnchor.firstKillWinPct)}`
+          ? `Opponents can expect ${primaryAnchor.primaryPlayer} at ${primaryAnchor.zone}${timingPhrase}: ${duelDetail}. ${selfScoutAnchorAdvice(primaryAnchor.primaryPlayer, kills, primaryAnchor.duelCount, primaryAnchor.firstKillWinPct)}`
           : `${opponentAnchorAdvice(primaryAnchor.primaryPlayer, primaryAnchor.zone, kills, primaryAnchor.duelCount, primaryAnchor.firstKillWinPct, targetSec)} (${primaryAnchor.duelCount} of ${duels} Op duels)`
       );
     }
@@ -429,7 +630,9 @@ export function generateCoachBriefing(
   }
   if (keyTakeaways.length === 0) {
     keyTakeaways.push(
-      `Insufficient sample (${matchedRounds} rounds, ${duels} duels): widen economy or period filters before making match calls.`
+      analysis.suppressed
+        ? "No calls for this slice: its numbers are not published. Widen economy or period filters."
+        : `Insufficient sample (${matchedRounds} rounds, ${duels} duels): widen economy or period filters before making match calls.`
     );
   }
 
@@ -478,12 +681,16 @@ export function generateCoachBriefing(
     );
     if (duels >= REPORT_THRESHOLDS.lowDuels) {
       operatorBullets.push(
-        `Angle predictability ${operatorProfile.predictabilityIndex}/100 across ${duels} duels (100 = always the same anchor).`
+        `Position concentration ${operatorProfile.predictabilityIndex}/100 across ${duels} duels (100 = always the same zone, 0 = spread evenly).`
       );
     }
     for (const anchor of operatorProfile.anchors.slice(0, 3)) {
+      const peekText =
+        anchor.medianPeekSec !== null
+          ? `, median peek ${formatRoundClock(anchor.medianPeekSec)} (T+${anchor.medianPeekSec}s)`
+          : "";
       operatorBullets.push(
-        `Anchor ${anchor.zone} (${anchor.primaryPlayer} on ${anchor.agents.join("/")}): ${anchor.duelCount} duels, Op duel win ${pct(anchor.firstKillWinPct)} of ${anchor.duelCount} duels, median peek ${formatRoundClock(anchor.medianPeekSec)} (T+${anchor.medianPeekSec}s).`
+        `Anchor ${anchor.zone} (${anchor.primaryPlayer} on ${anchor.agents.join("/")}): ${anchor.duelCount} duels, Op duel win ${pct(anchor.firstKillWinPct)} of ${anchor.duelCount} duels${peekText}.`
       );
     }
   }
@@ -492,17 +699,33 @@ export function generateCoachBriefing(
   const simDuels = counterSim.anchorImpacts.reduce((sum, a) => sum + a.duelCount, 0);
   if (counterSim.pins.length > 0 && simDuels > 0) {
     counterBullets.push(counterSim.tacticalVerdict);
+    const mappedLineSummary =
+      counterSim.duelRaysEvaluatedTotal > 0
+        ? ` Mapped duel lines cut: ${counterSim.duelRaysHitTotal} of ${counterSim.duelRaysEvaluatedTotal} duels (30-deg sectors, n>=3).`
+        : " No 30-deg duel sectors meet the n>=3 threshold in this slice; corridor coverage only.";
+    const deploySummary =
+      counterSim.recommendedDeployWindowSec !== null
+        ? ` Earliest deploy target: ${formatRoundClock(counterSim.recommendedDeployWindowSec)} (T+${counterSim.recommendedDeployWindowSec}s, ${counterSim.smokeDurationSec}s smoke window).`
+        : "";
     counterBullets.push(
-      `Op corridors smoked: ${pct(counterSim.totalCorridorOccludedPct)} (smoke only, weighted by ${simDuels} duels). Projected Op duel win rate ${pct(counterSim.baselineFirstKillPct)} -> ${pct(counterSim.projectedFirstKillPct)} over the same ${simDuels} duels (model estimate).`
+      `Op corridors smoked: ${pct(counterSim.totalCorridorOccludedPct)} (smoke only, weighted by ${simDuels} duels).${mappedLineSummary}${deploySummary}`
     );
   } else {
     const topAnchor = selectTakeawayAnchor(operatorProfile.anchors);
     if (topAnchor) {
-      const targetSec = Math.max(2, Math.round(topAnchor.p25PeekSec ?? topAnchor.medianPeekSec) - 3);
+      const peekRef = topAnchor.p25PeekSec ?? topAnchor.medianPeekSec;
+      const targetSec =
+        typeof peekRef === "number" && Number.isFinite(peekRef)
+          ? Math.max(2, Math.round(peekRef) - 3)
+          : null;
+      const clockPhrase =
+        targetSec !== null
+          ? ` before clock ${formatRoundClock(targetSec)} (T+${targetSec}s)`
+          : "";
       counterBullets.push(
         isSelfScout
-          ? `Expect opponents to smoke ${topAnchor.zone} before clock ${formatRoundClock(targetSec)} (T+${targetSec}s) when ${seriesMeta.teamName} reaches ${operatorProfile.buyTriggerCredits.toLocaleString("en-US")}+ team credits (${topAnchor.duelCount} duels).`
-          : `Deny ${topAnchor.zone} before clock ${formatRoundClock(targetSec)} (T+${targetSec}s) when ${seriesMeta.teamName} can afford the Operator (${operatorProfile.buyTriggerCredits.toLocaleString("en-US")}+ team credits, ${topAnchor.duelCount} duels).`
+          ? `Expect opponents to smoke ${topAnchor.zone}${clockPhrase} when ${seriesMeta.teamName} reaches ${operatorProfile.buyTriggerCredits.toLocaleString("en-US")}+ team credits (${topAnchor.duelCount} duels).`
+          : `Deny ${topAnchor.zone}${clockPhrase} when ${seriesMeta.teamName} can afford the Operator (${operatorProfile.buyTriggerCredits.toLocaleString("en-US")}+ team credits, ${topAnchor.duelCount} duels).`
       );
     }
     const topSetup = signatureSetups[0];

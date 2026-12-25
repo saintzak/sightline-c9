@@ -4,8 +4,11 @@ import {
   buildAggregateProfile,
   decodeHeatmapValues,
   encodeHeatmapValues,
+  findLowCountBins,
   snapshotKey,
 } from "@/data/grid/aggregateExport";
+import { mergeSmallCreditBuckets } from "@/domain/engines/operatorProfiler";
+import { generateCoachBriefing, simulateCounterStrats } from "@/domain/engines/counterStrat";
 import { analyzeSnapshot } from "@/domain/engines/snapshotAnalysis";
 import { runScoutAnalysis, DEFAULT_SCOUT_FILTER } from "@/domain/engines/scoutPipeline";
 import { CURATED_SERIES_LIST } from "@/data/datasets/tournamentTelemetry";
@@ -90,7 +93,26 @@ describe("aggregate export (non-reconstructable snapshots)", () => {
       expect(snap.signatureSetups.every((s) => s.sampleEvents.length === 0)).toBe(true);
       expect(snap.signatureSetups.every((s) => s.roundCount >= AGGREGATE_THRESHOLDS.minSetupRounds)).toBe(true);
       expect(snap.operatorProfile.anchors.every((a) => a.duelCount >= AGGREGATE_THRESHOLDS.minAnchorDuels)).toBe(true);
+      for (const anchor of snap.operatorProfile.anchors) {
+        if (anchor.duelCount < AGGREGATE_THRESHOLDS.minQuartileDuels) {
+          expect(anchor.p25PeekSec).toBeUndefined();
+          expect(anchor.p75PeekSec).toBeUndefined();
+        }
+        for (const bin of anchor.duelAngleBins ?? []) {
+          expect(bin.count).toBeGreaterThanOrEqual(AGGREGATE_THRESHOLDS.minBinDuels);
+          expect(bin.angleDeg % 30).toBe(0);
+          expect(bin.angleDeg).toBeGreaterThanOrEqual(0);
+          expect(bin.angleDeg).toBeLessThan(360);
+          expect(Math.abs(Math.round(bin.medianDist * 100) - bin.medianDist * 100)).toBeLessThan(1e-6);
+        }
+      }
     }
+    expect(findLowCountBins(profile)).toBe(0);
+    expect(
+      findLowCountBins({
+        snapshots: { "all|all": { operatorProfile: { anchors: [{ duelAngleBins: [{ angleDeg: 0, count: 2, medianDist: 0.1 }] }] } } },
+      })
+    ).toBe(1);
   });
 
   it("drops the density grid when the slice has too few casts", () => {
@@ -105,11 +127,41 @@ describe("aggregate export (non-reconstructable snapshots)", () => {
   });
 
   it("round-trips the density grid within one quantization step", () => {
-    const values = [0, 0.1, 0.25, 0.5, 1, 2];
-    const decoded = decodeHeatmapValues(encodeHeatmapValues(values, 2), 2, values.length);
-    decoded.forEach((v, i) => expect(Math.abs(v - values[i]!)).toBeLessThanOrEqual(2 / 255));
-    expect(decodeHeatmapValues("", 2, 4)).toEqual([0, 0, 0, 0]);
-    expect(decodeHeatmapValues("AA==", 2, 4)).toEqual([0, 0, 0, 0]);
+    const values = [0, 0.1, 0.25, 0.5, 0.73, 1];
+    const decoded = decodeHeatmapValues(encodeHeatmapValues(values), values.length);
+    decoded.forEach((v, i) => expect(Math.abs(v - values[i]!)).toBeLessThanOrEqual(0.5 / 255 + 1e-9));
+    expect(decodeHeatmapValues("", 4)).toEqual([0, 0, 0, 0]);
+    expect(decodeHeatmapValues("AA==", 4)).toEqual([0, 0, 0, 0]);
+  });
+
+  it("uses the full byte range for a dense slice", () => {
+    const grid = profile!.snapshots[snapshotKey("all", "all")]!.heatmap;
+    expect(grid.maxDensity).toBeGreaterThan(2);
+    expect(Math.max(...Buffer.from(grid.encodedValues, "base64"))).toBe(255);
+  });
+});
+
+describe("credit buckets", () => {
+  const bucket = (label: string, minCredits: number, maxCredits: number, totalRounds: number, opRounds: number) => ({
+    label, minCredits, maxCredits, totalRounds, opRounds, buyRatePct: totalRounds ? Number(((100 * opRounds) / totalRounds).toFixed(1)) : 0,
+  });
+  const curve = (counts: number[]) => [
+    bucket("<10k", 0, 9999, counts[0]!, 0),
+    bucket("10k-15k", 10000, 14999, counts[1]!, 1),
+    bucket("15k-19.5k", 15000, 19499, counts[2]!, 2),
+    bucket("19.5k-24k", 19500, 23999, counts[3]!, 3),
+    bucket("24k+", 24000, 35000, counts[4]!, 1),
+  ];
+
+  it("joins a small bucket with its smaller neighbour and keeps every round", () => {
+    const merged = mergeSmallCreditBuckets(curve([6, 2, 8, 9, 1]), 3);
+    expect(merged.map((b) => [b.label, b.totalRounds, b.opRounds])).toEqual([["<15k", 8, 1], ["15k-19.5k", 8, 2], ["19.5k+", 10, 4]]);
+    expect(merged[2]).toMatchObject({ minCredits: 19500, maxCredits: 35000, buyRatePct: 40 });
+  });
+
+  it("leaves empty and large buckets alone", () => {
+    const rows = curve([0, 3, 8, 9, 4]);
+    expect(mergeSmallCreditBuckets(rows, 3)).toEqual(rows);
   });
 });
 
@@ -168,5 +220,17 @@ describe("analyzeSnapshot", () => {
     expect(res.signatureSetups).toEqual([]);
     expect(res.operatorProfile.anchors).toEqual([]);
     expect(res.heatmap.values.every((v) => v === 0)).toBe(true);
+  });
+
+  it("never reports a withheld slice as zero rounds or zero duels", () => {
+    const res = analyzeSnapshot(profile, blueprint, { ...DEFAULT_SCOUT_FILTER, side: "defense", economy: "pistol" }, []);
+    const report = generateCoachBriefing(res, simulateCounterStrats([], blueprint.wallSegments, []), {
+      source: "aggregate",
+      mapName: blueprint.name,
+      scope: "Defense side",
+    });
+    expect(report.keyTakeaways).toEqual([expect.stringContaining("not published")]);
+    expect(report.summary).toContain("not published");
+    expect(JSON.stringify([report.keyTakeaways, report.summary, report.warnings])).not.toMatch(/\b0 (rounds|duels)|No Operator duels/);
   });
 });

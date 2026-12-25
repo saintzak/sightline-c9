@@ -17,10 +17,12 @@ export function GridImportModal({
   const [rawJsonl, setRawJsonl] = useState(SAMPLE_GRID_JSONL);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errors, setErrors] = useState<string[]>([]);
+  const [errorsTruncated, setErrorsTruncated] = useState(false);
 
   const handleImport = async () => {
     setIsSubmitting(true);
     setErrors([]);
+    setErrorsTruncated(false);
     try {
       const response = await fetch("/api/grid/import", {
         method: "POST",
@@ -31,6 +33,7 @@ export function GridImportModal({
       const data = (await response.json()) as {
         series?: SeriesTelemetry;
         details?: string[];
+        truncated?: boolean;
         error?: string;
       };
 
@@ -40,6 +43,7 @@ export function GridImportModal({
             ? data.details
             : [data.error ?? "Failed to validate GRID JSONL payload."]
         );
+        setErrorsTruncated(Boolean(data.truncated));
         return;
       }
 
@@ -128,6 +132,11 @@ export function GridImportModal({
                   {err}
                 </div>
               ))}
+              {errorsTruncated && (
+                <p className="pt-1 font-semibold">
+                  Only the first {errors.length} problems are listed. Fix these and validate again.
+                </p>
+              )}
             </div>
           )}
         </div>

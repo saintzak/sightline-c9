@@ -1,6 +1,7 @@
 import { SightlineWorkbench } from "@/components/SightlineWorkbench";
 import { listSeriesCatalog, loadSeriesBundle } from "@/data/seriesRepository";
 import { pickDefaultSeriesId } from "@/domain/featuredProfiles";
+import { listEventNames } from "@/domain/seriesSources";
 import { parseInitialWorkbenchParams } from "@/domain/urlState";
 import type { ScoutFilter } from "@/domain/types";
 
@@ -21,18 +22,8 @@ export default async function HomePage({ searchParams }: HomePageProps) {
   const targetId = hasRequested ? parsed.seriesId! : pickDefaultSeriesId(catalog);
   const bundle = targetId ? loadSeriesBundle(targetId) : null;
 
-  let validEvent: string | undefined;
-  if (parsed.event && bundle) {
-    const knownEvents =
-      bundle.kind === "snapshot"
-        ? (bundle.profile.events ?? []).map((e) => e.name)
-        : Array.from(
-            new Set(bundle.series.rounds.map((r) => r.event).filter((e): e is string => Boolean(e)))
-          );
-    if (knownEvents.includes(parsed.event)) {
-      validEvent = parsed.event;
-    }
-  }
+  const validEvent =
+    parsed.event && bundle && listEventNames(bundle).includes(parsed.event) ? parsed.event : undefined;
 
   const validVsSeriesId =
     parsed.vsSeriesId &&
