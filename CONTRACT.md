@@ -28,7 +28,7 @@ The GRID data license (stl-hackathon-2026-grid-starter, LICENSE.md section 1) co
 | matchedRounds, totalRounds, matchedWinRatePct | number | counts and a rate |
 | heatmap | KDE grid without `values`, plus `encodedValues` | `encodedValues` is base64 of one byte per cell, `round(255 * value / maxDensity)`; omitted (empty string) when `sampleCount < MIN_HEATMAP_SAMPLES` |
 | signatureSetups | SignatureSetupCluster[] | `sampleEvents` always `[]`; clusters with `roundCount < MIN_SETUP_ROUNDS` dropped |
-| operatorProfile | OperatorProfileSummary | anchors with `duelCount < MIN_ANCHOR_DUELS` dropped; `sightline` omitted (recomputed on load from anchor, aim, fov and walls). Anchors may include `p25PeekSec` (25th-percentile duel clock) and `duelAngleBins` (`{ angleDeg, count, medianDist }` quantized to 15-degree bins; never individual positions, rounds, or timestamps; `duelDist` is banned in aggregates). |
+| operatorProfile | OperatorProfileSummary | anchors with `duelCount < MIN_ANCHOR_DUELS` dropped; `sightline` omitted (recomputed on load from anchor, aim, fov and walls). Anchors may include `p25PeekSec` and `p75PeekSec` (25th/75th-percentile duel clocks, only emitted when `duelCount >= MIN_QUARTILE_DUELS`) and `duelAngleBins` (`{ angleDeg, count, medianDist }` quantized to 30-degree sectors `[0..330]`, only emitted when `count >= MIN_BIN_DUELS`, `medianDist` rounded to `0.01`; never individual positions, rounds, or timestamps; `duelDist` is banned in aggregates). |
 
 No field may hold a round number, an event id, an individual event timestamp or an individual position. Medians, centroids, counts and rates over a group that meets the thresholds are allowed.
 
@@ -40,6 +40,8 @@ No field may hold a round number, an event id, an individual event timestamp or 
 | MIN_HEATMAP_SAMPLES | 20 |
 | MIN_SETUP_ROUNDS | 3 |
 | MIN_ANCHOR_DUELS | 2 |
+| MIN_BIN_DUELS | 3 |
+| MIN_QUARTILE_DUELS | 4 |
 
 ### Learned maps `src/data/aggregates/maps/<mapId>.json`
 TacticalMapBlueprint built from occupancy cells with at least 3 position samples across all ingested games (morphological closing applied). It is a coarse floor plan, not a position record.

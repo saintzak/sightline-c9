@@ -10,6 +10,10 @@ import type {
 } from "@/domain/types";
 import { computeSightlineOcclusion } from "@/domain/engines/sightlineRaycast";
 
+export const ANGLE_BIN_DEG = 30;
+export const MIN_BIN_DUELS = 3;
+export const MIN_QUARTILE_DUELS = 4;
+
 const CREDIT_BUCKETS: Array<{ label: string; min: number; max: number }> = [
   { label: "<10k", min: 0, max: 9999 },
   { label: "10k-15k", min: 10000, max: 14999 },
@@ -138,8 +142,11 @@ export function buildOperatorProfile(
       if (d.repositioned) repositions += 1;
       playerCounts.set(d.player, (playerCounts.get(d.player) ?? 0) + 1);
       agents.add(d.agent);
-      peekTimes.push(d.timestampSec);
-      const binDeg = (Math.round(d.aimAngleDeg / 15) * 15) % 360;
+      if (typeof d.timestampSec === "number" && Number.isFinite(d.timestampSec)) {
+        peekTimes.push(d.timestampSec);
+      }
+      const binDeg =
+        (((Math.round(d.aimAngleDeg / ANGLE_BIN_DEG) * ANGLE_BIN_DEG) % 360) + 360) % 360;
       const distVal =
         typeof d.duelDist === "number" && Number.isFinite(d.duelDist) && d.duelDist >= 0
           ? d.duelDist
@@ -161,18 +168,21 @@ export function buildOperatorProfile(
 
     peekTimes.sort((a, b) => a - b);
     const mid = Math.floor(peekTimes.length / 2);
-    const medianPeekSec =
+    const medianPeekSec: number | null =
       peekTimes.length === 0
-        ? 15
+        ? null
         : peekTimes.length % 2 === 1
           ? peekTimes[mid]!
           : Number(((peekTimes[mid - 1]! + peekTimes[mid]!) / 2).toFixed(1));
+    const hasQuartiles = peekTimes.length >= MIN_QUARTILE_DUELS;
     const p25Idx = Math.floor((peekTimes.length - 1) * 0.25);
-    const p25PeekSec =
-      peekTimes.length === 0 ? 15 : Number(peekTimes[p25Idx]!.toFixed(1));
+    const p75Idx = Math.floor((peekTimes.length - 1) * 0.75);
+    const p25PeekSec = hasQuartiles ? Number(peekTimes[p25Idx]!.toFixed(1)) : undefined;
+    const p75PeekSec = hasQuartiles ? Number(peekTimes[p75Idx]!.toFixed(1)) : undefined;
 
     const duelAngleBins: DuelAngleBin[] = [];
     for (const [angleDeg, dists] of angleBuckets.entries()) {
+      if (dists.length < MIN_BIN_DUELS) continue;
       dists.sort((a, b) => a - b);
       const dm = Math.floor(dists.length / 2);
       const medDist =
@@ -182,7 +192,7 @@ export function buildOperatorProfile(
       duelAngleBins.push({
         angleDeg,
         count: dists.length,
-        medianDist: Math.round(medDist * 1000) / 1000,
+        medianDist: Math.round(medDist * 100) / 100,
       });
     }
     duelAngleBins.sort((a, b) => b.count - a.count || a.angleDeg - b.angleDeg);
@@ -233,7 +243,8 @@ export function buildOperatorProfile(
       firstContactPct,
       firstKillWinPct,
       medianPeekSec,
-      p25PeekSec,
+      ...(p25PeekSec !== undefined ? { p25PeekSec } : {}),
+      ...(p75PeekSec !== undefined ? { p75PeekSec } : {}),
       duelAngleBins,
       repositionRatePct,
       threatScore,

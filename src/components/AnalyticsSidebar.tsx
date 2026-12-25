@@ -454,9 +454,11 @@ export function AnalyticsSidebar({
                         {anchor.duelCount} duels · {anchor.firstKillWinPct}% Op win
                       </div>
                       <div className="mt-1 font-mono text-[10px] text-[#6b7485]">
-                        Median peek {formatRoundClock(anchor.medianPeekSec)} (T+
-                        {anchor.medianPeekSec}s) · Reposition{" "}
-                        {anchor.repositionRatePct}%
+                        Median peek{" "}
+                        {anchor.medianPeekSec !== null
+                          ? `${formatRoundClock(anchor.medianPeekSec)} (T+${anchor.medianPeekSec}s)`
+                          : "-"}{" "}
+                        · Reposition {anchor.repositionRatePct}%
                       </div>
                     </button>
                   );
@@ -576,7 +578,11 @@ export function AnalyticsSidebar({
                     ) : (
                       <div className="space-y-0.5 text-[#34d399]">
                         <div>T+{counterSim.recommendedDeployWindowSec}s (early p25)</div>
-                        <div>est. {counterSim.historicalEngagementsDenied} duels covered</div>
+                        <div>
+                          {counterSim.duelRaysEvaluatedTotal > 0
+                            ? `${counterSim.duelRaysHitTotal}/${counterSim.duelRaysEvaluatedTotal} mapped duel lines`
+                            : "corridor coverage only (dispersed angles)"}
+                        </div>
                       </div>
                     )}
                   </div>
@@ -634,9 +640,11 @@ export function AnalyticsSidebar({
                           {imp.reconCoveragePct > 0 && (
                             <span>Recon {imp.reconCoveragePct}%</span>
                           )}
-                          <span className="text-[#00aeef]">
-                            Deploy by {formatRoundClock(imp.recommendedDeploySec)}
-                          </span>
+                          {imp.recommendedDeploySec !== null && (
+                            <span className="text-[#00aeef]">
+                              Deploy by {formatRoundClock(imp.recommendedDeploySec)}
+                            </span>
+                          )}
                         </div>
                       </div>
                     ))}
