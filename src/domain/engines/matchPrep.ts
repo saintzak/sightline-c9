@@ -64,6 +64,9 @@ export function findMatchupCandidates(
     const aC9 = a.focus === "cloud9" ? 0 : 1;
     const bC9 = b.focus === "cloud9" ? 0 : 1;
     if (activeEntry.focus !== "cloud9" && aC9 !== bC9) return aC9 - bC9;
+    const aSameCircuit = a.circuit === activeEntry.circuit ? 0 : 1;
+    const bSameCircuit = b.circuit === activeEntry.circuit ? 0 : 1;
+    if (aSameCircuit !== bSameCircuit) return aSameCircuit - bSameCircuit;
     return b.rounds - a.rounds || a.teamName.localeCompare(b.teamName);
   });
 }

@@ -348,7 +348,7 @@ await scene("hook", 6500, async () => {
 // 2. Self-Scout telemetry KPIs
 await scene("selfscout", 7000, async () => {
   const telemetry = page
-    .getByText("Op Corridors Smoked")
+    .getByText("Op Counter-Smoke")
     .locator("xpath=ancestor::div[contains(@class,'grid-cols-2')][1]");
   await spotlight(telemetry, "#38bdf8");
   await moveTo(telemetry);
@@ -356,22 +356,27 @@ await scene("selfscout", 7000, async () => {
   await clearSpotlight();
 });
 
-// 3. Controlled camera zoom onto Takeaway #1 ("OXY loses this angle (1 of 7)")
+// 3. Controlled camera zoom onto Takeaway #1 and the prominent Auto-Counter Op CTA
 await scene("takeaway", 7500, async () => {
   const takeaways = page.getByTestId("workbench-takeaways");
   try {
-    await zoomTo(takeaways, 1.2);
+    await zoomTo(takeaways, 1.18);
     await spotlight(takeaways, "#34d399");
-    await pause(sceneHoldMs("takeaway", 1400, 4200));
-  } finally {
+    await pause(sceneHoldMs("takeaway", 2600, 3200));
     await clearSpotlight();
+  } finally {
     await resetZoom();
   }
+  const cta = page.getByTestId("kpi-auto-counter");
+  await spotlight(cta, "#10b981");
+  await moveTo(cta);
+  await pause(900);
+  await clearSpotlight();
 });
 
 // 4. Quick Scout: G2 Esports on Haven flips to Opponent-Scout
 await scene("quickscout", 5800, async () => {
-  await setChapter("02", "QUICK SCOUT & STAGE SHIFT");
+  await setChapter("02", "QUICK SCOUT & STAGE STABILITY");
   const g2Chip = page.getByTestId("quick-scout-chip").filter({ hasText: "G2" }).first();
   await click(g2Chip);
   await page.waitForFunction(
@@ -383,13 +388,13 @@ await scene("quickscout", 5800, async () => {
   await clearSpotlight();
 });
 
-// 5. Shift tab: chronological tournament stage stability
+// 5. Shift tab: Stable Anti-Strat Targets across four tournament stages
 await scene("shift", 7500, async () => {
   await click(page.getByRole("button", { name: /^Shift/ }));
   const shiftPanel = page.getByTestId("stage-shift-panel");
   await shiftPanel.waitFor();
   await pause(250);
-  await spotlight(shiftPanel, "#38bdf8");
+  await spotlight(shiftPanel, "#10b981");
   await pause(sceneHoldMs("shift", 1500, 4200));
   await clearSpotlight();
 });
@@ -422,40 +427,62 @@ await scene("operator", 7500, async () => {
   await clearSpotlight();
 });
 
-// 8. Counter-smoke raycast + controlled zoom onto occluded sightline cone
-await scene("counter", 7800, async () => {
-  await setChapter("04", "COUNTER-SMOKE RAYCAST");
+// 8. Crossing Auto-Counter smoke + 2-Smoke Plan + controlled zoom
+await scene("counter", 8500, async () => {
+  await setChapter("04", "CROSSING SMOKE & 2-SMOKE PLAN");
   await click(page.getByRole("button", { name: /^Counter/ }).first());
   await click(page.getByRole("button", { name: /Auto-Counter Top Op/ }));
-  await pause(300);
+  await pause(1200);
   const canvasWrap = page.getByTestId("tactical-canvas-wrap");
   try {
-    await zoomTo(canvasWrap, 1.15);
+    await zoomTo(canvasWrap, 1.14);
     await spotlight(canvasWrap, "#10b981");
-    await pause(sceneHoldMs("counter", 2400, 3800));
+    await pause(sceneHoldMs("counter", 4200, 2800));
   } finally {
     await clearSpotlight();
     await resetZoom();
   }
+  const twoSmoke = page.getByTestId("two-smoke-plan-btn");
+  await click(twoSmoke);
+  await spotlight(canvasWrap, "#38bdf8");
+  await pause(1400);
+  await clearSpotlight();
 });
 
-// 9. Decision-first scouting report + Markdown/PDF export
-await scene("report", 7000, async () => {
-  await setChapter("05", "DECISION-FIRST BRIEFING");
+// 9. Match Prep Game Plan (Cloud9 vs G2 Esports, 3+3 calls, Discord copy & Map PNG)
+await scene("matchprep", 8200, async () => {
+  await setChapter("05", "MATCH PREP GAME PLAN");
+  const c9Chip = page.getByTestId("quick-scout-chip").filter({ hasText: "Cloud9" }).first();
+  await click(c9Chip);
+  await page.waitForFunction(
+    () => document.querySelector("main")?.getAttribute("data-loaded-series") === "grid:cloud9:haven"
+  );
   await click(page.getByRole("button", { name: /Coach Briefing/ }));
   await page.getByRole("dialog", { name: "Scouting report" }).waitFor();
-  await spotlight(page.getByTestId("report-takeaways"), "#34d399");
-  await pause(1500);
+  await click(page.getByTestId("tab-match-prep"));
+  const prepPanel = page.getByTestId("match-prep-panel");
+  await prepPanel.waitFor();
+  await page.locator("#matchprep-opponent").selectOption("grid:g2-esports:haven");
+  await pause(550);
+  await spotlight(prepPanel, "#10b981");
+  await pause(sceneHoldMs("matchprep", 3000, 2800));
   await clearSpotlight();
-  await smoothScroll('[role="dialog"] .overflow-y-auto', 420, 1200);
-  await moveTo(page.getByRole("button", { name: /Copy Markdown/ }));
+  await moveTo(page.getByTestId("copy-discord-btn"));
   await pause(450);
-  await moveTo(page.getByRole("button", { name: /Print/ }));
 });
 
-// 10. Small-sample warning on thin pistol slice (12 rounds)
-await scene("thin", 6500, async () => {
+// 10. Full-state shareable URL
+await scene("share", 6200, async () => {
   await click(page.getByRole("button", { name: "Close briefing dialog" }));
+  const shareBtn = page.getByTestId("share-link-btn");
+  await spotlight(shareBtn, "#38bdf8");
+  await moveTo(shareBtn);
+  await pause(sceneHoldMs("share", 1400, 2800));
+  await clearSpotlight();
+});
+
+// 11. Small-sample warning on thin pistol slice (12 rounds)
+await scene("thin", 6500, async () => {
   await page.locator("#economy-select").selectOption("pistol");
   await pause(350);
   await click(page.getByRole("button", { name: /Coach Briefing/ }));
@@ -464,43 +491,32 @@ await scene("thin", 6500, async () => {
   await spotlight(warnings, "#fbbf24");
   await pause(sceneHoldMs("thin", 2200, 2600));
   await clearSpotlight();
-});
-
-// 11. Aggregate vs local replay data boundary
-await scene("data", 7000, async () => {
-  await setChapter("06", "AGGREGATE PRIVACY & LOCAL REPLAYS");
   await click(page.getByRole("button", { name: "Close briefing dialog" }));
-  await page.locator("#economy-select").selectOption("all");
-  await pause(300);
-  const disclosure = page.getByText(/Agent, utility & clock filters need local replay data/);
-  await spotlight(disclosure, "#38bdf8");
-  await moveTo(disclosure);
-  await pause(sceneHoldMs("data", 1800, 3000));
-  await clearSpotlight();
 });
 
-// 12. JetBrains WebStorm 2026.3 + Air plugin + Junie Lite evidence (Tasks 3-5 featured)
-const shot = (name) => `data:image/jpeg;base64,${readFileSync(join("docs/screenshots", name)).toString("base64")}`;
+// 12. JetBrains WebStorm 2026.3 + Air plugin + Junie Lite evidence (Task 6 prompt & result featured)
+const shot = (name) => {
+  const mime = name.endsWith(".png") ? "image/png" : "image/jpeg";
+  return `data:${mime};base64,${readFileSync(join("docs/screenshots", name)).toString("base64")}`;
+};
 await setChapter("", "");
-await scene("tools", 8500, () =>
+await scene("tools", 9000, () =>
   card([
-    line("JETBRAINS WEBSTORM 2026.3  |  AIR PLUGIN + JUNIE LITE (5 SESSIONS)", 18, "#38bdf8", 700, { mono: true, tracking: "0.1em" }),
+    line("JETBRAINS WEBSTORM 2026.3  |  AIR PLUGIN + JUNIE LITE (6 SESSIONS)", 18, "#38bdf8", 700, { mono: true, tracking: "0.1em" }),
     {
       row: [
         {
           col: [
-            line("Task 5 (Dec 25): Floor-grid Auto-Counter smoke optimizer", 24, "#edf1f7", 700),
-            { src: shot("junie-air-task5.jpg"), width: 1020 },
-            line("findOptimalSmokePin (+321) & tests (+139)  |  92 tests across 19 files pass", 18, "#34d399", 600, { mono: true }),
+            line("Task 6 Prompt: Fixing Task 5's < radius overlap bug", 22, "#edf1f7", 700),
+            { src: shot("junie-air-task6-prompt.png"), width: 810 },
+            line("Verbatim audit spec: crossing mode, duelAngleBins, p25 timing", 16, "#9aa3b2", 500, { mono: true }),
           ],
         },
         {
           col: [
-            line("Task 4: Strict 12-map adapter & opponent advice (+172/-37)", 19, "#cbd5e1", 600),
-            { src: shot("junie-air-task4.jpg"), width: 580 },
-            line("Task 3: Self-scout win-rate helper (+35/-1)", 19, "#cbd5e1", 600),
-            { src: shot("junie-air-task3.jpg"), width: 580 },
-            line(".junie/guidelines.md  |  requests/http-client.env.json + client.test()", 15, "#828b9c", 500, { mono: true }),
+            line("Task 6 Result (630162f): 21 files, 102 tests PASS", 22, "#34d399", 700),
+            { src: shot("junie-air-task6-result.jpg"), width: 810 },
+            line("4 files changed (+258/-42)  |  2-Smoke Plan & consistent verdict", 16, "#34d399", 600, { mono: true }),
           ],
         },
       ],
@@ -514,7 +530,7 @@ await scene("closing", 6000, () =>
     line("SIGHTLINE", 96, "#38bdf8", 800),
     line("Open source under the MIT License", 38, "#edf1f7", 600),
     line("sightline-c9.vercel.app  |  github.com/saintzak/sightline-c9", 26, "#cbd5e1", 500, { mono: true }),
-    line("Data from GRID, shown as aggregates. Zero Riot Games artwork.", 22, "#828b9c", 500),
+    line("Real GRID aggregates across 13 maps. Zero Riot Games artwork.", 22, "#828b9c", 500),
   ])
 );
 await pause(1200);

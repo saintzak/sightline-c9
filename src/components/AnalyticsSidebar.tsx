@@ -31,11 +31,14 @@ interface AnalyticsSidebarProps {
   isSelfScout: boolean;
   isRealData?: boolean;
   stageShift: StageShiftResult | null;
+  counterMode?: "crossing" | "on-anchor";
+  onChangeCounterMode?: (mode: "crossing" | "on-anchor") => void;
   onChangeTab: (tab: SidebarTab) => void;
   onSelectSetup: (setup: SignatureSetupCluster | null) => void;
   onSelectAnchor: (anchorId: string | null) => void;
   onRemovePin: (pinId: string) => void;
   onAutoCounter: () => void;
+  onTwoSmokePlan?: () => void;
   onClearPins: () => void;
   onSelectStage?: (eventName: string) => void;
 }
@@ -77,11 +80,14 @@ export function AnalyticsSidebar({
   isSelfScout,
   isRealData = false,
   stageShift,
+  counterMode = "crossing",
+  onChangeCounterMode,
   onChangeTab,
   onSelectSetup,
   onSelectAnchor,
   onRemovePin,
   onAutoCounter,
+  onTwoSmokePlan,
   onClearPins,
   onSelectStage,
 }: AnalyticsSidebarProps) {
@@ -469,28 +475,71 @@ export function AnalyticsSidebar({
               </p>
             ) : null}
 
-            <div className="flex items-center justify-between gap-2">
-              <button
-                type="button"
-                onClick={onAutoCounter}
-                disabled={operatorProfile.anchors.length === 0}
-                className="flex flex-1 items-center justify-center gap-1.5 rounded border border-[#10b981]/45 bg-[#10b981]/10 px-3 py-2 text-xs font-semibold text-[#34d399] transition hover:bg-[#10b981]/20 disabled:cursor-not-allowed disabled:opacity-40"
-              >
-                <Target size={14} weight="bold" />
-                <span>Auto-Counter Top Op</span>
-              </button>
-              {counterPins.length > 0 && (
+            <div className="space-y-2">
+              {onChangeCounterMode && (
+                <div className="grid grid-cols-2 gap-1 rounded border border-[#20242e] bg-[#0c0e13] p-0.5 text-[11px]">
+                  <button
+                    type="button"
+                    data-testid="counter-mode-crossing"
+                    onClick={() => onChangeCounterMode("crossing")}
+                    className={`rounded py-1 font-medium transition ${
+                      counterMode === "crossing"
+                        ? "bg-[#181b22] text-[#34d399]"
+                        : "text-[#9aa3b2] hover:text-[#edf1f7]"
+                    }`}
+                  >
+                    Crossing smoke
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="counter-mode-on-anchor"
+                    onClick={() => onChangeCounterMode("on-anchor")}
+                    className={`rounded py-1 font-medium transition ${
+                      counterMode === "on-anchor"
+                        ? "bg-[#181b22] text-[#38bdf8]"
+                        : "text-[#9aa3b2] hover:text-[#edf1f7]"
+                    }`}
+                  >
+                    On-anchor
+                  </button>
+                </div>
+              )}
+
+              <div className="flex items-center justify-between gap-2">
                 <button
                   type="button"
-                  onClick={onClearPins}
-                  className="rounded border border-[#2d3342] bg-[#0c0e13] px-2.5 py-2 text-xs text-[#9aa3b2] transition hover:border-[#f43f5e] hover:text-[#fb7185]"
+                  onClick={onAutoCounter}
+                  aria-label="Auto-Counter Top Op"
+                  disabled={operatorProfile.anchors.length === 0}
+                  className="flex flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded border border-[#10b981]/45 bg-[#10b981]/10 px-2.5 py-2 text-xs font-semibold text-[#34d399] transition hover:bg-[#10b981]/20 disabled:cursor-not-allowed disabled:opacity-40"
                 >
-                  Clear
+                  <Target size={14} weight="bold" />
+                  <span>Auto-Counter</span>
                 </button>
-              )}
+                {onTwoSmokePlan && (
+                  <button
+                    type="button"
+                    data-testid="two-smoke-plan-btn"
+                    onClick={onTwoSmokePlan}
+                    disabled={operatorProfile.anchors.length < 2}
+                    className="rounded border border-[#00aeef]/40 bg-[#00aeef]/10 px-2.5 py-2 text-xs font-semibold text-[#38bdf8] transition hover:bg-[#00aeef]/20 disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    2-Smoke Plan
+                  </button>
+                )}
+                {counterPins.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={onClearPins}
+                    className="rounded border border-[#2d3342] bg-[#0c0e13] px-2.5 py-2 text-xs text-[#9aa3b2] transition hover:border-[#f43f5e] hover:text-[#fb7185]"
+                  >
+                    Clear
+                  </button>
+                )}
+              </div>
             </div>
 
-            {/* Live Occlusion Delta Panel */}
+            {/* Live Occlusion & Early p25 Timing Panel */}
             <div className="rounded-md border border-[#20242e] bg-[#0c0e13] p-3">
               <div className="grid grid-cols-2 gap-2.5">
                 <div>
@@ -509,26 +558,27 @@ export function AnalyticsSidebar({
                   <div className="font-mono text-[10px] text-[#828b9c]">
                     {counterPins.length === 0
                       ? "no pins placed"
-                      : "smoke only, duel-weighted"}
+                      : `smoke only · ${anchoredDuels} duels`}
                   </div>
                 </div>
                 <div>
                   <div className="text-[11px] text-[#9aa3b2]">
-                    Projected Op Duel Win (model)
+                    Target Deploy Timing
                   </div>
-                  <div className="font-mono text-base font-bold text-[#edf1f7]">
-                    {counterSim.baselineFirstKillPct}%{" "}
-                    <span className="whitespace-nowrap text-[#10b981]">
-                      -&gt; {counterSim.projectedFirstKillPct}%
-                    </span>
+                  <div className="font-mono text-xl font-bold text-[#edf1f7]">
+                    {counterSim.recommendedDeployWindowSec === null
+                      ? "-"
+                      : formatRoundClock(counterSim.recommendedDeployWindowSec)}
                   </div>
                   <div className="font-mono text-[10px] text-[#828b9c]">
-                    <div className="whitespace-nowrap">{anchoredDuels} anchored duels (estimate)</div>
-                    {counterSim.estimatedFirstKillDropPct > 0 ? (
-                      <div className="whitespace-nowrap text-[#34d399]">
-                        (-{counterSim.estimatedFirstKillDropPct} pts)
+                    {counterSim.recommendedDeployWindowSec === null ? (
+                      "no anchor hit yet"
+                    ) : (
+                      <div className="space-y-0.5 text-[#34d399]">
+                        <div>T+{counterSim.recommendedDeployWindowSec}s (early p25)</div>
+                        <div>est. {counterSim.historicalEngagementsDenied} duels covered</div>
                       </div>
-                    ) : null}
+                    )}
                   </div>
                 </div>
               </div>
@@ -542,10 +592,10 @@ export function AnalyticsSidebar({
             {counterSim.anchorImpacts.length > 0 && (
               <div className="space-y-2">
                 <h3 className="text-xs font-semibold uppercase tracking-wider text-[#9aa3b2]">
-                  Per-Anchor Combined Denial
+                  Per-Anchor Occlusion
                 </h3>
                 <p className="font-mono text-[10px] text-[#828b9c]">
-                  Smoke + flash + recon on covered anchors, capped at 94%.
+                  Active pin coverage per anchor (capped at 94% combined).
                 </p>
                 {hitImpacts.length === 0 ? (
                   <div className="rounded border border-[#20242e] bg-[#0c0e13] p-2.5 text-xs text-[#9aa3b2]">
@@ -563,7 +613,7 @@ export function AnalyticsSidebar({
                             {imp.zone} ({imp.player})
                           </span>
                           <span className="font-mono font-semibold text-[#10b981]">
-                            {imp.combinedMitigationPct}% combined · {imp.duelCount} duels
+                            {imp.combinedMitigationPct}% · {imp.duelCount} duels
                           </span>
                         </div>
                         <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded bg-[#1c202a]">
@@ -575,9 +625,15 @@ export function AnalyticsSidebar({
                           />
                         </div>
                         <div className="mt-1.5 flex flex-wrap gap-2 font-mono text-[10px] text-[#9aa3b2]">
-                          <span>Smoke {imp.smokeOccludedPct}%</span>
-                          <span>Flash {imp.flashDisruptionPct}%</span>
-                          <span>Recon {imp.reconCoveragePct}%</span>
+                          {imp.smokeOccludedPct > 0 && (
+                            <span>Smoke {imp.smokeOccludedPct}%</span>
+                          )}
+                          {imp.flashDisruptionPct > 0 && (
+                            <span>Flash {imp.flashDisruptionPct}%</span>
+                          )}
+                          {imp.reconCoveragePct > 0 && (
+                            <span>Recon {imp.reconCoveragePct}%</span>
+                          )}
                           <span className="text-[#00aeef]">
                             Deploy by {formatRoundClock(imp.recommendedDeploySec)}
                           </span>

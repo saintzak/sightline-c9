@@ -10,7 +10,7 @@
     },
     {
       "id": "takeaway",
-      "text": "Takeaway one spotlights A Site: OXY went four for ten in Operator duels there, so coaches immediately see whether to hold, trade, or vary timing."
+      "text": "Takeaway one spotlights A Site: OXY went four for ten in Operator duels there, and the top bar puts Auto-Counter Op right where coaches need it."
     },
     {
       "id": "quickscout",
@@ -18,7 +18,7 @@
     },
     {
       "id": "shift",
-      "text": "The Shift tab puts recurring setups across four tournament stages first, flagging habits that held steady across events as reliable anti-strat targets."
+      "text": "The Shift tab puts recurring setups across four tournament stages first, flagging habits that stayed steady across events as reliable anti-strat targets."
     },
     {
       "id": "setups",
@@ -26,15 +26,15 @@
     },
     {
       "id": "operator",
-      "text": "On the Operator tab, coaches see real duel win rates, buy-trigger credit bands, and early contact timings drawn from every round-start Operator holder."
+      "text": "On the Operator tab, coaches see symmetric duel win rates, Op in Hand credit bands, and early contact timings drawn from every round-start Operator holder."
     },
     {
       "id": "counter",
-      "text": "Hit Auto-Counter Op, and the optimizer places a walkable smoke outside the sniper position to cut the actual crossing sightlines before early contact."
+      "text": "Hit Auto-Counter Op: crossing mode places the smoke outside the sniper marker for twenty four point five percent coverage before T plus fifteen seconds, and two-smoke plan reaches forty five point seven percent."
     },
     {
       "id": "matchprep",
-      "text": "Open Coach Briefing and switch to Match Prep Game Plan: pick Cloud9 versus G2 to get three Attack calls, three Defense calls, Discord copy, and an annotated map PNG."
+      "text": "Open Coach Briefing and switch to Match Prep Game Plan: pick Cloud9 versus G2 for three Attack calls, three Defense calls, Discord copy, and an annotated map PNG."
     },
     {
       "id": "share",
@@ -46,7 +46,7 @@
     },
     {
       "id": "tools",
-      "text": "Built in JetBrains WebStorm using the Air plugin and Junie Lite across six verified sessions, from strict map validation to the smoke optimizer and passing unit tests."
+      "text": "In WebStorm Air, Junie Lite completed six verified sessions, including Task Six fixing an optimizer overlap bug with one hundred two passing tests across twenty one files."
     },
     {
       "id": "closing",
