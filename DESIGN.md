@@ -50,8 +50,9 @@ Tinted fills use the role colour at 10 % with a 40 % border (`bg-[#00aeef]/10 bo
 - One name per metric everywhere: "Op Corridors Smoked" (smoke only, duel-weighted) and
   "Combined denial" (smoke + flash + recon on one anchor, capped at 94 %).
 - Times read as the round clock (`1:25`), never as `T+15s`, in the workbench.
-- Holdout results claim a difference only when duel lines and corridor share move the same way;
-  otherwise they read "No clear difference from the baseline".
+- Holdout results claim a difference when duel lines and corridor share move the same way, or when
+  lines tie and the corridor gap is 5 points or more, wins and losses alike; otherwise they read
+  "No clear difference from the baseline".
 - Source is always visible: SIMULATED, GRID AGGREGATE or GRID DATA badge, and a source line in
   the report.
 

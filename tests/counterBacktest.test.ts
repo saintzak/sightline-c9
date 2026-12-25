@@ -258,6 +258,15 @@ describe("holdout comparison wording", () => {
     ).toEqual({ tone: "neutral", text: "No clear difference from the baseline" });
   });
 
+  it("reports a clear corridor gap in either direction when duel lines tie", () => {
+    expect(
+      describeHoldoutComparison({ holdoutRaysHit: 0, baselineRaysHit: 0, corridorDeltaPct: -23.6 })
+    ).toEqual({ tone: "worse", text: "Covers 23.6 pts less corridor than the baseline" });
+    expect(
+      describeHoldoutComparison({ holdoutRaysHit: 0, baselineRaysHit: 0, corridorDeltaPct: 10.1 })
+    ).toEqual({ tone: "better", text: "Covers 10.1 pts more corridor than the baseline" });
+  });
+
   it("claims no gain when duel lines and corridor share disagree", () => {
     expect(
       describeHoldoutComparison({ holdoutRaysHit: 5, baselineRaysHit: 4, corridorDeltaPct: -0.4 }).tone

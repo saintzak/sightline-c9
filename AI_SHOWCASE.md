@@ -28,6 +28,28 @@ On real FlyQuest Red Haven data (`A SITE`, `edith`, 15 duels):
 - **Before (Task 5):** Smoke dropped on anchor (`100%` trivial cone), deploy `T+41s` (late), verdict claimed `(smoke + flash + recon)`.
 - **After (Task 6, `630162f`):** Crossing smoke placed `0.078` units outside the diamond (`99.6%` anchor cone, `24.5%` single-smoke weighted corridors, `45.7%` with `2-Smoke Plan`), deploy **`T+15s` (`1:25`)** ahead of `p25` contact at `T+17.8s`, verdict says **`(smoke only, capped at 94%)`**.
 
+After Task 6, commit `c605c19` widened the duel bins from 15 to 30 degrees and dropped any bin with fewer than 3 duels, because most 15-degree bins held a single duel. The coverage figures above still hold on the new bins.
+
+---
+
+## The second check: does the smoke survive the next stage?
+
+Task 6 made the optimizer correct. It did not show that the smoke would still work at the next tournament stage. **Task 7** asked Junie Lite for a backtest that plans a smoke on earlier stages and scores it on a later one, next to a simple midpoint baseline.
+
+![Task 7 prompt opened in WebStorm 2026.3](./docs/screenshots/junie-air-task7-prompt.jpg)
+
+![Junie Lite finishing Task 7 with 22 files and 110 tests passing](./docs/screenshots/junie-air-task7-result.jpg)
+
+Junie Lite changed exactly the three requested files (`counterBacktest.ts` `+381`, `types.ts` `+35`, `counterBacktest.test.ts` `+212`), and all `110` tests passed. Its output is committed on its own in `2b07ca4`.
+
+As with Task 5, passing tests were not the end of it. The follow-up commit `994a671` fixed three problems in the comparison itself:
+
+1. **Uneven baseline:** the 2-smoke plan was scored against a single baseline smoke. The baseline now gets the same number of smokes.
+2. **Different placement rules:** the baseline could sit closer to the Operator than the optimizer was allowed to. Both now keep the same clearance.
+3. **Wasted or missing data:** training used only the largest earlier stage, and a last stage with too few duels ended the test. Training now uses every earlier stage, and the test falls back to the latest stage with at least 5 duels.
+
+**The result is not flattering, and we kept it.** On defense with one smoke, over 39 profiles, the optimizer covers `15.1%` of later corridors and the baseline `16.8%`. Both cut `21 of 75` duel lines. The workbench shows this comparison on the **Counter** tab and says so when the optimizer loses. [`README.md`](./README.md#does-the-smoke-hold-up-on-the-next-tournament-stage) has the full table.
+
 ---
 
 ## Full JetBrains session log
@@ -41,6 +63,7 @@ On real FlyQuest Red Haven data (`A SITE`, `edith`, 15 duels):
 | Task 4 (Dec 25) | Junie Lite in WebStorm Air | [screenshot](./docs/screenshots/junie-air-task4.jpg), commit `57cf394` | Strict 12-map + missing `round_meta` adapter, `opponentAnchorAdvice`, shared `selectTakeawayAnchor` (`+172/-37`) |
 | Task 5 (Dec 25) | Junie Lite in WebStorm Air | [screenshot](./docs/screenshots/junie-air-task5.jpg), commit `57cf394` | Initial `findOptimalSmokePin` (`+321`) and tests (`+139`) |
 | **Task 6 (Dec 25)** | **Junie Lite in WebStorm Air** | [prompt](./docs/screenshots/junie-air-task6-prompt.png), [result](./docs/screenshots/junie-air-task6-result.jpg), commit `630162f` | Fixed `< radius` bug, added `duelAngleBins` crossing mode, `findOptimalSmokePlan`, `p25` timing, and consistent verdict copy (`+258/-42`, `102` tests / `21` files) |
+| **Task 7 (Dec 25)** | **Junie Lite in WebStorm Air** | [prompt](./docs/screenshots/junie-air-task7-prompt.jpg), [progress](./docs/screenshots/junie-air-task7-progress.jpg), [result](./docs/screenshots/junie-air-task7-result.jpg), commit `2b07ca4` | `runStageHoldoutBacktest` and its tests (`+628/-0`, `110` tests / `22` files) |
 | IDE setup | WebStorm 2026.3 | `.idea/runConfigurations/`, `.idea/inspectionProfiles/Project_Default.xml`, `requests/` | Shared Vitest + dev server configs, 4-rule inspection profile, `local`/`prod` HTTP Client tests with `client.test(...)` |
 
 Earlier sessions are preserved below for audit traceability:
@@ -59,12 +82,12 @@ Earlier sessions are preserved below for audit traceability:
 
 | Area | Primary Tool | Evidence |
 |---|---|---|
-| Raycast & JSONL tests, win-rate advice, strict adapter, initial smoke optimizer, Task 6 crossing-smoke duel-bin optimizer + 2-smoke plan + verdict fix | **JetBrains WebStorm 2026.3 Air plugin + Junie Lite** (6 sessions) | `docs/screenshots/junie-air-task1..6*`, commits `74d0151`, `57cf394`, `630162f` |
+| Raycast & JSONL tests, win-rate advice, strict adapter, initial smoke optimizer, Task 6 crossing-smoke duel-bin optimizer + 2-smoke plan + verdict fix, Task 7 stage holdout backtest | **JetBrains WebStorm 2026.3 Air plugin + Junie Lite** (7 sessions) | `docs/screenshots/junie-air-task1..7*`, commits `74d0151`, `57cf394`, `630162f`, `2b07ca4` |
 | Run configs, 4-rule inspection profile, HTTP Client tests (`local`/`prod`) | **JetBrains WebStorm 2026.3** | `.idea/`, `requests/` |
-| GRID replay ingest, aggregate exports (`p25PeekSec`, `duelAngleBins`), 13-map A/B/C verification, Match Prep planner, full-state shareable URLs, UI wiring, demo pipeline, adversarial code review | **Claude Code & Antigravity** | `src/data/grid/`, `src/domain/maps/`, `src/domain/engines/matchPrep.ts`, `src/domain/urlState.ts`, `src/components/`, `scripts/`, commits `923e5cd`, `ed9c1fb`, `30f9e5d` |
+| GRID replay ingest, aggregate exports (`p25PeekSec`, `duelAngleBins`), 13-map A/B/C verification, Match Prep planner, full-state shareable URLs, UI wiring, 30-degree duel bins, holdout baseline fixes, demo pipeline, adversarial code review | **Claude Code & Antigravity** | `src/data/grid/`, `src/domain/maps/`, `src/domain/engines/matchPrep.ts`, `src/domain/urlState.ts`, `src/components/`, `scripts/`, commits `923e5cd`, `ed9c1fb`, `30f9e5d`, `c605c19`, `994a671`, `750d72c` |
 
 ## What stayed with the human contestant
 
 - Setting the product direction, rejecting premature submission after the adversarial review, and choosing to upgrade the underlying data foundation (`p25PeekSec`, `duelAngleBins`) before re-delegating.
-- Running the WebStorm 2026.3 Air + Junie Lite sessions directly (Tasks 1 through 6) and capturing the prompt and result screenshots.
+- Running the WebStorm 2026.3 Air + Junie Lite sessions directly (Tasks 1 through 7) and capturing the prompt and result screenshots.
 - Approving every Task specification, license boundary (`CONTRACT.md`), final demo video, and Devpost update.
