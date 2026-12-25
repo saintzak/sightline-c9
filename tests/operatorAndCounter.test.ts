@@ -50,6 +50,9 @@ describe("operatorProfiler, counterStrat, and coach briefing pipeline", () => {
     expect(sim.projectedFirstKillPct).toBeLessThanOrEqual(
       sim.baselineFirstKillPct
     );
+    expect(sim.tacticalVerdict).toContain("smoke only");
+    expect(sim.tacticalVerdict).not.toContain("flash + recon");
+    expect(sim.tacticalVerdict).toContain(", capped at 94%");
 
     const report = generateCoachBriefing(analysis, sim);
     expect(report.sections).toHaveLength(3);
@@ -69,6 +72,31 @@ describe("operatorProfiler, counterStrat, and coach briefing pipeline", () => {
     expect(sim.baselineFirstKillPct).toBe(0);
     expect(sim.projectedFirstKillPct).toBeLessThanOrEqual(sim.baselineFirstKillPct);
     expect(sim.estimatedFirstKillDropPct).toBe(0);
+    expect(sim.tacticalVerdict).not.toContain("capped at 94%");
+  });
+
+  it("reports capped smoke denial and deploys against the early p25 peek when available", () => {
+    const ascent = CURATED_SERIES_LIST[0]!;
+    const blueprint = getMapBlueprint(ascent.mapId);
+    const analysis = runScoutAnalysis(ascent, DEFAULT_SCOUT_FILTER);
+    const baseAnchor = analysis.operatorProfile.anchors[0]!;
+    const anchor = { ...baseAnchor, p25PeekSec: 18 };
+    const pin: CounterPin = {
+      id: "full-smoke",
+      kind: "smoke",
+      x: anchor.anchor.x,
+      y: anchor.anchor.y,
+      radius: 2,
+      deployTimeSec: 5,
+    };
+    const sim = simulateCounterStrats([anchor], blueprint.wallSegments, [pin]);
+
+    expect(sim.anchorImpacts[0]?.combinedMitigationPct).toBe(94);
+    expect(sim.historicalEngagementsDenied).toBe(sim.anchorImpacts[0]?.duelsDenied);
+    expect(sim.tacticalVerdict).toContain("smoke only");
+    expect(sim.tacticalVerdict).toContain(", capped at 94%");
+    expect(sim.tacticalVerdict).toContain("early p25 Op peek at T+18s");
+    expect(sim.tacticalVerdict).toContain("by T+15s");
   });
 
   it("includes all 5 competitive maps across both VCT and Game Changers circuits", () => {

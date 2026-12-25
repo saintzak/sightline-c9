@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
 import learnedHavenMap from "@/data/aggregates/maps/haven.json";
 import cloud9HavenProfile from "@/data/aggregates/profiles/grid_cloud9_haven.json";
-import { findOptimalSmokePin } from "@/domain/engines/counterOptimizer";
+import flyQuestRedHavenProfile from "@/data/aggregates/profiles/grid_flyquest-red_haven.json";
+import {
+  findOptimalSmokePin,
+  findOptimalSmokePlan,
+} from "@/domain/engines/counterOptimizer";
 import { computeSightlineOcclusion } from "@/domain/engines/sightlineRaycast";
 import type { AggregateProfile } from "@/domain/seriesSources";
 import type {
@@ -36,6 +40,31 @@ function getLearnedHavenFixture(): {
       ),
     },
   };
+}
+
+function getFlyQuestHavenFixture(): {
+  blueprint: TacticalMapBlueprint;
+  anchors: OperatorAnchorProfile[];
+} {
+  const blueprint = learnedHavenMap as unknown as TacticalMapBlueprint;
+  const profile = flyQuestRedHavenProfile as unknown as AggregateProfile;
+  const anchors = [
+    ...new Map(
+      Object.values(profile.snapshots)
+        .flatMap((snapshot) => snapshot?.operatorProfile.anchors ?? [])
+        .map((anchor) => [`${anchor.id}:${anchor.anchor.x}:${anchor.anchor.y}`, anchor])
+    ).values(),
+  ].map((anchor) => ({
+    ...anchor,
+    sightline: computeSightlineOcclusion(
+      anchor.anchor,
+      anchor.aimAngleDeg,
+      anchor.fovDeg,
+      blueprint.wallSegments
+    ),
+  }));
+
+  return { blueprint, anchors };
 }
 
 function isPointInPolygon(point: Vec2, polygon: Vec2[]): boolean {
@@ -80,38 +109,14 @@ describe("counterOptimizer", () => {
     expect(blueprint.subtitle).toContain("Floor learned from GRID positions");
     expect(blueprint.floorPolygons.length).toBeGreaterThan(0);
     expect(isWalkable({ x: pin.x, y: pin.y }, blueprint.floorPolygons)).toBe(true);
+    expect(Math.hypot(pin.x - anchor.anchor.x, pin.y - anchor.anchor.y)).toBeGreaterThan(
+      0.068 + 0.01
+    );
   });
 
-  it("matches or exceeds the old 0.095-offset smoke occlusion", () => {
+  it("strongly occludes the sightline without swallowing the anchor", () => {
     const { anchor, blueprint } = getLearnedHavenFixture();
     const pin = findOptimalSmokePin(anchor, blueprint, 0.068);
-    const aimAngleRad = (anchor.aimAngleDeg * Math.PI) / 180;
-    const oldPin = {
-      id: "legacy-smoke",
-      kind: "smoke" as const,
-      x: Number(
-        Math.max(
-          0.1,
-          Math.min(0.9, anchor.anchor.x + Math.cos(aimAngleRad) * 0.095)
-        ).toFixed(3)
-      ),
-      y: Number(
-        Math.max(
-          0.1,
-          Math.min(0.9, anchor.anchor.y + Math.sin(aimAngleRad) * 0.095)
-        ).toFixed(3)
-      ),
-      radius: 0.068,
-      deployTimeSec: Math.max(2, anchor.medianPeekSec - 3),
-    };
-
-    const oldOcclusion = computeSightlineOcclusion(
-      anchor.anchor,
-      anchor.aimAngleDeg,
-      anchor.fovDeg,
-      blueprint.wallSegments,
-      [oldPin]
-    ).occludedPct;
     const optimalOcclusion = computeSightlineOcclusion(
       anchor.anchor,
       anchor.aimAngleDeg,
@@ -120,7 +125,8 @@ describe("counterOptimizer", () => {
       [pin]
     ).occludedPct;
 
-    expect(optimalOcclusion).toBeGreaterThanOrEqual(oldOcclusion);
+    expect(optimalOcclusion).toBeGreaterThan(95);
+    expect(optimalOcclusion).toBeLessThan(100);
   });
 
   it("uses the aim corridor when floor polygons are empty without producing NaN", () => {
@@ -135,5 +141,49 @@ describe("counterOptimizer", () => {
     expect([pin.x, pin.y, pin.radius, pin.deployTimeSec].every(Number.isFinite)).toBe(
       true
     );
+  });
+
+  it("uses FlyQuest Red Haven duel bins and p25 timing without swallowing the anchor", () => {
+    const { anchors, blueprint } = getFlyQuestHavenFixture();
+    const anchor = anchors
+      .filter((candidate) => candidate.duelAngleBins?.length && candidate.p25PeekSec !== undefined)
+      .sort((a, b) => b.duelCount - a.duelCount)[0];
+    expect(anchor).toBeDefined();
+    if (!anchor) return;
+
+    const pin = findOptimalSmokePin(anchor, blueprint, 0.068);
+    const occlusion = computeSightlineOcclusion(
+      anchor.anchor,
+      anchor.aimAngleDeg,
+      anchor.fovDeg,
+      blueprint.wallSegments,
+      [pin]
+    ).occludedPct;
+
+    expect(anchor.duelAngleBins?.length).toBeGreaterThan(0);
+    expect(occlusion).toBeLessThan(100);
+    expect(Math.hypot(pin.x - anchor.anchor.x, pin.y - anchor.anchor.y)).toBeGreaterThan(
+      0.068 + 0.01
+    );
+    expect(pin.deployTimeSec).toBe(Math.max(2, Math.round(anchor.p25PeekSec!) - 3));
+    expect(pin.deployTimeSec).toBe(15);
+    expect(pin.deployTimeSec).toBeLessThan(20);
+  });
+
+  it("preserves explicit on-anchor placement and plans two distinct walkable crossing smokes", () => {
+    const { anchor, blueprint } = getLearnedHavenFixture();
+    const onAnchorPin = findOptimalSmokePin(anchor, blueprint, 0.068, undefined, "on-anchor");
+    expect(Math.hypot(onAnchorPin.x - anchor.anchor.x, onAnchorPin.y - anchor.anchor.y)).toBeLessThan(
+      0.068 + 0.01
+    );
+
+    const flyQuest = getFlyQuestHavenFixture();
+    const pins = findOptimalSmokePlan(flyQuest.anchors, flyQuest.blueprint, 0.068);
+    expect(pins).toHaveLength(2);
+    expect(pins.every((pin) => isWalkable(pin, flyQuest.blueprint.floorPolygons))).toBe(true);
+    expect(Math.hypot(pins[0]!.x - pins[1]!.x, pins[0]!.y - pins[1]!.y)).toBeGreaterThanOrEqual(
+      0.068 * 1.4
+    );
+    expect(findOptimalSmokePlan([], flyQuest.blueprint, 0.068)).toEqual([]);
   });
 });

@@ -89,12 +89,13 @@ function rayCircleHitDistance(
   return far >= 0 ? far : Number.POSITIVE_INFINITY;
 }
 
-/** Finds a deterministic, walkable smoke position that maximizes Operator fan occlusion. */
+/** Finds a deterministic, walkable smoke optimized for duel rays and fan occlusion. */
 export function findOptimalSmokePin(
   anchor: OperatorAnchorProfile,
   blueprint: TacticalMapBlueprint,
   smokeRadius: number,
-  maxRange?: number
+  maxRange?: number,
+  mode: "crossing" | "on-anchor" = "crossing"
 ): CounterPin {
   const anchorX = Number.isFinite(anchor.anchor.x) ? anchor.anchor.x : 0.5;
   const anchorY = Number.isFinite(anchor.anchor.y) ? anchor.anchor.y : 0.5;
@@ -106,9 +107,12 @@ export function findOptimalSmokePin(
       ? maxRange
       : DEFAULT_MAX_RANGE;
   const range = Math.max(0.05, Math.min(1.5, rangeValue));
-  const deployTimeSec = Number.isFinite(anchor.medianPeekSec)
-    ? Math.max(2, anchor.medianPeekSec - 3)
+  const peekTargetSec = anchor.p25PeekSec ?? anchor.medianPeekSec;
+  const deployTimeSec = Number.isFinite(peekTargetSec)
+    ? Math.max(2, Math.round(peekTargetSec) - 3)
     : 2;
+  const minimumAnchorDistance =
+    mode === "crossing" ? radius + 0.01 : MIN_ANCHOR_DISTANCE;
 
   const rayDirX = new Float64Array(RAY_COUNT + 1);
   const rayDirY = new Float64Array(RAY_COUNT + 1);
@@ -195,12 +199,46 @@ export function findOptimalSmokePin(
   const midDistance = wallDistances[middleRay]! * 0.5;
   const midpointX = anchorX + rayDirX[middleRay]! * midDistance;
   const midpointY = anchorY + rayDirY[middleRay]! * midDistance;
+  const duelRays = (anchor.duelAngleBins ?? [])
+    .filter(
+      (bin) =>
+        Number.isFinite(bin.angleDeg) &&
+        Number.isFinite(bin.count) &&
+        bin.count > 0 &&
+        Number.isFinite(bin.medianDist) &&
+        bin.medianDist > 0
+    )
+    .map((bin) => {
+      const angleRad = (bin.angleDeg * Math.PI) / 180;
+      const dirX = Math.cos(angleRad);
+      const dirY = Math.sin(angleRad);
+      let wallDistance = Number.POSITIVE_INFINITY;
+      for (const wall of blueprint.wallSegments) {
+        const hit = raySegmentIntersection(
+          { x: anchorX, y: anchorY },
+          { x: dirX, y: dirY },
+          wall
+        );
+        if (hit !== null && hit > 1e-4 && hit < wallDistance) {
+          wallDistance = hit;
+        }
+      }
+      return {
+        dirX,
+        dirY,
+        count: bin.count,
+        medianDist: bin.medianDist,
+        wallDistance,
+      };
+    });
+  const hasDuelRays = duelRays.length > 0;
+  let bestDuelCount = -1;
 
   const considerCandidate = (candidateX: number, candidateY: number) => {
     const x = round3(candidateX);
     const y = round3(candidateY);
     const anchorDistanceSq = (x - anchorX) ** 2 + (y - anchorY) ** 2;
-    if (anchorDistanceSq < MIN_ANCHOR_DISTANCE * MIN_ANCHOR_DISTANCE) return;
+    if (Math.sqrt(anchorDistanceSq) <= minimumAnchorDistance) return;
 
     let insideFloor = floorPolygons.length === 0;
     for (
@@ -261,16 +299,39 @@ export function findOptimalSmokePin(
     const midpointDistanceSq =
       (x - midpointX) * (x - midpointX) +
       (y - midpointY) * (y - midpointY);
+    let duelCount = 0;
+    for (const ray of duelRays) {
+      const smokeDistance = rayCircleHitDistance(
+        anchorX,
+        anchorY,
+        ray.dirX,
+        ray.dirY,
+        x,
+        y,
+        radius
+      );
+      if (
+        smokeDistance <= ray.medianDist &&
+        smokeDistance < ray.wallDistance
+      ) {
+        duelCount += ray.count;
+      }
+    }
+    const primaryScore = hasDuelRays ? duelCount : occludedPct;
+    const bestPrimaryScore = hasDuelRays ? bestDuelCount : bestOccludedPct;
 
     if (
-      occludedPct > bestOccludedPct ||
-      (occludedPct === bestOccludedPct &&
-        midpointDistanceSq < bestMidpointDistanceSq)
+      primaryScore > bestPrimaryScore ||
+      (primaryScore === bestPrimaryScore &&
+        (occludedPct > bestOccludedPct ||
+          (occludedPct === bestOccludedPct &&
+            midpointDistanceSq < bestMidpointDistanceSq)))
     ) {
       bestX = x;
       bestY = y;
       bestOccludedPct = occludedPct;
       bestMidpointDistanceSq = midpointDistanceSq;
+      bestDuelCount = duelCount;
     }
   };
 
@@ -306,8 +367,25 @@ export function findOptimalSmokePin(
   }
 
   if (!Number.isFinite(bestOccludedPct)) {
-    bestX = round3(Math.min(1, Math.max(0, bestX)));
-    bestY = round3(Math.min(1, Math.max(0, bestY)));
+    const fallbackDistance = Math.max(0.05, minimumAnchorDistance + GRID_STEP);
+    const inwardAngle = Math.atan2(0.5 - anchorY, 0.5 - anchorX);
+    for (let i = 0; i <= 32; i += 1) {
+      const angle = inwardAngle + (i * Math.PI) / 16;
+      const candidateX = round3(anchorX + Math.cos(angle) * fallbackDistance);
+      const candidateY = round3(anchorY + Math.sin(angle) * fallbackDistance);
+      if (
+        candidateX >= 0 &&
+        candidateX <= 1 &&
+        candidateY >= 0 &&
+        candidateY <= 1 &&
+        Math.hypot(candidateX - anchorX, candidateY - anchorY) >
+          minimumAnchorDistance
+      ) {
+        bestX = candidateX;
+        bestY = candidateY;
+        break;
+      }
+    }
   }
 
   return {
@@ -318,4 +396,40 @@ export function findOptimalSmokePin(
     radius,
     deployTimeSec,
   };
+}
+
+/** Greedily places non-overlapping crossing smokes on the highest-impact anchors. */
+export function findOptimalSmokePlan(
+  anchors: OperatorAnchorProfile[],
+  blueprint: TacticalMapBlueprint,
+  smokeRadius: number,
+  maxPins = 2
+): CounterPin[] {
+  const limit = Number.isFinite(maxPins) ? Math.max(0, Math.floor(maxPins)) : 0;
+  if (limit === 0 || anchors.length === 0) return [];
+
+  const orderedAnchors = [...anchors].sort(
+    (a, b) =>
+      Number(b.duelCount >= 5) - Number(a.duelCount >= 5) ||
+      b.threatScore - a.threatScore ||
+      b.duelCount - a.duelCount ||
+      (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
+  );
+  const pins: CounterPin[] = [];
+  const minimumPinSpacing = Math.max(0, smokeRadius) * 1.4;
+
+  for (const anchor of orderedAnchors) {
+    if (pins.length >= limit) break;
+    const pin = findOptimalSmokePin(anchor, blueprint, smokeRadius, undefined, "crossing");
+    if (
+      pins.some(
+        (placed) => Math.hypot(placed.x - pin.x, placed.y - pin.y) < minimumPinSpacing
+      )
+    ) {
+      continue;
+    }
+    pins.push({ ...pin, id: `optimal-smoke-${anchor.id}-${pins.length + 1}` });
+  }
+
+  return pins;
 }
