@@ -7,6 +7,19 @@ import type {
   UtilityEvent,
 } from "@/domain/types";
 
+/** Parsing stops here: a broken file is reported with a readable list, not one line per bad row. */
+export const MAX_REPORTED_ERRORS = 50;
+
+/** 100 s round timer plus the 45 s spike, with a small margin. */
+export const MAX_EVENT_TIME_SEC = 150;
+
+const MAX_ROUND_NUMBER = 40;
+const DEFAULT_IMPORT_ID = "custom-grid-import";
+const NameSchema = z.string().min(1).max(80);
+const ZoneSchema = z.string().min(1).max(60);
+const TimestampSchema = z.number().min(0).max(MAX_EVENT_TIME_SEC);
+const RoundNumberSchema = z.number().int().min(1).max(MAX_ROUND_NUMBER);
+
 const Vec2Schema = z.object({
   x: z.number().min(0).max(1),
   y: z.number().min(0).max(1),
@@ -32,15 +45,17 @@ const EconomySchema = z.enum(["pistol", "eco", "force", "full_buy"]);
 const RoleSchema = z.enum(["Controller", "Duelist", "Initiator", "Sentinel"]);
 const CategorySchema = z.enum(["smoke", "flash", "recon", "sentinel", "molly"]);
 
-const RoundMetaLineSchema = z.object({
+// Strict: a misspelled field name must not silently turn into a default value.
+const RoundMetaLineSchema = z.strictObject({
   eventType: z.literal("round_meta"),
-  seriesId: z.string().min(1).optional(),
-  tournament: z.string().min(1).optional(),
+  seriesId: NameSchema.optional(),
+  tournament: z.string().min(1).max(200).optional(),
   circuit: z.enum(["VCT", "Game Changers", "Custom GRID"]).optional(),
-  teamName: z.string().min(1).optional(),
-  opponentName: z.string().min(1).optional(),
+  teamName: NameSchema.optional(),
+  opponentName: NameSchema.optional(),
   mapId: MapIdSchema.optional(),
-  roundNumber: z.number().int().min(1).max(40),
+  date: z.iso.date().optional(),
+  roundNumber: RoundNumberSchema,
   side: SideSchema,
   economy: EconomySchema,
   teamCredits: z.number().min(0).max(45000),
@@ -48,32 +63,33 @@ const RoundMetaLineSchema = z.object({
   operatorBought: z.boolean().optional(),
 });
 
-const UtilityCastLineSchema = z.object({
+const UtilityCastLineSchema = z.strictObject({
   eventType: z.literal("utility_cast"),
-  roundNumber: z.number().int().min(1).max(40),
-  timestampSec: z.number().min(0).max(120),
-  agent: z.string().min(1),
+  roundNumber: RoundNumberSchema,
+  timestampSec: TimestampSchema,
+  agent: NameSchema,
   role: RoleSchema,
-  ability: z.string().min(1),
+  ability: NameSchema,
   category: CategorySchema,
   origin: Vec2Schema,
   target: Vec2Schema,
   radius: z.number().min(0.01).max(0.25).default(0.06),
-  zone: z.string().min(1),
+  zone: ZoneSchema,
 });
 
-const OperatorDuelLineSchema = z.object({
+const OperatorDuelLineSchema = z.strictObject({
   eventType: z.literal("operator_duel"),
-  roundNumber: z.number().int().min(1).max(40),
-  timestampSec: z.number().min(0).max(120),
-  player: z.string().min(1),
-  agent: z.string().min(1),
+  roundNumber: RoundNumberSchema,
+  timestampSec: TimestampSchema,
+  player: NameSchema,
+  agent: NameSchema,
   anchor: Vec2Schema,
   aimAngleDeg: z.number().min(0).max(360),
   fovDeg: z.number().min(10).max(120).default(32),
-  zone: z.string().min(1),
+  zone: ZoneSchema,
   firstContact: z.boolean().default(false),
-  killSecured: z.boolean().default(false),
+  /** Required: a missing result would count as a lost duel. */
+  killSecured: z.boolean(),
   repositioned: z.boolean().default(false),
 });
 
@@ -85,11 +101,29 @@ const JsonlEventSchema = z.discriminatedUnion("eventType", [
 
 export type GridParseResult =
   | { ok: true; series: SeriesTelemetry; parsedLines: number }
-  | { ok: false; errors: string[] };
+  | { ok: false; errors: string[]; truncated?: boolean };
+
+const IDENTITY_FIELDS = ["seriesId", "tournament", "circuit", "teamName", "opponentName", "mapId", "date"] as const;
+type SeriesIdentity = Partial<Pick<z.infer<typeof RoundMetaLineSchema>, (typeof IDENTITY_FIELDS)[number]>>;
+
+/** Name of the first identity field on which a later round_meta contradicts the earlier ones. */
+function mergeIdentity(known: SeriesIdentity, next: SeriesIdentity): string | null {
+  for (const field of IDENTITY_FIELDS) {
+    if (next[field] !== undefined && known[field] !== undefined && next[field] !== known[field]) {
+      return `${field}: "${next[field]}" does not match "${known[field]}" above. Import one map at a time.`;
+    }
+  }
+  for (const field of IDENTITY_FIELDS) {
+    if (known[field] === undefined && next[field] !== undefined) Object.assign(known, { [field]: next[field] });
+  }
+  return null;
+}
 
 /**
  * Parses chronological GRID-schema JSONL telemetry lines into Sightline's
  * normalized SeriesTelemetry domain structure with strict Zod validation.
+ * One payload is one map of one series: contradicting identity fields and repeated rounds are
+ * errors, because merging them would report habits the team never had on that map.
  */
 export function parseGridJsonlTelemetry(jsonlPayload: string): GridParseResult {
   const lines = jsonlPayload
@@ -106,13 +140,10 @@ export function parseGridJsonlTelemetry(jsonlPayload: string): GridParseResult {
 
   const errors: string[] = [];
   const roundsMap = new Map<number, RoundTelemetry>();
+  const roundsWithoutOperator = new Set<number>();
+  const lineOfEvent = new Map<string, number>();
 
-  let seriesId = "custom-grid-import";
-  let tournament = "Custom GRID Telemetry Import";
-  let circuit: SeriesTelemetry["circuit"] = "Custom GRID";
-  let teamName = "Scouted Team";
-  let opponentName = "Opponent B";
-  let mapId: MapId = "ascent";
+  const identity: SeriesIdentity = {};
 
   let utilCounter = 0;
   let opCounter = 0;
@@ -120,6 +151,7 @@ export function parseGridJsonlTelemetry(jsonlPayload: string): GridParseResult {
   for (let i = 0; i < lines.length; i += 1) {
     const rawLine = lines[i];
     if (!rawLine) continue;
+    if (errors.length >= MAX_REPORTED_ERRORS) return { ok: false, errors, truncated: true };
 
     let parsedJson: unknown;
     try {
@@ -140,24 +172,37 @@ export function parseGridJsonlTelemetry(jsonlPayload: string): GridParseResult {
     }
 
     const event = result.data;
+    if (event.eventType !== "round_meta") {
+      const firstLine = lineOfEvent.get(rawLine);
+      if (firstLine !== undefined) {
+        errors.push(`Line ${i + 1}: exact copy of line ${firstLine}. Remove it, or it counts twice.`);
+        continue;
+      }
+      lineOfEvent.set(rawLine, i + 1);
+    }
     if (event.eventType === "round_meta") {
-      if (event.seriesId) seriesId = event.seriesId;
-      if (event.tournament) tournament = event.tournament;
-      if (event.circuit) circuit = event.circuit;
-      if (event.teamName) teamName = event.teamName;
-      if (event.opponentName) opponentName = event.opponentName;
-      if (event.mapId) mapId = event.mapId;
-
-      const existing = roundsMap.get(event.roundNumber);
+      if (roundsMap.size === 0 && !event.mapId) {
+        errors.push(`Line ${i + 1} (mapId): the first round_meta must name the map.`);
+      }
+      const conflict = mergeIdentity(identity, event);
+      if (conflict) {
+        errors.push(`Line ${i + 1} (round_meta) ${conflict}`);
+        continue;
+      }
+      if (roundsMap.has(event.roundNumber)) {
+        errors.push(`Line ${i + 1} (roundNumber): round ${event.roundNumber} already has a round_meta.`);
+        continue;
+      }
+      if (event.operatorBought === false) roundsWithoutOperator.add(event.roundNumber);
       roundsMap.set(event.roundNumber, {
         roundNumber: event.roundNumber,
         side: event.side,
         economy: event.economy,
         teamCredits: event.teamCredits,
         won: event.won,
-        operatorBought: event.operatorBought ?? existing?.operatorBought ?? false,
-        utilityEvents: existing?.utilityEvents ?? [],
-        operatorDuels: existing?.operatorDuels ?? [],
+        operatorBought: event.operatorBought ?? false,
+        utilityEvents: [],
+        operatorDuels: [],
       });
     } else if (event.eventType === "utility_cast") {
       const round = roundsMap.get(event.roundNumber);
@@ -169,7 +214,7 @@ export function parseGridJsonlTelemetry(jsonlPayload: string): GridParseResult {
       }
       utilCounter += 1;
       const cast: UtilityEvent = {
-        id: `${seriesId}-u${utilCounter}`,
+        id: `${identity.seriesId ?? DEFAULT_IMPORT_ID}-u${utilCounter}`,
         roundNumber: event.roundNumber,
         timestampSec: event.timestampSec,
         agent: event.agent,
@@ -190,10 +235,14 @@ export function parseGridJsonlTelemetry(jsonlPayload: string): GridParseResult {
         );
         continue;
       }
+      if (roundsWithoutOperator.has(event.roundNumber)) {
+        errors.push(`Line ${i + 1} (operator_duel): round ${event.roundNumber} says operatorBought is false.`);
+        continue;
+      }
       opCounter += 1;
       round.operatorBought = true;
       const duel: OperatorDuel = {
-        id: `${seriesId}-op${opCounter}`,
+        id: `${identity.seriesId ?? DEFAULT_IMPORT_ID}-op${opCounter}`,
         roundNumber: event.roundNumber,
         timestampSec: event.timestampSec,
         player: event.player,
@@ -213,7 +262,11 @@ export function parseGridJsonlTelemetry(jsonlPayload: string): GridParseResult {
   if (errors.length > 0) {
     return { ok: false, errors };
   }
+  if (!identity.mapId) {
+    return { ok: false, errors: ["mapId: the first round_meta must name the map."] };
+  }
 
+  const seriesId = identity.seriesId ?? DEFAULT_IMPORT_ID;
   const rounds = Array.from(roundsMap.values()).sort(
     (a, b) => a.roundNumber - b.roundNumber
   );
@@ -224,59 +277,57 @@ export function parseGridJsonlTelemetry(jsonlPayload: string): GridParseResult {
     series: {
       seriesId,
       gridSeriesRef: `grid:jsonl:${seriesId}`,
-      tournament,
-      circuit,
+      tournament: identity.tournament ?? "Custom GRID Telemetry Import",
+      circuit: identity.circuit ?? "Custom GRID",
       patch: "unknown",
-      date: new Date().toISOString().slice(0, 10),
-      teamName,
-      opponentName,
-      mapId,
+      date: identity.date ?? "date unknown",
+      teamName: identity.teamName ?? "Scouted Team",
+      opponentName: identity.opponentName ?? "Unnamed opponent",
+      mapId: identity.mapId,
       rounds,
     },
   };
 }
 
 const GridSeriesStateSchema = z.object({
-  id: z.string().min(1),
-  tournamentName: z.string().optional(),
-  teams: z
-    .array(
-      z.object({
-        name: z.string().min(1),
-      })
-    )
-    .min(1),
+  id: NameSchema,
+  tournamentName: z.string().min(1).max(200).optional(),
+  teams: z.array(z.object({ name: NameSchema })).min(1).max(2),
   games: z
     .array(
       z.object({
-        map: z.object({ name: z.string().min(1) }),
+        map: z.object({ name: z.string().min(1).max(40) }),
         segments: z
           .array(
             z.object({
-              sequenceNumber: z.number().int().min(1),
-              side: SideSchema.optional(),
-              economy: EconomySchema.optional(),
-              teamCredits: z.number().min(0).optional(),
-              won: z.boolean().optional(),
+              sequenceNumber: RoundNumberSchema,
+              side: SideSchema,
+              economy: EconomySchema,
+              teamCredits: z.number().min(0).max(45000),
+              won: z.boolean(),
+              operatorBought: z.boolean().optional(),
             })
           )
-          .min(1),
+          .min(1)
+          .max(MAX_ROUND_NUMBER),
       })
     )
-    .min(1),
+    .length(1, "Import one game (map) at a time."),
 });
 
 /**
  * Normalizes a GRID Series State GraphQL snapshot into Sightline's domain model.
+ * Side, economy, credits and result are required for every round: a guessed value would show up
+ * as a real win rate or buy pattern.
  */
 export function parseGridSeriesStateSnapshot(payload: unknown): GridParseResult {
   const parsed = GridSeriesStateSchema.safeParse(payload);
   if (!parsed.success) {
+    const { issues } = parsed.error;
     return {
       ok: false,
-      errors: parsed.error.issues.map(
-        (i) => `${i.path.join(".") || "root"}: ${i.message}`
-      ),
+      errors: issues.slice(0, MAX_REPORTED_ERRORS).map((i) => `${i.path.join(".") || "root"}: ${i.message}`),
+      ...(issues.length > MAX_REPORTED_ERRORS ? { truncated: true } : {}),
     };
   }
 
@@ -296,16 +347,26 @@ export function parseGridSeriesStateSnapshot(payload: unknown): GridParseResult 
   }
   const mapId: MapId = mapParse.data;
 
-  const rounds: RoundTelemetry[] = game.segments.map((seg) => ({
-    roundNumber: seg.sequenceNumber,
-    side: seg.side ?? (seg.sequenceNumber <= 12 ? "defense" : "attack"),
-    economy: seg.economy ?? "full_buy",
-    teamCredits: seg.teamCredits ?? 20500,
-    won: seg.won ?? false,
-    operatorBought: false,
-    utilityEvents: [],
-    operatorDuels: [],
-  }));
+  const seen = new Set<number>();
+  for (const { sequenceNumber } of game.segments) {
+    if (seen.has(sequenceNumber)) {
+      return { ok: false, errors: [`games.0.segments: round ${sequenceNumber} appears more than once.`] };
+    }
+    seen.add(sequenceNumber);
+  }
+
+  const rounds: RoundTelemetry[] = game.segments
+    .map((seg) => ({
+      roundNumber: seg.sequenceNumber,
+      side: seg.side,
+      economy: seg.economy,
+      teamCredits: seg.teamCredits,
+      won: seg.won,
+      operatorBought: seg.operatorBought ?? false,
+      utilityEvents: [],
+      operatorDuels: [],
+    }))
+    .sort((a, b) => a.roundNumber - b.roundNumber);
 
   return {
     ok: true,
@@ -316,9 +377,9 @@ export function parseGridSeriesStateSnapshot(payload: unknown): GridParseResult 
       tournament: data.tournamentName ?? "GRID Series State Import",
       circuit: "Custom GRID",
       patch: "unknown",
-      date: new Date().toISOString().slice(0, 10),
+      date: "date unknown",
       teamName: data.teams[0]?.name ?? "Scouted Team",
-      opponentName: data.teams[1]?.name ?? "Opponent B",
+      opponentName: data.teams[1]?.name ?? "Unnamed opponent",
       mapId,
       rounds,
     },

@@ -1,17 +1,17 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { listSeriesCatalog } from "@/data/seriesRepository";
-import {
-  parseGridJsonlTelemetry,
-  parseGridSeriesStateSnapshot,
-} from "@/data/gridAdapter";
+import { parseGridJsonlTelemetry, parseGridSeriesStateSnapshot } from "@/data/gridAdapter";
+import { jsonError, readJsonBody, withApiErrors } from "../../_lib/http";
 
-const MAX_IMPORT_BYTES = 512_000;
+const MAX_IMPORT_CHARS = 512_000;
+/** JSONL is full of quotes, so escaping it inside a JSON body can come close to doubling it. */
+const MAX_IMPORT_BODY_BYTES = 1_200_000;
 
 const ImportRequestSchema = z.discriminatedUnion("format", [
   z.object({
     format: z.literal("jsonl"),
-    payload: z.string().min(1).max(MAX_IMPORT_BYTES),
+    payload: z.string().min(1).max(MAX_IMPORT_CHARS),
   }),
   z.object({
     format: z.literal("series_state"),
@@ -19,9 +19,8 @@ const ImportRequestSchema = z.discriminatedUnion("format", [
   }),
 ]);
 
-export async function GET(): Promise<NextResponse> {
-  return NextResponse.json({
-    gridApiConfigured: Boolean(process.env.GRID_API_KEY),
+export const GET = withApiErrors("GET /api/grid/import", async () =>
+  NextResponse.json({
     catalog: listSeriesCatalog().map((s) => ({
       seriesId: s.seriesId,
       source: s.source,
@@ -33,60 +32,31 @@ export async function GET(): Promise<NextResponse> {
       mapId: s.mapId,
       roundCount: s.rounds,
     })),
+  })
+);
+
+export const POST = withApiErrors("POST /api/grid/import", async (request: Request) => {
+  const body = await readJsonBody(request, ImportRequestSchema, {
+    maxBytes: MAX_IMPORT_BODY_BYTES,
+    invalidMessage: "Invalid import request format.",
   });
-}
+  if (!body.ok) return body.response;
 
-export async function POST(request: Request): Promise<NextResponse> {
-  let body: unknown;
-  try {
-    body = await request.json();
-  } catch {
-    return NextResponse.json(
-      { error: "Invalid JSON request body." },
-      { status: 400 }
-    );
-  }
-
-  const parsed = ImportRequestSchema.safeParse(body);
-  if (!parsed.success) {
-    return NextResponse.json(
-      { error: "Invalid import request format.", issues: parsed.error.issues },
-      { status: 400 }
-    );
-  }
-
-  if (parsed.data.format === "series_state") {
-    let serialized = "";
-    try {
-      serialized = JSON.stringify(parsed.data.payload) ?? "";
-    } catch {
-      return NextResponse.json(
-        { error: "Invalid series_state payload." },
-        { status: 400 }
-      );
-    }
-    if (serialized.length > MAX_IMPORT_BYTES) {
-      return NextResponse.json(
-        { error: `payload exceeds maximum size of ${MAX_IMPORT_BYTES} bytes.` },
-        { status: 400 }
-      );
-    }
+  if (body.data.format === "series_state" && (JSON.stringify(body.data.payload) ?? "").length > MAX_IMPORT_CHARS) {
+    return jsonError(413, `Import payload exceeds ${MAX_IMPORT_CHARS} characters.`);
   }
 
   const result =
-    parsed.data.format === "jsonl"
-      ? parseGridJsonlTelemetry(parsed.data.payload)
-      : parseGridSeriesStateSnapshot(parsed.data.payload);
+    body.data.format === "jsonl"
+      ? parseGridJsonlTelemetry(body.data.payload)
+      : parseGridSeriesStateSnapshot(body.data.payload);
 
   if (!result.ok) {
-    return NextResponse.json(
-      { error: "GRID telemetry validation failed.", details: result.errors },
-      { status: 400 }
-    );
+    return jsonError(400, "GRID telemetry validation failed.", {
+      details: result.errors,
+      ...(result.truncated ? { truncated: true } : {}),
+    });
   }
 
-  return NextResponse.json({
-    parsedLines: result.parsedLines,
-    series: result.series,
-  });
-}
+  return NextResponse.json({ parsedLines: result.parsedLines, series: result.series });
+});

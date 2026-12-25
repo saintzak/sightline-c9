@@ -7,7 +7,6 @@ Content-Type: application/json
 
 {
   "seriesId": "grid:cloud9:haven",
-  "mapId": "haven",
   "side": "defense",
   "economy": "all",
   "phase": "all",
@@ -28,7 +27,6 @@ Content-Type: application/json
 
 {
   "seriesId": "grid:flyquest-red:haven",
-  "mapId": "haven",
   "side": "defense",
   "pins": [
     {
@@ -55,7 +53,6 @@ Content-Type: application/json
 
 {
   "seriesId": "grid:g2-esports:haven",
-  "mapId": "haven",
   "side": "defense",
   "economy": "all",
   "phase": "all",
