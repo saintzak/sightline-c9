@@ -58,8 +58,11 @@ function renderDeltaBadge(delta: StageRateDelta) {
     );
   }
   return (
-    <span className="rounded border border-[#20242e] bg-[#181b22] px-1.5 py-0.5 font-mono text-[10px] text-[#9aa3b2]">
-      No clear shift
+    <span
+      title="Within 2 standard errors across tournament stages"
+      className="rounded border border-[#10b981]/30 bg-[#10b981]/10 px-1.5 py-0.5 font-mono text-[10px] text-[#34d399]"
+    >
+      Stable
     </span>
   );
 }
@@ -300,7 +303,12 @@ export function AnalyticsSidebar({
             {/* Sniper Summary Metrics */}
             <div className="grid grid-cols-2 gap-2">
               <div className="rounded border border-[#20242e] bg-[#0c0e13] p-2.5">
-                <div className="text-[11px] text-[#9aa3b2]">Op Buy Rate</div>
+                <div
+                  className="text-[11px] text-[#9aa3b2]"
+                  title="Rounds starting with an Operator in hand (includes saved Operators from the previous round)."
+                >
+                  Op in Hand %
+                </div>
                 <div className="mt-0.5 font-mono text-lg font-bold text-[#edf1f7]">
                   {operatorProfile.opBuyRatePct}%
                 </div>
@@ -318,7 +326,11 @@ export function AnalyticsSidebar({
                 </div>
                 <div
                   className={`mt-0.5 font-mono text-lg font-bold ${
-                    lowDuels ? "text-[#9aa3b2]" : "text-[#f43f5e]"
+                    lowDuels
+                      ? "text-[#9aa3b2]"
+                      : isSelfScout
+                        ? "text-[#edf1f7]"
+                        : "text-[#f43f5e]"
                   }`}
                 >
                   {lowDuels ? "-" : `${operatorProfile.overallFirstKillPct}%`}
@@ -692,6 +704,50 @@ export function AnalyticsSidebar({
                   </div>
                 </div>
 
+                {/* Recurring Setups First (High-Confidence Anti-Strat Targets) */}
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="text-xs font-semibold uppercase tracking-wider text-[#34d399]">
+                      Stable Anti-Strat Targets ({stageShift.persistentSetups.length})
+                    </h3>
+                    <span className="font-mono text-[9px] text-[#6b7485]">
+                      Repeated across stages
+                    </span>
+                  </div>
+                  {stageShift.persistentSetups.length === 0 ? (
+                    <p className="rounded border border-[#20242e] bg-[#0c0e13] p-2.5 text-xs text-[#9aa3b2]">
+                      No identical utility setup met the cluster matching criteria across both stages.
+                    </p>
+                  ) : (
+                    stageShift.persistentSetups.slice(0, 4).map((item, idx) => {
+                      const deltaPp = Number((item.toFrequencyPct - item.fromFrequencyPct).toFixed(1));
+                      const arrow = deltaPp > 0 ? "+" : "";
+                      return (
+                        <div
+                          key={`${item.toLabel}-${idx}`}
+                          className="rounded border border-[#10b981]/30 bg-[#0c0e13] p-2.5 text-xs"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-semibold text-[#edf1f7]">{item.toLabel}</span>
+                            <span className="shrink-0 rounded border border-[#10b981]/35 bg-[#10b981]/10 px-1.5 py-0.5 font-mono text-[9px] font-semibold text-[#34d399]">
+                              Stable Target
+                            </span>
+                          </div>
+                          <div className="mt-1 flex flex-wrap items-center justify-between gap-2 font-mono text-[10px] text-[#9aa3b2]">
+                            <span>
+                              {item.fromRoundCount}/{stageShift.fromRounds} rds -&gt;{" "}
+                              {item.toRoundCount}/{stageShift.toRounds} rds
+                            </span>
+                            <span className="text-[#34d399]">
+                              {item.fromFrequencyPct}% -&gt; {item.toFrequencyPct}% ({arrow}{deltaPp} pp)
+                            </span>
+                          </div>
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+
                 {/* Compact 3-Row Gated Metric Comparison Table */}
                 <div className="overflow-hidden rounded border border-[#20242e] bg-[#0c0e13]">
                   <table className="w-full border-collapse text-left text-[11px]">
@@ -699,13 +755,13 @@ export function AnalyticsSidebar({
                       <tr className="border-b border-[#20242e] bg-[#111318] font-mono text-[10px] text-[#828b9c]">
                         <th className="px-2.5 py-1.5 font-medium">Metric</th>
                         <th className="px-2 py-1.5 font-medium">Shift</th>
-                        <th className="px-2.5 py-1.5 text-right font-medium">Verdict</th>
+                        <th className="px-2.5 py-1.5 text-right font-medium">Status</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-[#1c202a]">
                       {[
                         { label: "Win Rate", data: stageShift.winRate, unit: " rds" },
-                        { label: "Op Buy", data: stageShift.opBuyRate, unit: " rds" },
+                        { label: "Op in Hand", data: stageShift.opBuyRate, unit: " rds" },
                         { label: "Op Win %", data: stageShift.opFirstKillRate, unit: " duels" },
                       ].map((row) => (
                         <tr key={row.label}>
@@ -732,48 +788,9 @@ export function AnalyticsSidebar({
                     </tbody>
                   </table>
                 </div>
-
-                {/* Recurring Setups */}
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <h3 className="text-xs font-semibold uppercase tracking-wider text-[#9aa3b2]">
-                      Recurring Setups ({stageShift.persistentSetups.length})
-                    </h3>
-                    <span className="font-mono text-[9px] text-[#6b7485]">
-                      Round-level z-test
-                    </span>
-                  </div>
-                  {stageShift.persistentSetups.length === 0 ? (
-                    <p className="rounded border border-[#20242e] bg-[#0c0e13] p-2.5 text-xs text-[#9aa3b2]">
-                      No identical utility setup met the cluster matching criteria across both stages.
-                    </p>
-                  ) : (
-                    stageShift.persistentSetups.slice(0, 4).map((item, idx) => {
-                      const deltaPp = Number((item.toFrequencyPct - item.fromFrequencyPct).toFixed(1));
-                      const arrow = deltaPp > 0 ? "+" : "";
-                      return (
-                        <div
-                          key={`${item.toLabel}-${idx}`}
-                          className="rounded border border-[#20242e] bg-[#0c0e13] p-2.5 text-xs"
-                        >
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="font-semibold text-[#edf1f7]">{item.toLabel}</span>
-                            <span className="font-mono text-[10px] text-[#10b981]">
-                              {item.fromFrequencyPct}% -&gt; {item.toFrequencyPct}% ({arrow}{deltaPp} pp)
-                            </span>
-                          </div>
-                          <div className="mt-1 font-mono text-[10px] text-[#9aa3b2]">
-                            {item.fromRoundCount}/{stageShift.fromRounds} rds -&gt;{" "}
-                            {item.toRoundCount}/{stageShift.toRounds} rds
-                          </div>
-                        </div>
-                      );
-                    })
-                  )}
-                  <p className="font-mono text-[9px] text-[#6b7485]">
-                    Rounds cluster by map, so treat borderline stage deltas as directional.
-                  </p>
-                </div>
+                <p className="font-mono text-[9px] text-[#6b7485]">
+                  Rounds cluster by map, so treat borderline stage deltas as directional.
+                </p>
 
                 {/* New vs Below-Threshold Setups */}
                 {(stageShift.newSetups.length > 0 || stageShift.absentSetups.length > 0) && (

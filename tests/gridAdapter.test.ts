@@ -169,6 +169,23 @@ describe("GRID Esports telemetry adapter", () => {
     expect(result.series.rounds).toHaveLength(2);
   });
 
+  it("accepts Summit as a valid official map", () => {
+    const result = parseGridSeriesStateSnapshot({
+      id: "summit-series",
+      teams: [{ name: "Cloud9 GC" }, { name: "Opponent" }],
+      games: [
+        {
+          map: { name: "Summit" },
+          segments: [{ sequenceNumber: 1, side: "defense", economy: "full_buy", teamCredits: 22000, won: true }],
+        },
+      ],
+    });
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.series.mapId).toBe("summit");
+  });
+
   it("rejects an unknown map name instead of defaulting to Ascent", () => {
     const result = parseGridSeriesStateSnapshot({
       id: "unknown-map-series",

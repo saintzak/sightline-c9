@@ -47,9 +47,9 @@ export type MeasureLabelFn = (
 
 const PRIORITY_BY_KIND: Record<LabelKind, number> = {
   site: 0,
-  selected_anchor: 1,
-  pin: 2,
-  hotspot: 3,
+  hotspot: 1,
+  selected_anchor: 2,
+  pin: 3,
   spawn: 4,
   mid: 5,
   anchor: 6,
@@ -190,7 +190,10 @@ export function layoutLabels(
     const pillW = dims.width + (item.kind === "site" ? 12 : 10);
     const pillH = dims.height + (item.kind === "site" ? 6 : 5);
     const maxShift =
-      item.kind === "site" || item.kind === "hotspot"
+      item.kind === "site" ||
+      item.kind === "hotspot" ||
+      item.kind === "selected_anchor" ||
+      item.kind === "pin"
         ? SITE_MAX_OFFSET_PX
         : MAX_OFFSET_PX;
 
@@ -218,8 +221,11 @@ export function layoutLabels(
       }
     }
 
-    // Polar fallback for stacked corner-wall hotspot badges (#1..#3) within maxShift
-    if (!chosenRect && item.kind === "hotspot") {
+    // Polar fallback for stacked corner-wall hotspot, selected anchor, and pin badges within maxShift
+    if (
+      !chosenRect &&
+      (item.kind === "hotspot" || item.kind === "selected_anchor" || item.kind === "pin")
+    ) {
       for (const rad of [24, 34, 46, 56, 62]) {
         for (let step = 0; step < 24; step += 1) {
           const ang = (step * Math.PI * 2) / 24;
@@ -245,11 +251,11 @@ export function layoutLabels(
       }
     }
 
-    // Never drop SITE labels: if cramped near a corner HUD rect, grid-search cleanly within maxShift.
-    if (!chosenRect && item.kind === "site") {
-      for (const rad of [24, 40, 56, 72]) {
-        for (let step = 0; step < 12; step += 1) {
-          const ang = (step * Math.PI * 2) / 12;
+    // Never drop SITE or selected anchor badges: expand polar search cleanly before clamping.
+    if (!chosenRect && (item.kind === "site" || item.kind === "selected_anchor")) {
+      for (const rad of [24, 40, 56, 72, 88, 104]) {
+        for (let step = 0; step < 24; step += 1) {
+          const ang = (step * Math.PI * 2) / 24;
           const candidate = clampRect(
             {
               x: item.x + Math.cos(ang) * rad - pillW * 0.5,
@@ -266,7 +272,7 @@ export function layoutLabels(
         }
         if (chosenRect) break;
       }
-      if (!chosenRect) {
+      if (!chosenRect && item.kind === "site") {
         chosenRect = clampRect(
           {
             x: item.x - pillW * 0.5,

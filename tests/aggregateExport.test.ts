@@ -79,7 +79,7 @@ describe("aggregate export (non-reconstructable snapshots)", () => {
   it("contains no per-event, per-round or per-position records", () => {
     const json = JSON.stringify(profile);
     const keys = collectKeys(profile);
-    for (const banned of ["roundNumber", "utilityEvents", "operatorDuels", "filteredUtilityEvents", "filteredOperatorDuels", "sightline", "origin", "target", "values"]) {
+    for (const banned of ["roundNumber", "utilityEvents", "operatorDuels", "duelDist", "filteredUtilityEvents", "filteredOperatorDuels", "sightline", "origin", "target", "values"]) {
       expect(keys.has(banned), banned).toBe(false);
     }
     for (const ev of series.rounds.flatMap((r) => [...r.utilityEvents, ...r.operatorDuels])) {

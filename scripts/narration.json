@@ -2,60 +2,55 @@
   "segments": [
     {
       "id": "hook",
-      "text": "Coaches spend hours scrubbing match replays to map utility and Operator timings. Sightline answers both from real GRID match data."
+      "text": "Tuesday morning prep: Cloud9 faces G2 on Haven, and you have ten minutes before scrims to find where their Operator holds and which smoke breaks it."
     },
     {
       "id": "selfscout",
-      "text": "It opens on Cloud9 on Haven in Self-Scout mode: eighty defense rounds, thirty four symmetric Operator duels, and fifty two point nine percent duel win rate."
+      "text": "Sightline opens straight on Cloud9 Haven in Self-Scout mode: eighty defense rounds, thirty four Operator duels, and verified A, B, and C site zones across all thirteen real maps."
     },
     {
       "id": "takeaway",
-      "text": "Takeaway one highlights A Site: OXY won four of ten Operator duels there, so Sightline recommends varying timing or pairing utility before peeking.",
-      "spoken": "Takeaway one highlights A Site, uh, OXY won four of ten Operator duels there, so Sightline recommends varying timing or pairing utility before peeking."
+      "text": "Takeaway one spotlights A Site: OXY went four for ten in Operator duels there, so coaches immediately see whether to hold, trade, or vary timing."
     },
     {
       "id": "quickscout",
-      "text": "One click on Quick Scout switches to G2 Esports on Haven and flips guidance to Opponent-Scout.",
-      "spoken": "One click on Quick Scout switches to G two Esports on Haven and flips guidance to Opponent-Scout."
+      "text": "One click on Quick Scout switches to G2 Esports on Haven and flips every takeaway to Opponent-Scout framing."
     },
     {
       "id": "shift",
-      "text": "The Shift tab orders four tournament stages chronologically, surfacing recurring setups with percentage-point deltas and two-proportion significance gating.",
-      "spoken": "The Shift tab orders four tournament stages chronologically, um, surfacing recurring setups with percentage-point deltas and two-proportion significance gating."
+      "text": "The Shift tab puts recurring setups across four tournament stages first, flagging habits that held steady across events as reliable anti-strat targets."
     },
     {
       "id": "setups",
-      "text": "Next, FlyQuest Red on Haven from Game Changers North America. Remote controller smokes are explicitly disclosed as cast positions where GRID omits landing coordinates."
+      "text": "Switch to FlyQuest Red from Game Changers North America. Remote and placed abilities are clearly marked as cast positions whenever GRID omits landing coordinates."
     },
     {
       "id": "operator",
-      "text": "The Operator tab profiles sixty four symmetric sniper duels, verified A, B, and C site zones, and wall-occluded sightline cones across each active anchor.",
-      "spoken": "The Operator tab profiles sixty four symmetric sniper duels, uh, verified A, B, and C site zones, and wall-occluded sightline cones across each active anchor."
+      "text": "On the Operator tab, coaches see real duel win rates, buy-trigger credit bands, and early contact timings drawn from every round-start Operator holder."
     },
     {
       "id": "counter",
-      "text": "Click Auto-Counter, and a floor-grid optimizer searches walkable positions to block A Site: twenty four point six percent smoked overall, labeled as a model estimate."
+      "text": "Hit Auto-Counter Op, and the optimizer places a walkable smoke outside the sniper position to cut the actual crossing sightlines before early contact."
     },
     {
-      "id": "report",
-      "text": "Coach Briefing builds a decision-first scouting report with key takeaways, exact sample counts, and Markdown or PDF export."
+      "id": "matchprep",
+      "text": "Open Coach Briefing and switch to Match Prep Game Plan: pick Cloud9 versus G2 to get three Attack calls, three Defense calls, Discord copy, and an annotated map PNG."
+    },
+    {
+      "id": "share",
+      "text": "Every smoke pin, economy filter, stage, and active tab encodes directly into the URL, so staff can drop one link straight into team chat."
     },
     {
       "id": "thin",
-      "text": "Filter down to twelve pistol rounds, and Sightline refuses false confidence: it warns staff to treat rates as directional.",
-      "spoken": "Filter down to twelve pistol rounds, um, and Sightline refuses false confidence: it warns staff to treat rates as directional."
-    },
-    {
-      "id": "data",
-      "text": "The hosted demo serves non-reconstructable aggregates across one hundred twenty profiles and thirteen maps, while uploads are tagged unverified imported data."
+      "text": "Filter down to twelve pistol rounds, and Sightline warns coaches to treat rates as directional instead of overstating a small sample."
     },
     {
       "id": "tools",
-      "text": "Built in WebStorm using the JetBrains Air plugin and Junie Lite across five verified tasks, including the smoke optimizer and ninety two passing tests."
+      "text": "Built in JetBrains WebStorm using the Air plugin and Junie Lite across six verified sessions, from strict map validation to the smoke optimizer and passing unit tests."
     },
     {
       "id": "closing",
-      "text": "Sightline is open source under the MIT license. Real GRID aggregates, zero Riot artwork. Try it live."
+      "text": "Sightline is open source under MIT. Real GRID aggregates, zero Riot artwork, zero login wall. Try it live at sightline-c9.vercel.app."
     }
   ]
 }

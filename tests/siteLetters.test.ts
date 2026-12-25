@@ -25,8 +25,13 @@ describe("verified VALORANT site-letter mapping", () => {
     expect(relabelZone("split", "SE SITE")).toBe("A SITE");
     expect(relabelZone("split", "W SITE")).toBe("B SITE");
 
-    expect(hasSiteLetterMap("summit")).toBe(false);
-    expect(relabelZone("summit", "N SITE")).toBe("N SITE");
+    expect(hasSiteLetterMap("summit")).toBe(true);
+    expect(relabelZone("summit", "N SITE")).toBe("A SITE");
+    expect(relabelZone("summit", "S SITE")).toBe("B SITE");
+    expect(relabelZone("summit", "N APPROACH")).toBe("A APPROACH");
+
+    expect(hasSiteLetterMap("custom_arena")).toBe(false);
+    expect(relabelZone("custom_arena", "N SITE")).toBe("N SITE");
   });
 
   it("relabels leading zone names inside setup labels without altering ability text", () => {
@@ -36,6 +41,7 @@ describe("verified VALORANT site-letter mapping", () => {
     expect(relabelSetupLabel("lotus", "S RETAKE · Dark Cover")).toBe(
       "C RETAKE · Dark Cover"
     );
-    expect(relabelSetupLabel("summit", "N SITE · Smoke")).toBe("N SITE · Smoke");
+    expect(relabelSetupLabel("summit", "N SITE · Smoke")).toBe("A SITE · Smoke");
+    expect(relabelSetupLabel("custom_arena", "N SITE · Smoke")).toBe("N SITE · Smoke");
   });
 });

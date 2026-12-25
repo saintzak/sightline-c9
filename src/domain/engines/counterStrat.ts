@@ -413,7 +413,7 @@ export function generateCoachBriefing(
   const topHotspot = heatmap.hotspots[0];
   if (topHotspot) {
     utilityBullets.push(
-      `Most utility lands around ${topHotspot.nearestCallout}: ${topHotspot.eventCount} of ${heatmap.sampleCount} casts across ${matchedRounds} rounds.`
+      `Most utility activity around ${topHotspot.nearestCallout} (remote and placed abilities counted at cast position): ${topHotspot.eventCount} of ${heatmap.sampleCount} casts across ${matchedRounds} rounds.`
     );
   }
   for (const setup of signatureSetups.slice(0, 3)) {

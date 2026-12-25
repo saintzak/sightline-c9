@@ -70,6 +70,15 @@ export interface UtilityEvent {
   zone: string;
 }
 
+export interface DuelAngleBin {
+  /** Center angle in degrees (quantized to 15-degree bins [0..345]). */
+  angleDeg: number;
+  /** Number of duels in this angular bin. */
+  count: number;
+  /** Median normalized holder-to-opponent distance in this bin [0..1]. */
+  medianDist: number;
+}
+
 export interface OperatorDuel {
   id: string;
   roundNumber: number;
@@ -79,6 +88,8 @@ export interface OperatorDuel {
   anchor: Vec2;
   aimAngleDeg: number;
   fovDeg: number;
+  /** Normalized holder-to-opponent distance (local/series mode only; never exported in aggregates). */
+  duelDist?: number;
   zone: string;
   firstContact: boolean;
   killSecured: boolean;
@@ -184,6 +195,10 @@ export interface OperatorAnchorProfile {
   firstContactPct: number;
   firstKillWinPct: number;
   medianPeekSec: number;
+  /** 25th-percentile duel clock in seconds (early contact benchmark). */
+  p25PeekSec?: number;
+  /** Quantized 15-degree angular bins of historical duel sightlines from this anchor. */
+  duelAngleBins?: DuelAngleBin[];
   repositionRatePct: number;
   threatScore: number;
   sightline: SightlineOcclusionResult;
