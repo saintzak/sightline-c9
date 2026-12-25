@@ -6,12 +6,13 @@ import {
   Copy,
   DownloadSimple,
   Image as ImageIcon,
+  MapPin,
   Printer,
   X,
 } from "@phosphor-icons/react";
 import type { CoachBriefingReport } from "@/domain/types";
 import type { SeriesCatalogEntry } from "@/domain/seriesSources";
-import type { MatchPrepGamePlan } from "@/domain/engines/matchPrep";
+import type { MatchPrepCall, MatchPrepGamePlan } from "@/domain/engines/matchPrep";
 
 type ModalTab = "single" | "matchprep";
 
@@ -23,6 +24,7 @@ interface CoachBriefingModalProps {
   isLoadingOpponent: boolean;
   initialMode?: ModalTab;
   onSelectOpponent: (seriesId: string) => void;
+  onShowCallOnMap?: (call: MatchPrepCall) => void;
   onSaveMapPng: () => void;
   onClose: () => void;
 }
@@ -35,6 +37,7 @@ export function CoachBriefingModal({
   isLoadingOpponent,
   initialMode = "single",
   onSelectOpponent,
+  onShowCallOnMap,
   onSaveMapPng,
   onClose,
 }: CoachBriefingModalProps) {
@@ -262,6 +265,17 @@ export function CoachBriefingModal({
                           <p className="mt-1 text-[11px] leading-relaxed text-[#d0d6e0]">
                             {call.detail}
                           </p>
+                          {onShowCallOnMap && call.targetSeriesId && (
+                            <button
+                              type="button"
+                              data-testid="show-on-map-btn"
+                              onClick={() => onShowCallOnMap(call)}
+                              className="no-print mt-2 inline-flex items-center gap-1 rounded border border-[#10b981]/40 bg-[#10b981]/10 px-2 py-1 font-mono text-[10px] font-semibold text-[#34d399] transition hover:bg-[#10b981]/20"
+                            >
+                              <MapPin size={12} weight="bold" />
+                              <span>Show on map</span>
+                            </button>
+                          )}
                         </div>
                       ))}
                     </div>
@@ -288,6 +302,17 @@ export function CoachBriefingModal({
                           <p className="mt-1 text-[11px] leading-relaxed text-[#d0d6e0]">
                             {call.detail}
                           </p>
+                          {onShowCallOnMap && call.targetSeriesId && (
+                            <button
+                              type="button"
+                              data-testid="show-on-map-btn"
+                              onClick={() => onShowCallOnMap(call)}
+                              className="no-print mt-2 inline-flex items-center gap-1 rounded border border-[#00aeef]/40 bg-[#00aeef]/10 px-2 py-1 font-mono text-[10px] font-semibold text-[#38bdf8] transition hover:bg-[#00aeef]/20"
+                            >
+                              <MapPin size={12} weight="bold" />
+                              <span>Show on map</span>
+                            </button>
+                          )}
                         </div>
                       ))}
                     </div>

@@ -37,7 +37,12 @@ import {
 } from "@/domain/engines/counterOptimizer";
 import { analyzeLoadedSeries } from "@/domain/engines/snapshotAnalysis";
 import { computeStageShift } from "@/domain/engines/periodDrift";
-import { buildMatchPrepPlan, findMatchupCandidates } from "@/domain/engines/matchPrep";
+import { runStageHoldoutBacktest } from "@/domain/engines/counterBacktest";
+import {
+  buildMatchPrepPlan,
+  findMatchupCandidates,
+  type MatchPrepCall,
+} from "@/domain/engines/matchPrep";
 import { buildShareUrlSearch, PIN_RADIUS_BY_KIND } from "@/domain/urlState";
 import {
   REPORT_THRESHOLDS,
@@ -151,6 +156,7 @@ export function SightlineWorkbench({
   });
   const [toolMode, setToolMode] = useState<CanvasToolMode>("inspect");
   const [counterMode, setCounterMode] = useState<"crossing" | "on-anchor">("crossing");
+  const [backtestPinCount, setBacktestPinCount] = useState<1 | 2>(1);
   const [counterPins, setCounterPins] = useState<CounterPin[]>(() => initialPins ?? []);
   const [activeTab, setActiveTab] = useState<SidebarTab>(
     () => initialTab ?? (initialPins && initialPins.length > 0 ? "counter" : "utility")
@@ -227,6 +233,13 @@ export function SightlineWorkbench({
     if (!shownBundle) return null;
     return computeStageShift(shownBundle, filter.side, filter.event);
   }, [shownBundle, filter.side, filter.event]);
+
+  const holdoutBacktest = useMemo(() => {
+    if (!shownBundle) return null;
+    return runStageHoldoutBacktest(shownBundle, filter.side, {
+      pinCount: backtestPinCount,
+    });
+  }, [shownBundle, filter.side, backtestPinCount]);
 
   useEffect(() => {
     if (!activeSeriesId) return;
@@ -437,6 +450,44 @@ export function SightlineWorkbench({
   const handleRemovePin = useCallback((pinId: string) => {
     setCounterPins((prev) => prev.filter((p) => p.id !== pinId));
   }, []);
+
+  const handleUpdatePinDeployTime = useCallback(
+    (pinId: string, deployTimeSec: number) => {
+      const clamped = Math.max(2, Math.min(82, Math.round(deployTimeSec)));
+      setCounterPins((prev) =>
+        prev.map((pin) =>
+          pin.id === pinId ? { ...pin, deployTimeSec: clamped } : pin
+        )
+      );
+    },
+    []
+  );
+
+  const handleApplyBacktestPins = useCallback((pins: CounterPin[]) => {
+    setCounterPins(pins.map((pin) => ({ ...pin })));
+    setActiveTab("counter");
+  }, []);
+
+  const handleShowCallOnMap = useCallback(
+    (call: MatchPrepCall) => {
+      if (!call.targetSeriesId) return;
+      setActiveSeriesId(call.targetSeriesId);
+      if (bundles[call.targetSeriesId]) {
+        setShownSeriesId(call.targetSeriesId);
+      }
+      setFilter((prev) => ({
+        ...prev,
+        side: call.targetSide ?? "defense",
+        event: "all",
+      }));
+      setCounterPins([]);
+      setSelectedSetupId(null);
+      setSelectedAnchorId(call.targetAnchorId ?? null);
+      setActiveTab(call.targetAnchorId ? "counter" : "utility");
+      setShowBriefing(false);
+    },
+    [bundles]
+  );
 
   const handleAutoCounter = useCallback(() => {
     if (!analysis) return;
@@ -657,13 +708,13 @@ export function SightlineWorkbench({
         )}
       </header>
 
-      {/* Main 3-Pane Coach Workbench Grid */}
+      {/* Main Coach Workbench Grid (2-col on 1024-1279px so canvas >= 520px, 3-col on xl+) */}
       <main
         data-loaded-series={shownSeriesId}
-        className="no-print mx-auto grid w-full max-w-[1600px] flex-1 grid-cols-1 gap-3.5 p-3.5 lg:grid-cols-[260px_minmax(0,1fr)_360px]"
+        className="no-print mx-auto grid w-full max-w-[1600px] flex-1 grid-cols-1 gap-3.5 p-3.5 lg:grid-cols-[minmax(0,1fr)_350px] xl:grid-cols-[250px_minmax(0,1fr)_360px]"
       >
         {/* Left Control Rail: Tactical Filters + Counter Tool + Flat Layers */}
-        <section className="order-2 space-y-3 rounded-md border border-[#20242e] bg-[#111318] p-3 lg:order-1">
+        <section className="order-2 space-y-3 rounded-md border border-[#20242e] bg-[#111318] p-3 lg:order-1 lg:col-span-2 lg:grid lg:grid-cols-[230px_minmax(0,1fr)_220px] lg:items-start lg:gap-3 lg:space-y-0 xl:order-1 xl:col-span-1 xl:block xl:space-y-3">
           {/* Match Context Strip */}
           <div className="rounded border border-[#20242e] bg-[#0c0e13] p-2.5">
             <div className="flex items-center justify-between gap-1 font-mono text-[10px] text-[#00aeef]">
@@ -712,9 +763,14 @@ export function SightlineWorkbench({
               title={meta.tournament}
             >
               {blueprint.name} · patch {meta.patch}
+              {meta.date && !meta.gridSeriesRef.includes(meta.date)
+                ? ` · ${meta.date}`
+                : ""}
             </div>
           </div>
 
+          <div className="space-y-3 lg:grid lg:grid-cols-2 lg:gap-3 lg:space-y-0 xl:block xl:space-y-3">
+          <div className="space-y-3">
           {/* Side Filter */}
           <div className="space-y-1">
             <span className="block text-[11px] font-semibold uppercase tracking-wider text-[#9aa3b2]">
@@ -895,8 +951,10 @@ export function SightlineWorkbench({
             </div>
           )}
 
+          </div>
+
           {/* Counter-Strat Sandbox Tools */}
-          <div className="space-y-1.5 border-t border-[#20242e] pt-2.5">
+          <div className="space-y-1.5 border-t border-[#20242e] pt-2.5 lg:border-t-0 lg:pt-0 xl:border-t xl:pt-2.5">
             <div className="flex items-center justify-between">
               <span className="text-[11px] font-semibold uppercase tracking-wider text-[#9aa3b2]">
                 Counter tool
@@ -942,8 +1000,10 @@ export function SightlineWorkbench({
             </div>
           </div>
 
+          </div>
+
           {/* Flat Map Layer Rows */}
-          <div className="space-y-0.5 border-t border-[#20242e] pt-2.5">
+          <div className="space-y-0.5 border-t border-[#20242e] pt-2.5 lg:border-t-0 lg:pt-0 xl:border-t xl:pt-2.5">
             <div className="mb-1 flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-[#9aa3b2]">
               <span>Layers</span>
               <span className="font-mono text-[10px] font-normal text-[#6b7485]">
@@ -1031,7 +1091,7 @@ export function SightlineWorkbench({
         </section>
 
         {/* Center Stage: Unified Telemetry Strip + 2D Blueprint Canvas + Takeaways */}
-        <section className="order-1 flex flex-col gap-2.5 lg:order-2">
+        <section className="order-1 flex flex-col gap-2.5 lg:order-2 xl:order-2">
           {/* Unified 4-Column Hairline-Divided Telemetry Strip */}
           <div className="grid grid-cols-2 divide-x divide-y divide-[#20242e] overflow-hidden rounded-md border border-[#20242e] bg-[#111318] sm:grid-cols-4 sm:divide-y-0">
             <div className="px-3 py-2">
@@ -1113,7 +1173,7 @@ export function SightlineWorkbench({
                     data-testid="kpi-auto-counter"
                     onClick={handleAutoCounter}
                     disabled={analysis.operatorProfile.anchors.length === 0}
-                    className="flex items-center gap-1.5 rounded border border-[#10b981]/55 bg-[#10b981]/14 px-2.5 py-1 text-xs font-semibold text-[#34d399] transition hover:bg-[#10b981]/24 disabled:cursor-not-allowed disabled:opacity-40"
+                    className="flex items-center gap-1.5 whitespace-nowrap rounded border border-[#10b981]/55 bg-[#10b981]/14 px-2.5 py-1 text-xs font-semibold text-[#34d399] transition hover:bg-[#10b981]/24 disabled:cursor-not-allowed disabled:opacity-40"
                   >
                     <Target size={13} weight="bold" />
                     <span>Auto-Counter Op</span>
@@ -1169,11 +1229,11 @@ export function SightlineWorkbench({
               <span className="flex items-center gap-2">
                 <span className="flex items-center gap-1">
                   <span className="h-2 w-2 rotate-45 bg-[#f43f5e]" />
-                  OP LINE
+                  DUEL RAY
                 </span>
                 <span className="flex items-center gap-1">
                   <span className="h-2 w-2 rounded-full bg-[#10b981]" />
-                  BLOCKED
+                  CUT
                 </span>
               </span>
             </div>
@@ -1255,7 +1315,12 @@ export function SightlineWorkbench({
           isRealData={shownBundle.entry.source === "grid" || shownBundle.entry.source === "aggregate"}
           stageShift={stageShift}
           counterMode={counterMode}
+          holdoutBacktest={holdoutBacktest}
+          backtestPinCount={backtestPinCount}
           onChangeCounterMode={setCounterMode}
+          onChangeBacktestPinCount={setBacktestPinCount}
+          onUpdatePinDeployTime={handleUpdatePinDeployTime}
+          onApplyBacktestPins={handleApplyBacktestPins}
           onChangeTab={setActiveTab}
           onSelectSetup={handleSelectSetup}
           onSelectAnchor={setSelectedAnchorId}
@@ -1295,6 +1360,7 @@ export function SightlineWorkbench({
           isLoadingOpponent={loadingOpponent}
           initialMode={briefingInitialMode}
           onSelectOpponent={(id) => setOpponentId(id)}
+          onShowCallOnMap={handleShowCallOnMap}
           onSaveMapPng={handleSaveMapPng}
           onClose={() => setShowBriefing(false)}
         />

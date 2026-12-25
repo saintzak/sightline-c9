@@ -17,6 +17,10 @@ import { findNearestCallout } from "@/domain/maps/blueprints";
 import { hasSiteLetterMap } from "@/domain/maps/siteLetters";
 import { buildVisualWallLoops } from "@/domain/maps/wallLoops";
 import {
+  rayCircleIntersection,
+  raySegmentIntersection,
+} from "@/domain/engines/sightlineRaycast";
+import {
   layoutLabels,
   type LabelInput,
   type LabelKind,
@@ -467,8 +471,23 @@ export function TacticalCanvas({
                 toPx(anchor.anchor.y),
                 size * 0.44
               );
-              const coneFillTop = layers.heatmap && heatmapBitmap ? 0.14 : 0.34;
-              const coneFillDim = layers.heatmap && heatmapBitmap ? 0.06 : 0.12;
+              const hasBins = Boolean(
+                anchor.duelAngleBins && anchor.duelAngleBins.length > 0
+              );
+              const coneFillTop = hasBins
+                ? layers.heatmap && heatmapBitmap
+                  ? 0.1
+                  : 0.2
+                : layers.heatmap && heatmapBitmap
+                  ? 0.14
+                  : 0.34;
+              const coneFillDim = hasBins
+                ? layers.heatmap && heatmapBitmap
+                  ? 0.05
+                  : 0.08
+                : layers.heatmap && heatmapBitmap
+                  ? 0.06
+                  : 0.12;
               grad.addColorStop(
                 0,
                 isDimmed
@@ -483,7 +502,9 @@ export function TacticalCanvas({
               ctx.fill();
               ctx.strokeStyle = isSelected
                 ? "rgba(245, 158, 11, 0.95)"
-                : "rgba(244, 63, 94, 0.64)";
+                : hasBins
+                  ? "rgba(244, 63, 94, 0.36)"
+                  : "rgba(244, 63, 94, 0.64)";
               ctx.lineWidth = isSelected ? 1.8 : 1.1;
               ctx.stroke();
             }
@@ -503,6 +524,98 @@ export function TacticalCanvas({
             ctx.strokeStyle = "rgba(244, 63, 94, 0.85)";
             ctx.lineWidth = 1.4;
             ctx.stroke();
+          }
+
+          // Render real 30-degree n>=3 duel rays (rose open -> emerald cut at smoke rim).
+          const smokePins = counterPins.filter((pin) => pin.kind === "smoke");
+          for (const bin of anchor.duelAngleBins ?? []) {
+            if (
+              !Number.isFinite(bin.angleDeg) ||
+              !Number.isFinite(bin.count) ||
+              bin.count <= 0 ||
+              !Number.isFinite(bin.medianDist) ||
+              bin.medianDist <= 0
+            ) {
+              continue;
+            }
+            const angleRad = (bin.angleDeg * Math.PI) / 180;
+            const dir = { x: Math.cos(angleRad), y: Math.sin(angleRad) };
+            let wallDist = Number.POSITIVE_INFINITY;
+            for (const wall of blueprint.wallSegments) {
+              const hit = raySegmentIntersection(anchor.anchor, dir, wall);
+              if (hit !== null && hit > 1e-4 && hit < wallDist) {
+                wallDist = hit;
+              }
+            }
+            let smokeDist = Number.POSITIVE_INFINITY;
+            for (const pin of smokePins) {
+              const hit = rayCircleIntersection(
+                anchor.anchor,
+                dir,
+                { x: pin.x, y: pin.y },
+                pin.radius
+              );
+              if (hit !== null && hit < smokeDist) {
+                smokeDist = hit;
+              }
+            }
+            const rayEndDist = Math.min(bin.medianDist, wallDist);
+            if (!Number.isFinite(rayEndDist) || rayEndDist <= 0) continue;
+
+            const isCut = smokeDist <= bin.medianDist && smokeDist < wallDist;
+            const width =
+              Math.min(4, 1.8 + Math.log2(bin.count) * 0.85) +
+              (isSelected ? 0.6 : 0);
+            const ax = toPx(anchor.anchor.x);
+            const ay = toPx(anchor.anchor.y);
+            const ex = toPx(anchor.anchor.x + dir.x * rayEndDist);
+            const ey = toPx(anchor.anchor.y + dir.y * rayEndDist);
+
+            ctx.save();
+            ctx.globalAlpha = isDimmed ? 0.35 : 1;
+            ctx.lineCap = "round";
+
+            if (!isCut) {
+              ctx.beginPath();
+              ctx.moveTo(ax, ay);
+              ctx.lineTo(ex, ey);
+              ctx.strokeStyle = "#f43f5e";
+              ctx.lineWidth = width;
+              ctx.stroke();
+
+              ctx.beginPath();
+              ctx.arc(ex, ey, 2.5, 0, Math.PI * 2);
+              ctx.fillStyle = "#f43f5e";
+              ctx.fill();
+            } else {
+              const hx = toPx(anchor.anchor.x + dir.x * smokeDist);
+              const hy = toPx(anchor.anchor.y + dir.y * smokeDist);
+
+              ctx.beginPath();
+              ctx.moveTo(ax, ay);
+              ctx.lineTo(hx, hy);
+              ctx.strokeStyle = "rgba(244, 63, 94, 0.45)";
+              ctx.lineWidth = width;
+              ctx.stroke();
+
+              ctx.beginPath();
+              ctx.setLineDash([4, 3]);
+              ctx.moveTo(hx, hy);
+              ctx.lineTo(ex, ey);
+              ctx.strokeStyle = "rgba(16, 185, 129, 0.9)";
+              ctx.lineWidth = width;
+              ctx.stroke();
+              ctx.setLineDash([]);
+
+              ctx.beginPath();
+              ctx.arc(hx, hy, 3.5, 0, Math.PI * 2);
+              ctx.fillStyle = "#10b981";
+              ctx.fill();
+              ctx.strokeStyle = "#ffffff";
+              ctx.lineWidth = 1.2;
+              ctx.stroke();
+            }
+            ctx.restore();
           }
         }
       }
@@ -987,7 +1100,7 @@ export function TacticalCanvas({
     <div
       ref={containerRef}
       data-testid="tactical-canvas-wrap"
-      className="relative flex aspect-square max-h-[500px] w-full items-center justify-center overflow-hidden rounded-md border border-[#20242e] bg-[#0b0d12] xl:max-h-[510px]"
+      className="relative flex aspect-square max-h-[560px] w-full items-center justify-center overflow-hidden rounded-md border border-[#20242e] bg-[#0b0d12] xl:max-h-[540px]"
     >
       <canvas
         ref={canvasRef}
@@ -1050,11 +1163,11 @@ export function TacticalCanvas({
         )}
         <span className="flex items-center gap-1">
           <span className="h-2 w-2 rotate-45 bg-[#f43f5e]" />
-          OP LINE
+          DUEL RAY
         </span>
         <span className="flex items-center gap-1">
           <span className="h-2 w-2 rounded-full bg-[#10b981]" />
-          BLOCKED
+          CUT
         </span>
       </div>
     </div>

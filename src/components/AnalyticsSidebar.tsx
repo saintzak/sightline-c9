@@ -13,10 +13,17 @@ import type {
   CounterSimResult,
   ScoutAnalysisResult,
   SignatureSetupCluster,
+  StageHoldoutBacktestResult,
   StageRateDelta,
   StageShiftResult,
 } from "@/domain/types";
-import { REPORT_THRESHOLDS, formatRoundClock } from "@/domain/engines/counterStrat";
+import {
+  REPORT_THRESHOLDS,
+  SMOKE_DURATION_SEC,
+  estimateSmokeWindowFraction,
+  formatRoundClock,
+  selectTakeawayAnchor,
+} from "@/domain/engines/counterStrat";
 import { casterPinnedAbilitiesIn } from "@/domain/abilityLanding";
 
 export type SidebarTab = "utility" | "operator" | "counter" | "shift";
@@ -32,7 +39,12 @@ interface AnalyticsSidebarProps {
   isRealData?: boolean;
   stageShift: StageShiftResult | null;
   counterMode?: "crossing" | "on-anchor";
+  holdoutBacktest?: StageHoldoutBacktestResult | null;
+  backtestPinCount?: 1 | 2;
   onChangeCounterMode?: (mode: "crossing" | "on-anchor") => void;
+  onChangeBacktestPinCount?: (count: 1 | 2) => void;
+  onUpdatePinDeployTime?: (pinId: string, deployTimeSec: number) => void;
+  onApplyBacktestPins?: (pins: CounterPin[]) => void;
   onChangeTab: (tab: SidebarTab) => void;
   onSelectSetup: (setup: SignatureSetupCluster | null) => void;
   onSelectAnchor: (anchorId: string | null) => void;
@@ -81,7 +93,12 @@ export function AnalyticsSidebar({
   isRealData = false,
   stageShift,
   counterMode = "crossing",
+  holdoutBacktest = null,
+  backtestPinCount = 1,
   onChangeCounterMode,
+  onChangeBacktestPinCount,
+  onUpdatePinDeployTime,
+  onApplyBacktestPins,
   onChangeTab,
   onSelectSetup,
   onSelectAnchor,
@@ -107,6 +124,41 @@ export function AnalyticsSidebar({
     (imp) => imp.combinedMitigationPct > 0
   );
   const unhitImpactCount = counterSim.anchorImpacts.length - hitImpacts.length;
+  const selectedAnchor =
+    operatorProfile.anchors.find((a) => a.id === selectedAnchorId) ?? null;
+  const firstHitAnchor =
+    hitImpacts.length > 0
+      ? operatorProfile.anchors.find((a) => a.id === hitImpacts[0]!.anchorId) ?? null
+      : null;
+  const windowAnchor =
+    selectedAnchor ??
+    firstHitAnchor ??
+    selectTakeawayAnchor(operatorProfile.anchors);
+  const activeSmokePin = counterPins.find((pin) => pin.kind === "smoke") ?? null;
+  const effectiveDeploySec =
+    windowAnchor && windowAnchor.medianPeekSec !== null
+      ? (activeSmokePin?.deployTimeSec ??
+          counterSim.recommendedDeployWindowSec ??
+          Math.max(
+            2,
+            Math.round(windowAnchor.p25PeekSec ?? windowAnchor.medianPeekSec) - 3
+          ))
+      : null;
+  const windowOverlap =
+    windowAnchor && effectiveDeploySec !== null
+      ? estimateSmokeWindowFraction(
+          effectiveDeploySec,
+          SMOKE_DURATION_SEC,
+          windowAnchor.p25PeekSec,
+          windowAnchor.medianPeekSec,
+          windowAnchor.p75PeekSec
+        )
+      : null;
+  const shortEventName = (name: string) =>
+    name
+      .replace(/^Game Changers NA - /, "GC NA ")
+      .replace(/^VCT Americas - /, "VCT AM ")
+      .replace(/^VALORANT Masters - /, "");
 
   return (
     <aside className="order-3 flex h-full flex-col rounded-md border border-[#20242e] bg-[#111318]">
@@ -524,7 +576,7 @@ export function AnalyticsSidebar({
                     data-testid="two-smoke-plan-btn"
                     onClick={onTwoSmokePlan}
                     disabled={operatorProfile.anchors.length < 2}
-                    className="rounded border border-[#00aeef]/40 bg-[#00aeef]/10 px-2.5 py-2 text-xs font-semibold text-[#38bdf8] transition hover:bg-[#00aeef]/20 disabled:cursor-not-allowed disabled:opacity-40"
+                    className="whitespace-nowrap rounded border border-[#00aeef]/40 bg-[#00aeef]/10 px-2.5 py-2 text-xs font-semibold text-[#38bdf8] transition hover:bg-[#00aeef]/20 disabled:cursor-not-allowed disabled:opacity-40"
                   >
                     2-Smoke Plan
                   </button>
@@ -533,7 +585,7 @@ export function AnalyticsSidebar({
                   <button
                     type="button"
                     onClick={onClearPins}
-                    className="rounded border border-[#2d3342] bg-[#0c0e13] px-2.5 py-2 text-xs text-[#9aa3b2] transition hover:border-[#f43f5e] hover:text-[#fb7185]"
+                    className="whitespace-nowrap rounded border border-[#2d3342] bg-[#0c0e13] px-2.5 py-2 text-xs text-[#9aa3b2] transition hover:border-[#f43f5e] hover:text-[#fb7185]"
                   >
                     Clear
                   </button>
@@ -541,7 +593,7 @@ export function AnalyticsSidebar({
               </div>
             </div>
 
-            {/* Live Occlusion & Early p25 Timing Panel */}
+            {/* Live Occlusion & Mapped Duel Lines Panel */}
             <div className="rounded-md border border-[#20242e] bg-[#0c0e13] p-3">
               <div className="grid grid-cols-2 gap-2.5">
                 <div>
@@ -565,25 +617,27 @@ export function AnalyticsSidebar({
                 </div>
                 <div>
                   <div className="text-[11px] text-[#9aa3b2]">
-                    Target Deploy Timing
+                    Mapped Duel Lines
                   </div>
-                  <div className="font-mono text-xl font-bold text-[#edf1f7]">
-                    {counterSim.recommendedDeployWindowSec === null
-                      ? "-"
-                      : formatRoundClock(counterSim.recommendedDeployWindowSec)}
+                  <div
+                    className={`font-mono text-xl font-bold ${
+                      counterSim.duelRaysEvaluatedTotal > 0 &&
+                      counterSim.duelRaysHitTotal > 0
+                        ? "text-[#10b981]"
+                        : "text-[#edf1f7]"
+                    }`}
+                  >
+                    {counterSim.duelRaysEvaluatedTotal > 0
+                      ? `${counterSim.duelRaysHitTotal}/${counterSim.duelRaysEvaluatedTotal}`
+                      : "Corridor"}
                   </div>
                   <div className="font-mono text-[10px] text-[#828b9c]">
-                    {counterSim.recommendedDeployWindowSec === null ? (
-                      "no anchor hit yet"
+                    {counterSim.duelRaysEvaluatedTotal > 0 ? (
+                      <span className="text-[#34d399]">
+                        30-deg bins (n&gt;=3) cut
+                      </span>
                     ) : (
-                      <div className="space-y-0.5 text-[#34d399]">
-                        <div>T+{counterSim.recommendedDeployWindowSec}s (early p25)</div>
-                        <div>
-                          {counterSim.duelRaysEvaluatedTotal > 0
-                            ? `${counterSim.duelRaysHitTotal}/${counterSim.duelRaysEvaluatedTotal} mapped duel lines`
-                            : "corridor coverage only (dispersed angles)"}
-                        </div>
-                      </div>
+                      "Corridor only (dispersed angles)"
                     )}
                   </div>
                 </div>
@@ -592,6 +646,241 @@ export function AnalyticsSidebar({
               <div className="mt-3 rounded border border-[#20242e] bg-[#111318] p-2.5 text-xs leading-relaxed text-[#d0d6e0]">
                 {counterSim.tacticalVerdict}
               </div>
+            </div>
+
+            {/* Interactive 18s Smoke-Window Bar */}
+            {windowAnchor &&
+              windowAnchor.medianPeekSec !== null &&
+              effectiveDeploySec !== null && (
+                <div
+                  data-testid="smoke-window-bar"
+                  className="space-y-2 rounded-md border border-[#20242e] bg-[#0c0e13] p-3"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-semibold uppercase tracking-wider text-[#9aa3b2]">
+                      18s Smoke Window
+                    </span>
+                    <span className="font-mono text-[10px] text-[#d0d6e0]">
+                      {windowAnchor.zone}
+                    </span>
+                  </div>
+
+                  <div className="relative h-6 w-full overflow-hidden rounded border border-[#20242e] bg-[#181b22]">
+                    {typeof windowAnchor.p25PeekSec === "number" &&
+                      typeof windowAnchor.p75PeekSec === "number" && (
+                        <div
+                          title={`Peek IQR: T+${windowAnchor.p25PeekSec}s to T+${windowAnchor.p75PeekSec}s`}
+                          style={{
+                            left: `${Math.max(0, Math.min(100, windowAnchor.p25PeekSec))}%`,
+                            width: `${Math.max(
+                              2,
+                              Math.min(100, windowAnchor.p75PeekSec) -
+                                Math.max(0, Math.min(100, windowAnchor.p25PeekSec))
+                            )}%`,
+                          }}
+                          className="absolute inset-y-1 rounded-sm bg-[#f59e0b]/25 ring-1 ring-[#f59e0b]/50"
+                        />
+                      )}
+                    <div
+                      title={`Smoke active: T+${effectiveDeploySec}s to T+${Math.min(100, effectiveDeploySec + SMOKE_DURATION_SEC)}s`}
+                      style={{
+                        left: `${Math.max(0, Math.min(100, effectiveDeploySec))}%`,
+                        width: `${Math.max(
+                          2,
+                          Math.min(100, effectiveDeploySec + SMOKE_DURATION_SEC) -
+                            Math.max(0, Math.min(100, effectiveDeploySec))
+                        )}%`,
+                      }}
+                      className="absolute inset-y-0 border-x border-[#10b981] bg-[#10b981]/30"
+                    />
+                    <div
+                      title={`Median peek: T+${windowAnchor.medianPeekSec}s`}
+                      style={{
+                        left: `${Math.max(0, Math.min(100, windowAnchor.medianPeekSec))}%`,
+                      }}
+                      className="absolute inset-y-0 w-0.5 -translate-x-1/2 bg-[#f43f5e]"
+                    />
+                  </div>
+
+                  <div className="flex justify-between font-mono text-[9px] text-[#6b7485]">
+                    <span>0s</span>
+                    <span>25s</span>
+                    <span>50s</span>
+                    <span>75s</span>
+                    <span>100s</span>
+                  </div>
+
+                  <div className="font-mono text-[10px] text-[#9aa3b2]">
+                    {windowOverlap !== null ? (
+                      <>
+                        Window overlap:{" "}
+                        <span className="font-semibold text-[#34d399]">
+                          ~{Math.round(windowOverlap * 100)}% of peeks
+                        </span>{" "}
+                      </>
+                    ) : (
+                      <span>Low duel count (no quartile window) </span>
+                    )}
+                    · T+{effectiveDeploySec}s..T+
+                    {Math.min(100, effectiveDeploySec + SMOKE_DURATION_SEC)}s (
+                    {SMOKE_DURATION_SEC}s)
+                  </div>
+
+                  {activeSmokePin && onUpdatePinDeployTime && (
+                    <div className="space-y-1 pt-0.5">
+                      <label
+                        htmlFor="smoke-deploy-slider"
+                        className="flex items-center justify-between font-mono text-[10px] text-[#9aa3b2]"
+                      >
+                        <span>Deploy timing</span>
+                        <span className="text-[#edf1f7]">
+                          {formatRoundClock(activeSmokePin.deployTimeSec)} (T+
+                          {activeSmokePin.deployTimeSec}s)
+                        </span>
+                      </label>
+                      <input
+                        id="smoke-deploy-slider"
+                        type="range"
+                        min={2}
+                        max={82}
+                        step={1}
+                        value={Math.max(2, Math.min(82, activeSmokePin.deployTimeSec))}
+                        onChange={(e) =>
+                          onUpdatePinDeployTime(activeSmokePin.id, Number(e.target.value))
+                        }
+                        className="w-full cursor-pointer accent-[#10b981]"
+                      />
+                    </div>
+                  )}
+                </div>
+              )}
+
+            {/* Stage Holdout Backtest Card */}
+            <div
+              data-testid="holdout-backtest-card"
+              className="space-y-2.5 rounded-md border border-[#20242e] bg-[#0c0e13] p-3"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-[11px] font-semibold uppercase tracking-wider text-[#9aa3b2]">
+                  Stage Holdout Backtest
+                </h3>
+                {onChangeBacktestPinCount && (
+                  <div className="flex rounded border border-[#20242e] bg-[#111318] p-0.5 font-mono text-[10px]">
+                    {([1, 2] as const).map((cnt) => (
+                      <button
+                        key={cnt}
+                        type="button"
+                        data-testid={`backtest-pin-${cnt}`}
+                        onClick={() => onChangeBacktestPinCount(cnt)}
+                        className={`rounded px-1.5 py-0.5 transition ${
+                          backtestPinCount === cnt
+                            ? "bg-[#181b22] text-[#34d399]"
+                            : "text-[#828b9c] hover:text-[#edf1f7]"
+                        }`}
+                      >
+                        {cnt}-Pin
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {!holdoutBacktest || holdoutBacktest.status === "insufficient-data" ? (
+                <p className="rounded border border-dashed border-[#2d3342] bg-[#111318] p-2.5 text-[11px] leading-relaxed text-[#9aa3b2]">
+                  {holdoutBacktest?.reason ??
+                    "Requires at least two chronological stages."}
+                </p>
+              ) : (
+                <>
+                  <div className="space-y-0.5 font-mono text-[10px] text-[#9aa3b2]">
+                    <div>
+                      Train: {holdoutBacktest.trainEvents.length} stage(s),{" "}
+                      {holdoutBacktest.trainDuels} duels -&gt; Holdout:{" "}
+                      <span className="text-[#edf1f7]">
+                        {shortEventName(holdoutBacktest.holdoutEvent)}
+                      </span>
+                      , {holdoutBacktest.holdoutDuels} duels
+                    </div>
+                    {holdoutBacktest.skippedLaterEvents &&
+                      holdoutBacktest.skippedLaterEvents.length > 0 && (
+                        <div className="text-[#828b9c]">
+                          Skipped later stage(s) with &lt;5 duels:{" "}
+                          {holdoutBacktest.skippedLaterEvents
+                            .map(shortEventName)
+                            .join(", ")}
+                        </div>
+                      )}
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2">
+                    <div className="rounded border border-[#20242e] bg-[#111318] p-2">
+                      <div className="text-[10px] text-[#9aa3b2]">
+                        Train-Only Optimizer
+                      </div>
+                      <div className="mt-0.5 font-mono text-base font-bold text-[#10b981]">
+                        {holdoutBacktest.optimizedCorridorOccludedPct}%
+                      </div>
+                      <div className="font-mono text-[10px] text-[#828b9c]">
+                        Rays {holdoutBacktest.holdoutRaysHit}/
+                        {holdoutBacktest.holdoutRaysTotal}
+                      </div>
+                    </div>
+                    <div className="rounded border border-[#20242e] bg-[#111318] p-2">
+                      <div className="text-[10px] text-[#9aa3b2]">
+                        Midpoint Baseline
+                      </div>
+                      <div className="mt-0.5 font-mono text-base font-bold text-[#d0d6e0]">
+                        {holdoutBacktest.baselineCorridorOccludedPct}%
+                      </div>
+                      <div className="font-mono text-[10px] text-[#828b9c]">
+                        Rays {holdoutBacktest.baselineRaysHit}/
+                        {holdoutBacktest.holdoutRaysTotal}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[10px]">
+                    <span
+                      className={`rounded border px-1.5 py-0.5 font-semibold ${
+                        holdoutBacktest.corridorDeltaPct > 0
+                          ? "border-[#10b981]/40 bg-[#10b981]/10 text-[#34d399]"
+                          : holdoutBacktest.corridorDeltaPct < 0
+                            ? "border-[#f43f5e]/40 bg-[#f43f5e]/10 text-[#fb7185]"
+                            : "border-[#20242e] bg-[#181b22] text-[#9aa3b2]"
+                      }`}
+                    >
+                      Delta {holdoutBacktest.corridorDeltaPct > 0 ? "+" : ""}
+                      {holdoutBacktest.corridorDeltaPct} pts
+                    </span>
+                    {holdoutBacktest.holdoutWindowMatchPct !== null && (
+                      <span className="text-[#9aa3b2]">
+                        18s window match: {holdoutBacktest.holdoutWindowMatchPct}%
+                      </span>
+                    )}
+                  </div>
+
+                  {holdoutBacktest.optimizedCorridorOccludedPct === 0 &&
+                    holdoutBacktest.baselineCorridorOccludedPct === 0 && (
+                      <p className="rounded border border-[#f59e0b]/35 bg-[#f59e0b]/10 px-2 py-1.5 text-[10px] leading-relaxed text-[#fbbf24]">
+                        Primary Op shifted site in holdout stage; compare 2-Pin
+                        plan or inspect Shift tab.
+                      </p>
+                    )}
+
+                  {onApplyBacktestPins && (
+                    <button
+                      type="button"
+                      data-testid="load-train-pins-btn"
+                      onClick={() =>
+                        onApplyBacktestPins(holdoutBacktest.optimizedPins)
+                      }
+                      className="w-full rounded border border-[#10b981]/40 bg-[#10b981]/10 px-2.5 py-1.5 text-[11px] font-semibold text-[#34d399] transition hover:bg-[#10b981]/20"
+                    >
+                      Load Train Pin(s) on Map
+                    </button>
+                  )}
+                </>
+              )}
             </div>
 
             {/* Per-Anchor Impact */}
