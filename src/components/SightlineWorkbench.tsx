@@ -1128,7 +1128,9 @@ export function SightlineWorkbench({
                     {counterSim.totalCorridorOccludedPct}%
                   </div>
                   <div className="font-mono text-[10px] text-[#34d399]">
-                    smoke corridors · est. {counterSim.historicalEngagementsDenied} duels (94% cap)
+                    {counterSim.duelRaysEvaluatedTotal > 0
+                      ? `smoke corridors · ${counterSim.duelRaysHitTotal}/${counterSim.duelRaysEvaluatedTotal} duel lines`
+                      : "smoke corridors · 94% cap"}
                   </div>
                 </>
               )}

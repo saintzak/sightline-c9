@@ -42,6 +42,8 @@ export const AGGREGATE_THRESHOLDS = {
   minHeatmapSamples: 20,
   minSetupRounds: 3,
   minAnchorDuels: 2,
+  minBinDuels: 3,
+  minQuartileDuels: 4,
 } as const;
 
 export const SNAPSHOT_SIDES = ["attack", "defense", "all"] as const;

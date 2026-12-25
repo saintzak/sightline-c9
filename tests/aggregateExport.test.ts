@@ -4,6 +4,7 @@ import {
   buildAggregateProfile,
   decodeHeatmapValues,
   encodeHeatmapValues,
+  findLowCountBins,
   snapshotKey,
 } from "@/data/grid/aggregateExport";
 import { analyzeSnapshot } from "@/domain/engines/snapshotAnalysis";
@@ -90,7 +91,26 @@ describe("aggregate export (non-reconstructable snapshots)", () => {
       expect(snap.signatureSetups.every((s) => s.sampleEvents.length === 0)).toBe(true);
       expect(snap.signatureSetups.every((s) => s.roundCount >= AGGREGATE_THRESHOLDS.minSetupRounds)).toBe(true);
       expect(snap.operatorProfile.anchors.every((a) => a.duelCount >= AGGREGATE_THRESHOLDS.minAnchorDuels)).toBe(true);
+      for (const anchor of snap.operatorProfile.anchors) {
+        if (anchor.duelCount < AGGREGATE_THRESHOLDS.minQuartileDuels) {
+          expect(anchor.p25PeekSec).toBeUndefined();
+          expect(anchor.p75PeekSec).toBeUndefined();
+        }
+        for (const bin of anchor.duelAngleBins ?? []) {
+          expect(bin.count).toBeGreaterThanOrEqual(AGGREGATE_THRESHOLDS.minBinDuels);
+          expect(bin.angleDeg % 30).toBe(0);
+          expect(bin.angleDeg).toBeGreaterThanOrEqual(0);
+          expect(bin.angleDeg).toBeLessThan(360);
+          expect(Math.abs(Math.round(bin.medianDist * 100) - bin.medianDist * 100)).toBeLessThan(1e-6);
+        }
+      }
     }
+    expect(findLowCountBins(profile)).toBe(0);
+    expect(
+      findLowCountBins({
+        snapshots: { "all|all": { operatorProfile: { anchors: [{ duelAngleBins: [{ angleDeg: 0, count: 2, medianDist: 0.1 }] }] } } },
+      })
+    ).toBe(1);
   });
 
   it("drops the density grid when the slice has too few casts", () => {

@@ -5,7 +5,11 @@ import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } 
 import path from "node:path";
 import type { SeriesTelemetry, TacticalMapBlueprint } from "../src/domain/types.ts";
 import type { SeriesCatalogEntry } from "../src/domain/seriesSources.ts";
-import { buildAggregateProfile, findEventRecordKeys } from "../src/data/grid/aggregateExport.ts";
+import {
+  buildAggregateProfile,
+  findEventRecordKeys,
+  findLowCountBins,
+} from "../src/data/grid/aggregateExport.ts";
 
 const GRID_DIR = path.resolve(process.env.SIGHTLINE_DATA_DIR ?? ".grid-cache");
 const OUT_DIR = path.resolve(process.env.SIGHTLINE_AGGREGATE_DIR ?? path.join("src", "data", "aggregates"));
@@ -75,6 +79,8 @@ function main(): void {
     }
     const leaked = findEventRecordKeys(profile);
     if (leaked.length > 0) throw new Error(`${row.seriesId}: per-event fields in output: ${leaked.join(", ")}`);
+    const lowBins = findLowCountBins(profile);
+    if (lowBins > 0) throw new Error(`${row.seriesId}: ${lowBins} duelAngleBins below MIN_BIN_DUELS`);
     writeFileSync(path.join(OUT_DIR, "profiles", path.basename(row.file)), JSON.stringify(profile));
     exported.push({ ...entry, file: path.basename(row.file) });
     maps.add(row.mapId);

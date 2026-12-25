@@ -100,6 +100,19 @@ function toSnapshot(result: ScoutAnalysisResult): AggregateSnapshot {
         .map((a) => {
           const copy: Partial<typeof a> = { ...a };
           delete copy.sightline;
+          if (a.duelCount < AGGREGATE_THRESHOLDS.minQuartileDuels) {
+            delete copy.p25PeekSec;
+            delete copy.p75PeekSec;
+          }
+          if (Array.isArray(copy.duelAngleBins)) {
+            copy.duelAngleBins = copy.duelAngleBins
+              .filter((b) => b.count >= AGGREGATE_THRESHOLDS.minBinDuels)
+              .map((b) => ({
+                angleDeg: (((Math.round(b.angleDeg / 30) * 30) % 360) + 360) % 360,
+                count: b.count,
+                medianDist: Math.round(b.medianDist * 100) / 100,
+              }));
+          }
           return copy as Omit<typeof a, "sightline">;
         }),
     },
@@ -130,4 +143,30 @@ export function findEventRecordKeys(value: unknown, found = new Set<string>()): 
     }
   }
   return [...found].sort();
+}
+
+/** Defence in depth: counts any exported duelAngleBins entry with count below MIN_BIN_DUELS. */
+export function findLowCountBins(value: unknown): number {
+  let count = 0;
+  if (Array.isArray(value)) {
+    for (const item of value) count += findLowCountBins(item);
+  } else if (value && typeof value === "object") {
+    for (const [key, child] of Object.entries(value)) {
+      if (key === "duelAngleBins" && Array.isArray(child)) {
+        for (const bin of child) {
+          if (
+            bin &&
+            typeof bin === "object" &&
+            typeof (bin as { count?: unknown }).count === "number" &&
+            (bin as { count: number }).count < AGGREGATE_THRESHOLDS.minBinDuels
+          ) {
+            count += 1;
+          }
+        }
+      } else {
+        count += findLowCountBins(child);
+      }
+    }
+  }
+  return count;
 }
