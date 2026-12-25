@@ -9,7 +9,7 @@
   --border-strong: #2d3342;
   --text-primary: #edf1f7;
   --text-secondary: #9aa3b2;
-  --text-muted: #6b7485;
+  --text-muted: #828b9c;
   --accent-c9: #00aeef;
   --accent-c9-dim: rgba(0, 174, 239, 0.14);
   --threat-amber: #f59e0b;
@@ -23,6 +23,7 @@
     background-color: var(--bg-canvas);
     color: var(--text-primary);
     font-family: var(--font-space-grotesk), system-ui, -apple-system, sans-serif;
+    font-variant-numeric: tabular-nums;
     -webkit-font-smoothing: antialiased;
     color-scheme: dark;
     caret-color: #00aeef;

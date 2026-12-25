@@ -157,10 +157,10 @@ describe("coach scouting report", () => {
     expect(report.warnings.some((w) => /duel/i.test(w))).toBe(duelWarning);
   });
 
-  it("does not quote a predictability index when there are no Operator duels", () => {
+  it("does not quote a position concentration score when there are no Operator duels", () => {
     const { report, analysis } = reportFor({ ...DEFAULT_SCOUT_FILTER, side: "attack", economy: "eco" });
     expect(analysis.operatorProfile.totalDuels).toBe(0);
-    expect(report.markdown).not.toMatch(/predictability/i);
+    expect(report.markdown).not.toMatch(/position concentration|predictability/i);
   });
 
   it("uses one definition per counter metric in the report", () => {

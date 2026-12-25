@@ -465,3 +465,28 @@ export function runStageHoldoutBacktest(
     baselineWindowMatchPct: weightedWindowMatchPct(holdoutAnchors, baselinePins),
   };
 }
+
+export interface HoldoutComparison {
+  tone: "better" | "worse" | "neutral";
+  text: string;
+}
+
+/**
+ * Words the holdout result without overclaiming: a difference is only called out when the
+ * duel-line count and the weighted corridor share both move in the same direction.
+ */
+export function describeHoldoutComparison(result: {
+  holdoutRaysHit: number;
+  baselineRaysHit: number;
+  corridorDeltaPct: number;
+}): HoldoutComparison {
+  const lineDelta = result.holdoutRaysHit - result.baselineRaysHit;
+  if (lineDelta === 0 || Math.sign(lineDelta) !== Math.sign(result.corridorDeltaPct)) {
+    return { tone: "neutral", text: "No clear difference from the baseline" };
+  }
+  const count = Math.abs(lineDelta);
+  const lines = count === 1 ? "duel line" : "duel lines";
+  return lineDelta > 0
+    ? { tone: "better", text: `Cuts ${count} more ${lines} than the baseline` }
+    : { tone: "worse", text: `Cuts ${count} fewer ${lines} than the baseline` };
+}

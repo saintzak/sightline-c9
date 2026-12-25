@@ -54,6 +54,8 @@ describe("match prep game plan", () => {
     expect(plan.attackCalls.some((c) => c.detail.includes("Conditioning early fakes"))).toBe(false);
     expect(plan.attackCalls.every((c) => c.targetSeriesId === g2.entry.seriesId)).toBe(true);
     expect(plan.attackCalls[0]?.targetAnchorId).toBeTruthy();
+    expect(plan.attackCalls[0]?.placeSmoke).toBe(true);
+    expect(plan.defenseCalls.some((c) => c.placeSmoke)).toBe(false);
     expect(plan.defenseCalls[0]?.targetSeriesId).toBe(c9.entry.seriesId);
   });
 });

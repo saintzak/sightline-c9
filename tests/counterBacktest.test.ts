@@ -4,7 +4,10 @@ import g2HavenProfile from "@/data/aggregates/profiles/grid_g2-esports_haven.jso
 import cloud9LotusProfile from "@/data/aggregates/profiles/grid_cloud9-gc_lotus.json";
 import havenMap from "@/data/aggregates/maps/haven.json";
 import lotusMap from "@/data/aggregates/maps/lotus.json";
-import { runStageHoldoutBacktest } from "@/domain/engines/counterBacktest";
+import {
+  describeHoldoutComparison,
+  runStageHoldoutBacktest,
+} from "@/domain/engines/counterBacktest";
 import type { AggregateProfile, LoadedSeries, SeriesCatalogEntry } from "@/domain/seriesSources";
 import type {
   OperatorDuel,
@@ -245,5 +248,28 @@ describe("runStageHoldoutBacktest", () => {
     expect(result.baselinePins).toBeDefined();
     expect(result.baselinePins!.length).toBeLessThanOrEqual(2);
     expect(result.baselinePins!.length).toBe(result.optimizedPins.length);
+  });
+});
+
+describe("holdout comparison wording", () => {
+  it("claims no gain when both smokes cut the same number of duel lines", () => {
+    expect(
+      describeHoldoutComparison({ holdoutRaysHit: 4, baselineRaysHit: 4, corridorDeltaPct: 0.7 })
+    ).toEqual({ tone: "neutral", text: "No clear difference from the baseline" });
+  });
+
+  it("claims no gain when duel lines and corridor share disagree", () => {
+    expect(
+      describeHoldoutComparison({ holdoutRaysHit: 5, baselineRaysHit: 4, corridorDeltaPct: -0.4 }).tone
+    ).toBe("neutral");
+  });
+
+  it("reports wins and losses in duel lines", () => {
+    expect(
+      describeHoldoutComparison({ holdoutRaysHit: 5, baselineRaysHit: 4, corridorDeltaPct: 3 })
+    ).toEqual({ tone: "better", text: "Cuts 1 more duel line than the baseline" });
+    expect(
+      describeHoldoutComparison({ holdoutRaysHit: 1, baselineRaysHit: 4, corridorDeltaPct: -9 })
+    ).toEqual({ tone: "worse", text: "Cuts 3 fewer duel lines than the baseline" });
   });
 });

@@ -29,7 +29,7 @@ import {
   resolveFeaturedProfiles,
   type FeaturedProfilePreset,
 } from "@/domain/featuredProfiles";
-import { getMapBlueprint } from "@/domain/maps/blueprints";
+import { findNearestCallout, getMapBlueprint } from "@/domain/maps/blueprints";
 import { DEFAULT_SCOUT_FILTER } from "@/domain/engines/scoutPipeline";
 import {
   findOptimalSmokePin,
@@ -52,6 +52,7 @@ import {
   simulateCounterStrats,
 } from "@/domain/engines/counterStrat";
 import {
+  MapLegend,
   TacticalCanvas,
   type CanvasLayerVisibility,
   type CanvasToolMode,
@@ -163,6 +164,8 @@ export function SightlineWorkbench({
   );
   const [selectedSetupId, setSelectedSetupId] = useState<string | null>(null);
   const [selectedAnchorId, setSelectedAnchorId] = useState<string | null>(null);
+  // Anchor a Match Prep call asked to smoke; the pin is placed once that profile is on screen.
+  const [pendingSmokeAnchorId, setPendingSmokeAnchorId] = useState<string | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
   const [showBriefing, setShowBriefing] = useState(false);
   const [briefingInitialMode, setBriefingInitialMode] = useState<"single" | "matchprep">("single");
@@ -475,12 +478,10 @@ export function SightlineWorkbench({
       if (bundles[call.targetSeriesId]) {
         setShownSeriesId(call.targetSeriesId);
       }
-      setFilter((prev) => ({
-        ...prev,
-        side: call.targetSide ?? "defense",
-        event: "all",
-      }));
+      // Match Prep reads the default slice, so show that slice: other filters could hide the target.
+      setFilter({ ...DEFAULT_SCOUT_FILTER, side: call.targetSide ?? "defense" });
       setCounterPins([]);
+      setPendingSmokeAnchorId(call.placeSmoke ? call.targetAnchorId ?? null : null);
       setSelectedSetupId(null);
       setSelectedAnchorId(call.targetAnchorId ?? null);
       setActiveTab(call.targetAnchorId ? "counter" : "utility");
@@ -488,6 +489,17 @@ export function SightlineWorkbench({
     },
     [bundles]
   );
+
+  useEffect(() => {
+    if (!pendingSmokeAnchorId || !analysis || shownSeriesId !== activeSeriesId) return;
+    const anchor = analysis.operatorProfile.anchors.find((a) => a.id === pendingSmokeAnchorId);
+    if (anchor) {
+      setCounterPins([
+        findOptimalSmokePin(anchor, blueprint, PIN_RADIUS_BY_KIND.smoke, undefined, "crossing"),
+      ]);
+    }
+    setPendingSmokeAnchorId(null);
+  }, [pendingSmokeAnchorId, analysis, blueprint, shownSeriesId, activeSeriesId]);
 
   const handleAutoCounter = useCallback(() => {
     if (!analysis) return;
@@ -575,11 +587,11 @@ export function SightlineWorkbench({
                 <h1 className="text-sm font-bold tracking-tight text-[#edf1f7]">
                   SIGHTLINE
                 </h1>
-                <span className="whitespace-nowrap rounded border border-[#00aeef]/35 bg-[#00aeef]/10 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[#00aeef]">
+                <span className="whitespace-nowrap rounded border border-[#00aeef]/35 bg-[#00aeef]/10 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-[#00aeef]">
                   VAL / GC
                 </span>
               </div>
-              <p className="hidden text-[10px] text-[#9aa3b2] sm:block">
+              <p className="hidden text-[11px] text-[#9aa3b2] sm:block">
                 VALORANT Scouting
               </p>
             </div>
@@ -610,12 +622,12 @@ export function SightlineWorkbench({
               <CaretDown
                 size={12}
                 weight="bold"
-                className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-[#6b7485]"
+                className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-[#828b9c]"
               />
             </div>
             {isLoadingSeries && (
               <span
-                className="whitespace-nowrap font-mono text-[10px] text-[#9aa3b2]"
+                className="whitespace-nowrap text-[11px] text-[#9aa3b2]"
                 role="status"
               >
                 loading...
@@ -623,7 +635,7 @@ export function SightlineWorkbench({
             )}
             {loadError && (
               <span
-                className="whitespace-nowrap font-mono text-[10px] text-[#f87171]"
+                className="whitespace-nowrap font-mono text-[11px] text-[#f87171]"
                 role="alert"
               >
                 {loadError}
@@ -675,7 +687,7 @@ export function SightlineWorkbench({
             className="relative border-t border-[#1c202a] bg-[#0a0b0e]/90"
           >
             <div className="mx-auto flex max-w-[1600px] flex-nowrap items-center gap-1.5 overflow-x-auto px-4 py-1.5 pr-10 lg:pr-4">
-              <span className="shrink-0 whitespace-nowrap font-mono text-[10px] font-semibold uppercase tracking-wider text-[#6b7485]">
+              <span className="shrink-0 whitespace-nowrap font-mono text-[11px] font-semibold uppercase tracking-wider text-[#828b9c]">
                 Quick Scout
               </span>
               {featuredPresets.map((preset) => {
@@ -693,7 +705,7 @@ export function SightlineWorkbench({
                     }`}
                   >
                     <span>{preset.shortLabel}</span>
-                    <span className="font-mono text-[9px] text-[#9aa3b2]">
+                    <span className="font-mono text-[11px] text-[#9aa3b2]">
                       {preset.tag}
                     </span>
                   </button>
@@ -708,18 +720,18 @@ export function SightlineWorkbench({
         )}
       </header>
 
-      {/* Main Coach Workbench Grid (2-col on 1024-1279px so canvas >= 520px, 3-col on xl+) */}
+      {/* Workbench grid: 1 column, then map + analysis with filters below (1024-1279px), then 3 columns (xl+) */}
       <main
         data-loaded-series={shownSeriesId}
-        className="no-print mx-auto grid w-full max-w-[1600px] flex-1 grid-cols-1 gap-3.5 p-3.5 lg:grid-cols-[minmax(0,1fr)_350px] xl:grid-cols-[250px_minmax(0,1fr)_360px]"
+        className="no-print mx-auto grid w-full max-w-[1600px] flex-1 grid-cols-1 gap-3.5 p-3.5 lg:grid-cols-[minmax(0,1fr)_350px] lg:grid-rows-[auto_1fr] xl:grid-cols-[250px_minmax(0,1fr)_360px] xl:grid-rows-none"
       >
         {/* Left Control Rail: Tactical Filters + Counter Tool + Flat Layers */}
-        <section className="order-2 space-y-3 rounded-md border border-[#20242e] bg-[#111318] p-3 lg:order-1 lg:col-span-2 lg:grid lg:grid-cols-[230px_minmax(0,1fr)_220px] lg:items-start lg:gap-3 lg:space-y-0 xl:order-1 xl:col-span-1 xl:block xl:space-y-3">
+        <section className="order-2 space-y-3 rounded-md border border-[#20242e] bg-[#111318] p-3 lg:col-start-1 lg:row-start-2 lg:grid lg:grid-cols-2 lg:content-start lg:items-start lg:gap-x-5 lg:gap-y-4 lg:space-y-0 xl:row-start-1 xl:block xl:space-y-3">
           {/* Match Context Strip */}
           <div className="rounded border border-[#20242e] bg-[#0c0e13] p-2.5">
-            <div className="flex items-center justify-between gap-1 font-mono text-[10px] text-[#00aeef]">
-              <span className="truncate">{meta.circuit.toUpperCase()}</span>
-              <div className="flex shrink-0 items-center gap-1">
+            <div className="flex flex-wrap items-center justify-between gap-1 text-[11px]">
+              <span className="text-[#9aa3b2]">{meta.circuit}</span>
+              <div className="flex shrink-0 items-center gap-1 font-mono">
                 {isSelfScout && (
                   <span className="rounded border border-[#00aeef]/45 bg-[#00aeef]/12 px-1 text-[#38bdf8]">
                     SELF-SCOUT
@@ -752,14 +764,14 @@ export function SightlineWorkbench({
             </div>
             <div className="mt-1 text-sm font-bold text-[#edf1f7]">
               {meta.teamName}{" "}
-              <span className="font-normal text-[#6b7485]">vs</span>{" "}
+              <span className="font-normal text-[#828b9c]">vs</span>{" "}
               {meta.opponentName}
             </div>
-            <div className="mt-0.5 font-mono text-[10px] text-[#9aa3b2]">
+            <div className="mt-0.5 text-[11px] text-[#9aa3b2]">
               {renderSeriesRefTokens(meta.gridSeriesRef)}
             </div>
             <div
-              className="mt-0.5 truncate font-mono text-[10px] text-[#828b9c]"
+              className="mt-0.5 truncate text-[11px] text-[#828b9c]"
               title={meta.tournament}
             >
               {blueprint.name} · patch {meta.patch}
@@ -769,7 +781,7 @@ export function SightlineWorkbench({
             </div>
           </div>
 
-          <div className="space-y-3 lg:grid lg:grid-cols-2 lg:gap-3 lg:space-y-0 xl:block xl:space-y-3">
+          <div className="space-y-3 lg:contents xl:block xl:space-y-3">
           <div className="space-y-3">
           {/* Side Filter */}
           <div className="space-y-1">
@@ -826,7 +838,7 @@ export function SightlineWorkbench({
               <CaretDown
                 size={12}
                 weight="bold"
-                className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-[#6b7485]"
+                className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-[#828b9c]"
               />
             </div>
           </div>
@@ -863,11 +875,11 @@ export function SightlineWorkbench({
                 <CaretDown
                   size={12}
                   weight="bold"
-                  className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-[#6b7485]"
+                  className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-[#828b9c]"
                 />
               </div>
               {isSnapshot && periodActive ? (
-                <p className="font-mono text-[10px] text-[#828b9c]">
+                <p className="text-[11px] text-[#828b9c]">
                   Period slices cover all economies in aggregate mode.
                 </p>
               ) : null}
@@ -877,7 +889,7 @@ export function SightlineWorkbench({
           {/* Agent & Utility Category (hidden in snapshot mode to keep Map Layers above fold) */}
           {isSnapshot ? (
             <p
-              className="font-mono text-[10px] text-[#6b7485]"
+              className="text-[11px] text-[#828b9c]"
               title="Run npm run ingest locally against the GRID starter pack to enable agent, utility category, and round-clock filters."
             >
               Agent, utility &amp; clock filters need local replay data.
@@ -910,7 +922,7 @@ export function SightlineWorkbench({
                   <CaretDown
                     size={11}
                     weight="bold"
-                    className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-[#6b7485]"
+                    className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-[#828b9c]"
                   />
                 </div>
               </div>
@@ -944,7 +956,7 @@ export function SightlineWorkbench({
                   <CaretDown
                     size={11}
                     weight="bold"
-                    className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-[#6b7485]"
+                    className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-[#828b9c]"
                   />
                 </div>
               </div>
@@ -955,21 +967,9 @@ export function SightlineWorkbench({
 
           {/* Counter-Strat Sandbox Tools */}
           <div className="space-y-1.5 border-t border-[#20242e] pt-2.5 lg:border-t-0 lg:pt-0 xl:border-t xl:pt-2.5">
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-[#9aa3b2]">
-                Counter tool
-              </span>
-              <button
-                type="button"
-                data-testid="auto-pin-button"
-                onClick={handleAutoCounter}
-                disabled={analysis.operatorProfile.anchors.length === 0}
-                className="flex items-center gap-1 font-mono text-[10px] text-[#34d399] hover:underline disabled:cursor-not-allowed disabled:opacity-40"
-              >
-                <Target size={12} weight="bold" />
-                Auto-smoke
-              </button>
-            </div>
+            <span className="block text-[11px] font-semibold uppercase tracking-wider text-[#9aa3b2]">
+              Counter tool
+            </span>
             <div className="grid grid-cols-2 gap-1.5">
               {(
                 [
@@ -1004,10 +1004,10 @@ export function SightlineWorkbench({
 
           {/* Flat Map Layer Rows */}
           <div className="space-y-0.5 border-t border-[#20242e] pt-2.5 lg:border-t-0 lg:pt-0 xl:border-t xl:pt-2.5">
-            <div className="mb-1 flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-[#9aa3b2]">
-              <span>Layers</span>
-              <span className="font-mono text-[10px] font-normal text-[#6b7485]">
-                keys 1-5
+            <div className="mb-1 flex items-center justify-between text-[11px] font-semibold text-[#9aa3b2]">
+              <span className="uppercase tracking-wider">Layers</span>
+              <span className="font-normal text-[#828b9c]">
+                Keys 1-5
               </span>
             </div>
             {(
@@ -1015,31 +1015,31 @@ export function SightlineWorkbench({
                 {
                   key: "blueprint",
                   label: "Map Floor & Walls",
-                  hint: "Learned floor contour and wall segments",
+                  hint: "Floor plan learned from player positions",
                   hot: "1",
                 },
                 {
                   key: "heatmap",
                   label: "Utility Density",
-                  hint: "2D Gaussian Kernel Density Estimation heatmap",
+                  hint: "Where abilities were cast most often",
                   hot: "2",
                 },
                 {
                   key: "utilityVectors",
-                  label: "Utility Trajectories",
-                  hint: "Per-cast ability vectors (local GRID & demo modes)",
+                  label: "Utility Paths",
+                  hint: "One line per cast (needs local replay data)",
                   hot: "3",
                 },
                 {
                   key: "operatorCones",
-                  label: "Sniper Sightlines",
-                  hint: "Wall-occluded raycast Operator visibility cones",
+                  label: "Operator Duel Lines",
+                  hint: "Operator positions and the directions they fought in",
                   hot: "4",
                 },
                 {
                   key: "counterPins",
                   label: "Counter Pins",
-                  hint: "Hypothetical counter-smoke, flash, and recon pins",
+                  hint: "Smokes, flashes and recon you placed",
                   hot: "5",
                 },
               ] as const
@@ -1055,7 +1055,7 @@ export function SightlineWorkbench({
                   }
                   className={`flex items-center justify-between rounded px-2 py-1 text-xs transition ${
                     disabled
-                      ? "cursor-not-allowed text-[#6b7485] opacity-50"
+                      ? "cursor-not-allowed text-[#828b9c] opacity-50"
                       : "cursor-pointer text-[#d0d6e0] hover:bg-white/[0.04]"
                   }`}
                 >
@@ -1076,11 +1076,11 @@ export function SightlineWorkbench({
                     <span>{layer.label}</span>
                   </span>
                   {disabled ? (
-                    <span className="rounded bg-[#181b22] px-1.5 py-0.5 font-mono text-[9px] text-[#6b7485]">
+                    <span className="rounded bg-[#181b22] px-1.5 py-0.5 font-mono text-[11px] text-[#828b9c]">
                       local
                     </span>
                   ) : (
-                    <kbd className="font-mono text-[10px] text-[#6b7485]">
+                    <kbd className="text-[11px] text-[#828b9c]">
                       {layer.hot}
                     </kbd>
                   )}
@@ -1091,7 +1091,7 @@ export function SightlineWorkbench({
         </section>
 
         {/* Center Stage: Unified Telemetry Strip + 2D Blueprint Canvas + Takeaways */}
-        <section className="order-1 flex flex-col gap-2.5 lg:order-2 xl:order-2">
+        <section className="order-1 flex min-w-0 flex-col gap-2.5 lg:col-start-1 lg:row-start-1 xl:col-start-2">
           {/* Unified 4-Column Hairline-Divided Telemetry Strip */}
           <div className="grid grid-cols-2 divide-x divide-y divide-[#20242e] overflow-hidden rounded-md border border-[#20242e] bg-[#111318] sm:grid-cols-4 sm:divide-y-0">
             <div className="px-3 py-2">
@@ -1100,8 +1100,8 @@ export function SightlineWorkbench({
                 {analysis.matchedRounds}/{analysis.totalRounds}{" "}
                 <span className="text-xs font-normal text-[#828b9c]">rds</span>
               </div>
-              <div className="font-mono text-[10px] text-[#828b9c]">
-                {analysis.matchedWinRatePct}% {meta.teamName} win rate
+              <div className="text-[11px] text-[#828b9c]">
+                {analysis.matchedWinRatePct}% round win rate
                 {analysis.matchedRounds > 0 && analysis.matchedRounds < REPORT_THRESHOLDS.smallSampleRounds ? (
                   <span className="ml-1 text-[#fbbf24]">· small sample</span>
                 ) : null}
@@ -1113,7 +1113,7 @@ export function SightlineWorkbench({
               <div className="mt-0.5 font-mono text-lg font-bold text-[#edf1f7]">
                 {analysis.heatmap.sampleCount}
               </div>
-              <div className="font-mono text-[10px] text-[#828b9c]">
+              <div className="text-[11px] text-[#828b9c]">
                 {analysis.signatureSetups.length} repeated setups
               </div>
             </div>
@@ -1130,7 +1130,7 @@ export function SightlineWorkbench({
                   <div className="mt-0.5 font-mono text-lg font-bold text-[#9aa3b2]">
                     -
                   </div>
-                  <div className="font-mono text-[10px] text-[#fbbf24]">
+                  <div className="font-mono text-[11px] text-[#fbbf24]">
                     {analysis.operatorProfile.totalDuels} duels (low n){" "}
                     <span className="text-[#828b9c]">
                       · {analysis.operatorProfile.opBuyRatePct}% Op in hand
@@ -1140,13 +1140,11 @@ export function SightlineWorkbench({
               ) : (
                 <>
                   <div
-                    className={`mt-0.5 font-mono text-lg font-bold ${
-                      isSelfScout ? "text-[#edf1f7]" : "text-[#f43f5e]"
-                    }`}
+                    className="mt-0.5 font-mono text-lg font-bold text-[#edf1f7]"
                   >
                     {analysis.operatorProfile.overallFirstKillPct}%
                   </div>
-                  <div className="font-mono text-[10px] text-[#828b9c]">
+                  <div className="text-[11px] text-[#828b9c]">
                     {analysis.operatorProfile.totalDuels} duels · {analysis.operatorProfile.opBuyRatePct}% Op in hand
                   </div>
                 </>
@@ -1155,12 +1153,12 @@ export function SightlineWorkbench({
 
             <div className="px-3 py-2">
               <div className="flex items-center justify-between gap-2 text-[11px] text-[#9aa3b2]">
-                <span>Op Counter-Smoke</span>
+                <span>{counterPins.length > 0 ? "Op Corridors Smoked" : "Op Counter-Smoke"}</span>
                 {counterPins.length > 0 && (
                   <button
                     type="button"
                     onClick={() => setCounterPins([])}
-                    className="font-mono text-[10px] text-[#828b9c] hover:text-[#edf1f7]"
+                    className="text-[11px] text-[#828b9c] hover:text-[#edf1f7]"
                   >
                     Clear
                   </button>
@@ -1176,10 +1174,10 @@ export function SightlineWorkbench({
                     className="flex items-center gap-1.5 whitespace-nowrap rounded border border-[#10b981]/55 bg-[#10b981]/14 px-2.5 py-1 text-xs font-semibold text-[#34d399] transition hover:bg-[#10b981]/24 disabled:cursor-not-allowed disabled:opacity-40"
                   >
                     <Target size={13} weight="bold" />
-                    <span>Auto-Counter Op</span>
+                    <span>Auto-Counter</span>
                   </button>
-                  <div className="font-mono text-[10px] text-[#828b9c]">
-                    Find best crossing smoke
+                  <div className="text-[11px] text-[#828b9c]">
+                    Place a smoke pin
                   </div>
                 </div>
               ) : (
@@ -1187,10 +1185,10 @@ export function SightlineWorkbench({
                   <div className="mt-0.5 font-mono text-lg font-bold text-[#10b981]">
                     {counterSim.totalCorridorOccludedPct}%
                   </div>
-                  <div className="font-mono text-[10px] text-[#34d399]">
+                  <div className="text-[11px] text-[#828b9c]">
                     {counterSim.duelRaysEvaluatedTotal > 0
-                      ? `smoke corridors · ${counterSim.duelRaysHitTotal}/${counterSim.duelRaysEvaluatedTotal} duel lines`
-                      : "smoke corridors · 94% cap"}
+                      ? `${counterSim.duelRaysHitTotal} of ${counterSim.duelRaysEvaluatedTotal} duel lines cut`
+                      : "no angle has 3+ duels"}
                   </div>
                 </>
               )}
@@ -1219,25 +1217,7 @@ export function SightlineWorkbench({
             }}
           />
 
-          {/* Compact Mobile Heatmap Legend directly under canvas */}
-          {isSnapshot && (
-            <div className="flex items-center justify-between rounded border border-[#20242e] bg-[#111318] px-3 py-1.5 font-mono text-[10px] text-[#9aa3b2] sm:hidden">
-              <span className="flex items-center gap-2">
-                <span className="h-2 w-12 rounded-full bg-gradient-to-r from-[#00c6ff] via-[#facc15] to-[#f43f5e]" />
-                REL. DENSITY
-              </span>
-              <span className="flex items-center gap-2">
-                <span className="flex items-center gap-1">
-                  <span className="h-2 w-2 rotate-45 bg-[#f43f5e]" />
-                  DUEL RAY
-                </span>
-                <span className="flex items-center gap-1">
-                  <span className="h-2 w-2 rounded-full bg-[#10b981]" />
-                  CUT
-                </span>
-              </span>
-            </div>
-          )}
+          <MapLegend isSnapshot={isSnapshot} />
 
           {analysis.suppressed ? (
             <div className="rounded-md border border-[#f59e0b]/40 bg-[#f59e0b]/5 px-3 py-2 text-xs text-[#fbbf24]">
@@ -1252,23 +1232,13 @@ export function SightlineWorkbench({
               data-testid="workbench-takeaways"
               className="rounded-md border border-[#20242e] bg-[#111318] px-3.5 py-2.5"
             >
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[#34d399]">
-                  {isSelfScout ? "Self-Scout Takeaways" : "Coach Takeaways"}
-                </span>
-                {isSnapshot && (
-                  <span
-                    className="font-mono text-[10px] text-[#828b9c]"
-                    title="Aggregate snapshot holds densities, setup summaries, and Operator anchors. Run npm run ingest locally for round clock timestamps."
-                  >
-                    Aggregate snapshot
-                  </span>
-                )}
-              </div>
+              <h2 className="text-[11px] font-semibold uppercase tracking-wider text-[#9aa3b2]">
+                {isSelfScout ? "Self-Scout Takeaways" : "Coach Takeaways"}
+              </h2>
               <ul className="mt-1.5 space-y-1 text-xs leading-snug text-[#d0d6e0]">
                 {briefingReport.keyTakeaways.slice(0, 3).map((item, idx) => (
                   <li key={idx} className="flex gap-1.5">
-                    <span className="font-mono text-[#38bdf8]">{idx + 1}.</span>
+                    <span className="font-mono text-[#828b9c]">{idx + 1}.</span>
                     <span>{item}</span>
                   </li>
                 ))}
@@ -1328,6 +1298,7 @@ export function SightlineWorkbench({
           onAutoCounter={handleAutoCounter}
           onTwoSmokePlan={handleTwoSmokePlan}
           onClearPins={() => setCounterPins([])}
+          describePoint={(point) => findNearestCallout(blueprint, point)}
           onSelectStage={(eventName) =>
             setFilter((f) => ({
               ...f,
@@ -1339,7 +1310,7 @@ export function SightlineWorkbench({
       </main>
 
       {/* Compliance & Engineering Footer */}
-      <footer className="no-print border-t border-[#20242e] bg-[#0a0b0e] px-4 py-3 text-[11px] text-[#6b7485]">
+      <footer className="no-print border-t border-[#20242e] bg-[#0a0b0e] px-4 py-3 text-[11px] text-[#828b9c]">
         <div className="mx-auto flex max-w-[1600px] flex-col justify-between gap-2 sm:flex-row sm:items-center">
           <div>
             Sightline · MIT License
