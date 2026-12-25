@@ -1,20 +1,20 @@
 # Sightline
 
-**Stop scrubbing VODs to prep for a VALORANT or Game Changers opponent.** Sightline turns real GRID match telemetry into a Tuesday match plan in under 60 seconds: spot where the enemy Operator holds, drop a crossing counter-smoke timed before early contact, share the exact board state by URL, and export a 3+3 game plan for Discord or print.
+**Stop scrubbing VODs to prep for a VALORANT or Game Changers opponent.** Sightline turns real GRID match telemetry into a match plan: spot where the enemy Operator holds, drop a crossing counter-smoke timed before early contact, share the exact board state by URL, and export a game plan of up to three Attack and three Defense calls for Discord or print.
 
 - **Live Web App:** https://sightline-c9.vercel.app
-- **Demo Video (under 3 min):** https://youtu.be/XWxWvMfWpKE
+- **Demo Video (under 3 min):** https://youtu.be/XWxWvMfWpKE (recorded before Match Prep, share links and the holdout test were added)
 
 ![Sightline crossing counter-smoke optimization on Haven](./docs/screenshots/sightline-hero.jpg)
 
 Built for **Cloud9 x JetBrains: Sky's The Limit Hackathon 2026** (Category 1: VALORANT & Game Changers + Bonus: Best AI-Powered Workflow Story).
 
-## What coaches can do in 60 seconds
+## What coaches can do
 
 1. **Block real Operator crossing angles before early contact:** Hit **Auto-Counter** on the landing screen (or run the **2-Smoke Plan**) to place walkable smokes outside the sniper diamond using quantized historical duel directions (`duelAngleBins`) and early `p25` contact timing. On FlyQuest Red Haven (`A SITE`, `edith`), a single crossing smoke covers `24.5%` of weighted corridors and cuts `7 of 32` mapped duel lines (deploy by `1:25`, before `p25` contact at `T+17.8s`), while the **2-Smoke Plan** raises that to `45.7%` and `17 of 32`. A smoke lasts `18s`, so the workbench also says how little of the peek window it covers: about `18%` of that anchor's peeks.
-2. **Switch from Self-Scout to Match Prep Game Plan:** Sightline lands on **Cloud9 on Haven** in Self-Scout mode (`80` defense / `172` total rounds, `34` symmetric Op duels, `52.9%` Op duel win rate). Open **Coach Briefing -> Match prep** to pair Cloud9 against G2 Esports (or any two teams on the same map) for three Attack calls, three Defense calls, **Copy for Discord**, and **Save Map PNG**.
-3. **Spot habits that survive across tournament stages:** The **Shift** tab ranks tournament events chronologically (`G2 Esports · Haven`: 4 stages) and surfaces **Persistent Anti-Strat Targets** first, flagging setups that repeat across events while marking non-significant rate changes honestly as **No clear shift**.
-4. **Trust the site names and the sample sizes:** All **13 real-data maps** (including Summit) map learned compass zones to verified **A / B / C** site names (`valorant-api.com/v1/maps`). Every rate prints its `k/N` sample count, thin slices (`< 20` rounds / `< 10` duels) raise caution banners, and a note under the setups says that remote or placed abilities sit where the caster stood, because GRID omits their landing points.
+2. **Switch from Self-Scout to Match Prep Game Plan:** Sightline lands on **Cloud9 on Haven** in Self-Scout mode (`80` defense / `172` total rounds, `34` symmetric Op duels, `52.9%` Op duel win rate). Open **Coach Briefing -> Match prep** to pair Cloud9 against G2 Esports (or any two teams on the same map) for up to three Attack and three Defense calls, **Copy for Discord**, and **Save Map PNG**.
+3. **Spot habits that survive across tournament stages:** The **Shift** tab ranks tournament events chronologically (`G2 Esports · Haven`: 4 stages) and compares two of them, by default the latest two with enough rounds. **Persistent Anti-Strat Targets** come first: setups that repeat in both stages, while marking non-significant rate changes honestly as **No clear shift**.
+4. **Trust the site names and the sample sizes:** All **13 real-data maps** (including Summit) map learned compass zones to verified **A / B / C** site names (`valorant-api.com/v1/maps`). Win, duel and setup rates show the rounds or duels behind them, thin slices (`< 20` rounds / `< 10` duels) raise caution banners, and a note under the setups says that remote or placed abilities sit where the caster stood, because GRID omits their landing points.
 5. **Drop one link straight into team chat:** The **Share** button encodes the active team, side, economy, stage, sidebar tab, and all deployed counter pins directly into the URL so analysts and players open the exact same board with zero login.
 
 ## Does the smoke hold up on the next tournament stage?
@@ -34,7 +34,7 @@ On defense with one smoke, the optimizer covers at least half a point more corri
 
 | Layer | Responsibility | Key modules |
 |---|---|---|
-| Spatial engines | 2D Gaussian KDE, DBSCAN setup clusters, raycast visibility, crossing/on-anchor & 2-smoke optimizer, stage holdout backtest, stage stability, 3+3 Match Prep planner | `src/domain/engines/` |
+| Spatial engines | 2D Gaussian KDE, DBSCAN setup clusters, raycast visibility, crossing/on-anchor & 2-smoke optimizer, stage holdout backtest, stage stability, Match Prep planner | `src/domain/engines/` |
 | Map & label pipeline | GRID floor/wall derivation, bounded render smoothing (`<= 1` cell Hausdorff), verified 13-map A/B/C site lookup, collision-free badge layout | `src/data/grid/mapGeometry.ts`, `src/domain/maps/`, `src/domain/render/labelLayout.ts` |
 | Data & license boundary | Four-tier loader (`grid`, `aggregate`, `imported`, `simulated`), Zod-validated JSONL/Series State import (`512 KB` cap), Vercel cache guard | `src/data/gridAdapter.ts`, `src/data/seriesRepository.ts`, `CONTRACT.md` |
 | Workbench UI & export | Next.js 15 App Router, full-state URL sync, interactive HTML5 Canvas, annotated Map PNG export, Discord/Markdown/PDF briefing modal | `src/components/`, `src/domain/urlState.ts` |
@@ -42,7 +42,7 @@ On defense with one smoke, the optimizer covers at least half a point more corri
 ## JetBrains tooling workflow
 
 - **JetBrains WebStorm 2026.3:** Shared Run Configurations (`.idea/runConfigurations/Test_Vitest.xml`, `Dev_Server.xml`), a 4-rule inspection profile (`.idea/inspectionProfiles/Project_Default.xml`), HTTP Client environments (`requests/http-client.env.json` with `local` / `prod`), `requests/local-analytics-api.http` with `client.test(...)` assertions, `requests/grid-central-data.http`, and the built-in JetBrains Air plugin (`Agents` tab).
-- **Junie Lite via WebStorm Air plugin (7 sessions):** Guided by `.junie/guidelines.md` across raycast tests, JSONL validation tests, `selfScoutAnchorAdvice` (`74d0151`), strict adapter validation + `opponentAnchorAdvice` (`57cf394`), the initial smoke optimizer (`57cf394`), **Task 6 (`630162f`)**, which fixed Task 5's `< radius` smoke overlap bug, added `duelAngleBins` crossing scoring, `p25` early deploy timing, `findOptimalSmokePlan`, and consistent verdict wording, and **Task 7 (`2b07ca4`)**, which added the stage holdout backtest. [`AI_SHOWCASE.md`](./AI_SHOWCASE.md) tells the full story with prompt and result screenshots.
+- **Junie Lite via WebStorm Air plugin (7 tasks):** Guided by `.junie/guidelines.md` across raycast tests, JSONL validation tests, `selfScoutAnchorAdvice` (`74d0151`), strict adapter validation + `opponentAnchorAdvice` (`57cf394`), the initial smoke optimizer (`57cf394`), **Task 6 (`630162f`)**, which fixed Task 5's `< radius` smoke overlap bug, added `duelAngleBins` crossing scoring, `p25` early deploy timing, `findOptimalSmokePlan`, and consistent verdict wording, and **Task 7 (`2b07ca4`)**, which added the stage holdout backtest. [`AI_SHOWCASE.md`](./AI_SHOWCASE.md) tells the full story with prompt and result screenshots.
 
 ## Data: what is real and what is estimated
 
@@ -89,7 +89,7 @@ npm run export:aggregates
 
 ```bash
 npm run typecheck
-npm test           # 189 unit, geometry, optimizer, backtest, Match Prep, disclosure, and API tests across 25 files (Vitest 5)
+npm test           # 209 unit, geometry, optimizer, backtest, Match Prep, disclosure, and API tests across 26 files (Vitest 5)
 npm run lint
 npm run build
 npm audit --omit=optional   # 0 vulnerabilities
@@ -112,4 +112,4 @@ Licensed under the [MIT License](./LICENSE).
 
 Sightline is an independent open-source coaching tool and is not endorsed by Riot Games. It does not reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Map layouts are learned from GRID player positions or drawn as original schematics; no Riot artwork is used.
 
-Match data copyright GRID, provided for the Sky's The Limit 2026 hackathon under its data license. The data is not included in this repository.
+Match data copyright GRID, provided for the Sky's The Limit 2026 hackathon under its data license. Raw match data is not included in this repository; it holds only the team aggregates described above.

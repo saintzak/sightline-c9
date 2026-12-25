@@ -35,6 +35,31 @@ export interface SeriesCatalogEntry {
   rounds: number;
 }
 
+/** Short source name for anything that leaves the app: map images, Discord text, Markdown. */
+export const SOURCE_LABELS: Record<SeriesSource, string> = {
+  grid: "GRID match data",
+  aggregate: "GRID team aggregates",
+  imported: "IMPORTED upload (unverified)",
+  simulated: "SIMULATED demo (not real match data)",
+};
+
+export interface CatalogGroup {
+  label: string;
+  entries: SeriesCatalogEntry[];
+}
+
+/** Selector groups. Every entry belongs to exactly one of them. */
+export function groupCatalogBySource(entries: SeriesCatalogEntry[]): CatalogGroup[] {
+  const isReal = (e: SeriesCatalogEntry) => e.source === "grid" || e.source === "aggregate";
+  const groups: CatalogGroup[] = [
+    { label: "Imported (unverified upload)", entries: entries.filter((e) => e.source === "imported") },
+    { label: "Cloud9 · real GRID data", entries: entries.filter((e) => isReal(e) && e.focus === "cloud9") },
+    { label: "Cloud9 opponents · real GRID data", entries: entries.filter((e) => isReal(e) && e.focus !== "cloud9") },
+    { label: "Simulated demo (not real match data)", entries: entries.filter((e) => e.source === "simulated") },
+  ];
+  return groups.filter((g) => g.entries.length > 0);
+}
+
 /** Minimum group sizes below which nothing is exported (small-cell suppression). */
 export const AGGREGATE_THRESHOLDS = {
   minProfileRounds: 40,

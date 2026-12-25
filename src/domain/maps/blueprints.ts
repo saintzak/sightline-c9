@@ -442,9 +442,10 @@ export function isHandDrawnMap(mapId: MapId): mapId is HandDrawnMapId {
   return Object.prototype.hasOwnProperty.call(MAP_BLUEPRINTS, mapId);
 }
 
-/** Hand-drawn schematic for the simulated demo series (Ascent when the id is unknown). */
+/** Hand-drawn schematic. Throws for other maps: analysing a profile on the wrong floor plan is worse than failing. */
 export function getMapBlueprint(mapId: MapId): TacticalMapBlueprint {
-  return isHandDrawnMap(mapId) ? MAP_BLUEPRINTS[mapId] : MAP_BLUEPRINTS.ascent;
+  if (!isHandDrawnMap(mapId)) throw new Error(`No hand-drawn blueprint for map "${mapId}".`);
+  return MAP_BLUEPRINTS[mapId];
 }
 
 export function findNearestCallout(blueprint: TacticalMapBlueprint, point: Vec2): string {

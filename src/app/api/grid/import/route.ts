@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { listSeriesCatalog } from "@/data/seriesRepository";
+import { listSeriesCatalog, loadImportBlueprint } from "@/data/seriesRepository";
 import { parseGridJsonlTelemetry, parseGridSeriesStateSnapshot } from "@/data/gridAdapter";
 import { jsonError, readJsonBody, withApiErrors } from "../../_lib/http";
 
@@ -58,5 +58,12 @@ export const POST = withApiErrors("POST /api/grid/import", async (request: Reque
     });
   }
 
-  return NextResponse.json({ parsedLines: result.parsedLines, series: result.series });
+  const blueprint = loadImportBlueprint(result.series.mapId);
+  if (!blueprint) {
+    return jsonError(400, "This map cannot be shown.", {
+      details: [`mapId: no floor plan for "${result.series.mapId}" is available on this server.`],
+    });
+  }
+
+  return NextResponse.json({ parsedLines: result.parsedLines, series: result.series, blueprint });
 });

@@ -370,9 +370,9 @@ export function simulateCounterStrats(
       : "";
   const peekBasis =
     topAnchor && Number.isFinite(topAnchor.p25PeekSec)
-      ? `early p25 Op peek at T+${topAnchor.p25PeekSec}s`
+      ? `early p25 Op peek at T+${topAnchor.p25PeekSec}s (clock ${formatRoundClock(topAnchor.p25PeekSec!)})`
       : topImpact && topImpact.medianPeekSec !== null
-        ? `median Op peek at T+${topImpact.medianPeekSec}s`
+        ? `median Op peek at T+${topImpact.medianPeekSec}s (clock ${formatRoundClock(topImpact.medianPeekSec)})`
         : "peek timing unavailable";
   const rayNote =
     topImpact && topImpact.duelRaysTotal > 0
@@ -732,8 +732,8 @@ export function generateCoachBriefing(
     if (topSetup) {
       counterBullets.push(
         isSelfScout
-          ? `Your ${topSetup.label} setup repeats around T+${topSetup.medianTimestampSec}s (${topSetup.roundCount}/${matchedRounds} rounds); vary timing or site assignment to reduce opponent counter-prep.`
-          : `Bait or delay ${topSetup.label} around T+${topSetup.medianTimestampSec}s before committing site-hit utility (${topSetup.roundCount}/${matchedRounds} rounds).`
+          ? `Your ${topSetup.label} setup repeats around ${formatRoundClock(topSetup.medianTimestampSec)} (${topSetup.roundCount}/${matchedRounds} rounds); vary timing or site assignment to reduce opponent counter-prep.`
+          : `Bait or delay ${topSetup.label} around ${formatRoundClock(topSetup.medianTimestampSec)} before committing site-hit utility (${topSetup.roundCount}/${matchedRounds} rounds).`
       );
     }
     if (counterBullets.length === 0) {
