@@ -31,7 +31,10 @@ import {
 } from "@/domain/featuredProfiles";
 import { getMapBlueprint } from "@/domain/maps/blueprints";
 import { DEFAULT_SCOUT_FILTER } from "@/domain/engines/scoutPipeline";
-import { findOptimalSmokePin } from "@/domain/engines/counterOptimizer";
+import {
+  findOptimalSmokePin,
+  findOptimalSmokePlan,
+} from "@/domain/engines/counterOptimizer";
 import { analyzeLoadedSeries } from "@/domain/engines/snapshotAnalysis";
 import { computeStageShift } from "@/domain/engines/periodDrift";
 import { buildMatchPrepPlan, findMatchupCandidates } from "@/domain/engines/matchPrep";
@@ -147,6 +150,7 @@ export function SightlineWorkbench({
     counterPins: true,
   });
   const [toolMode, setToolMode] = useState<CanvasToolMode>("inspect");
+  const [counterMode, setCounterMode] = useState<"crossing" | "on-anchor">("crossing");
   const [counterPins, setCounterPins] = useState<CounterPin[]>(() => initialPins ?? []);
   const [activeTab, setActiveTab] = useState<SidebarTab>(
     () => initialTab ?? (initialPins && initialPins.length > 0 ? "counter" : "utility")
@@ -442,11 +446,29 @@ export function SightlineWorkbench({
     const optimalPin = findOptimalSmokePin(
       topAnchor,
       blueprint,
-      PIN_RADIUS_BY_KIND.smoke
+      PIN_RADIUS_BY_KIND.smoke,
+      undefined,
+      counterMode
     );
 
     setCounterPins([optimalPin]);
     setSelectedAnchorId(topAnchor.id);
+    setActiveTab("counter");
+  }, [analysis, blueprint, counterMode]);
+
+  const handleTwoSmokePlan = useCallback(() => {
+    if (!analysis) return;
+    const topAnchor = selectTakeawayAnchor(analysis.operatorProfile.anchors);
+    const plan = findOptimalSmokePlan(
+      analysis.operatorProfile.anchors,
+      blueprint,
+      PIN_RADIUS_BY_KIND.smoke,
+      2
+    );
+    if (plan.length === 0) return;
+
+    setCounterPins(plan);
+    setSelectedAnchorId(topAnchor?.id ?? null);
     setActiveTab("counter");
   }, [analysis, blueprint]);
 
@@ -1106,7 +1128,7 @@ export function SightlineWorkbench({
                     {counterSim.totalCorridorOccludedPct}%
                   </div>
                   <div className="font-mono text-[10px] text-[#34d399]">
-                    smoke only · est. {counterSim.historicalEngagementsDenied} duels (model)
+                    smoke only · est. {counterSim.historicalEngagementsDenied} duels (capped)
                   </div>
                 </>
               )}
@@ -1230,11 +1252,14 @@ export function SightlineWorkbench({
           isSelfScout={Boolean(isSelfScout)}
           isRealData={shownBundle.entry.source === "grid" || shownBundle.entry.source === "aggregate"}
           stageShift={stageShift}
+          counterMode={counterMode}
+          onChangeCounterMode={setCounterMode}
           onChangeTab={setActiveTab}
           onSelectSetup={handleSelectSetup}
           onSelectAnchor={setSelectedAnchorId}
           onRemovePin={handleRemovePin}
           onAutoCounter={handleAutoCounter}
+          onTwoSmokePlan={handleTwoSmokePlan}
           onClearPins={() => setCounterPins([])}
           onSelectStage={(eventName) =>
             setFilter((f) => ({
