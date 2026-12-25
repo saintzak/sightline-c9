@@ -207,6 +207,43 @@ describe("runStageHoldoutBacktest", () => {
     if (result.status !== "evaluated") return;
     expect(result.pinCount).toBe(2);
     expect(result.optimizedPins.length).toBeGreaterThan(0);
+    expect(result.baselinePins).toBeDefined();
+    expect(result.baselinePins!.length).toBeLessThanOrEqual(2);
     expect(result.baselinePin.deployTimeSec).toBe(result.optimizedPins[0]?.deployTimeSec);
+  });
+
+  it("enforces crossing clearance on the midpoint baseline pin", () => {
+    const bundle = seriesBundle(6, 6);
+    const result = runStageHoldoutBacktest(bundle, "defense", { pinCount: 1 });
+    expect(result.status).toBe("evaluated");
+    if (result.status !== "evaluated") return;
+
+    const minClearance = result.smokeRadius + 0.01 - 1e-6;
+    const dist = Math.hypot(result.baselinePin.x - 0.2, result.baselinePin.y - 0.45);
+    expect(dist).toBeGreaterThanOrEqual(minClearance);
+  });
+
+  it("selects the latest qualifying stage on FlyQuest Red Haven and records skipped later stages", () => {
+    const result = runStageHoldoutBacktest(snapshotBundle(flyQuestProfile, havenBlueprint));
+    expect(result.status).toBe("evaluated");
+    if (result.status !== "evaluated") return;
+
+    expect(result.holdoutEvent).toContain("Split 1 2026");
+    expect(result.skippedLaterEvents?.some((ev) => ev.includes("Split 2 2026"))).toBe(true);
+    expect(result.trainDuels).toBeGreaterThanOrEqual(20);
+    expect(result.holdoutDuels).toBeGreaterThanOrEqual(35);
+    expect(result.baselinePins?.length).toBe(result.optimizedPins.length);
+  });
+
+  it("matches baselinePins count to optimizedPins count for 2-pin evaluation on multi-anchor snapshots", () => {
+    const result = runStageHoldoutBacktest(snapshotBundle(flyQuestProfile, havenBlueprint), "defense", {
+      pinCount: 2,
+    });
+    expect(result.status).toBe("evaluated");
+    if (result.status !== "evaluated") return;
+
+    expect(result.baselinePins).toBeDefined();
+    expect(result.baselinePins!.length).toBeLessThanOrEqual(2);
+    expect(result.baselinePins!.length).toBe(result.optimizedPins.length);
   });
 });
