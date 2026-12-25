@@ -27,7 +27,7 @@ export const FEATURED_PROFILES: FeaturedProfilePreset[] = [
   {
     seriesId: "grid:flyquest-red:haven",
     shortLabel: "FlyQuest Red · Haven",
-    tag: "5 stages",
+    tag: "3 stages",
     side: "defense",
     economy: "all",
   },

@@ -1,6 +1,6 @@
 # Contract: Sightline data layer
 
-Updated: 2026-12-03. Owner of code changes: Claude Code (Mode A, see COMPETITION-RULES.md).
+Updated: 2026-12-26. Owner of code changes: Claude Code (Mode A, see COMPETITION-RULES.md).
 
 ## Purpose
 Serve scouting profiles to the workbench and the JSON API from three sources, best first:
@@ -16,32 +16,48 @@ The GRID data license (stl-hackathon-2026-grid-starter, LICENSE.md section 1) co
 | Field | Type | Rules |
 |---|---|---|
 | kind | `"sightline-aggregate"` | constant |
-| version | `1` | bump on breaking change |
+| version | `2` | bump on breaking change; the loader accepts only the current version |
 | entry | SeriesCatalogEntry with `source: "aggregate"` | same fields as the catalog |
 | availableAgents | string[] | sorted |
-| snapshots | Record<`${side}|${economy}` or `${side}|all|${event}`, AggregateSnapshot \| null> | side in attack, defense, all; economy in all, pistol, eco, force, full_buy. A period (event) slice exists for all economies only. `null` when the slice has fewer than `MIN_SNAPSHOT_ROUNDS` rounds |
-| events | `{ name, rounds }[]` (optional) | tournament stages with at least `MIN_SNAPSHOT_ROUNDS` rounds in the profile, with their round counts; stages below the threshold are not listed |
+| snapshots | Record<`${side}|${economy}` or `${side}|all|${event}`, AggregateSnapshot \| null> | side in attack, defense, all; economy in all, pistol, eco, force, full_buy. A period (event) slice exists for all economies only. `null` when the slice has fewer than `MIN_SNAPSHOT_ROUNDS` rounds, or when publishing it would reveal such a slice (see Disclosure control) |
+| events | `{ name, rounds }[]` (optional) | tournament stages with at least `MIN_SNAPSHOT_ROUNDS` rounds in the profile, with their round counts; stages below the threshold are not listed. If the rounds left out add up to fewer than `MIN_SNAPSHOT_ROUNDS`, the smallest listed stage is left out too |
 
 ### AggregateSnapshot
 | Field | Type | Rules |
 |---|---|---|
 | matchedRounds, totalRounds, matchedWinRatePct | number | counts and a rate |
-| heatmap | KDE grid without `values`, plus `encodedValues` | `encodedValues` is base64 of one byte per cell, `round(255 * value / maxDensity)`; omitted (empty string) when `sampleCount < MIN_HEATMAP_SAMPLES` |
-| signatureSetups | SignatureSetupCluster[] | `sampleEvents` always `[]`; clusters with `roundCount < MIN_SETUP_ROUNDS` dropped |
-| operatorProfile | OperatorProfileSummary | anchors with `duelCount < MIN_ANCHOR_DUELS` dropped; `sightline` omitted (recomputed on load from anchor, aim, fov and walls). Anchors may include `p25PeekSec` and `p75PeekSec` (25th/75th-percentile duel clocks, only emitted when `duelCount >= MIN_QUARTILE_DUELS`) and `duelAngleBins` (`{ angleDeg, count, medianDist }` quantized to 30-degree sectors `[0..330]`, only emitted when `count >= MIN_BIN_DUELS`, `medianDist` rounded to `0.01`; never individual positions, rounds, or timestamps; `duelDist` is banned in aggregates). |
+| heatmap | KDE grid without `values`, plus `encodedValues` | `encodedValues` is base64 of one byte per cell, `round(255 * value)` with `value` relative to the peak (0..1); omitted (empty string) when `sampleCount < MIN_HEATMAP_SAMPLES` |
+| signatureSetups | SignatureSetupCluster[] | `sampleEvents` always `[]`; clusters with `roundCount < MIN_SETUP_ROUNDS` dropped; `centroid` blurred over `eventCount` positions (see Disclosure control) |
+| operatorProfile | OperatorProfileSummary | anchors with `duelCount < MIN_ANCHOR_DUELS` dropped; `anchor` blurred over `duelCount` positions (see Disclosure control); `economyCurve` buckets with 1 or 2 rounds joined with a neighbour; `sightline` omitted (recomputed on load from anchor, aim, fov and walls). Anchors may include `p25PeekSec` and `p75PeekSec` (25th/75th-percentile duel clocks, only emitted when `duelCount >= MIN_QUARTILE_DUELS`) and `duelAngleBins` (`{ angleDeg, count, medianDist }` quantized to 30-degree sectors `[0..330]`, only emitted when `count >= MIN_BIN_DUELS`, `medianDist` rounded to `0.01`; never individual positions, rounds, or timestamps; `duelDist` is banned in aggregates). |
 
 No field may hold a round number, an event id, an individual event timestamp or an individual position. Medians, centroids, counts and rates over a group that meets the thresholds are allowed.
 
-### Thresholds (`src/data/grid/aggregateExport.ts`)
+### Thresholds (`src/domain/seriesSources.ts`)
 | Name | Value |
 |---|---|
 | MIN_PROFILE_ROUNDS | 40 (profiles below this are not exported) |
 | MIN_SNAPSHOT_ROUNDS | 10 |
+| MIN_MIXED_GROUP_ROUNDS | 5 |
 | MIN_HEATMAP_SAMPLES | 20 |
 | MIN_SETUP_ROUNDS | 3 |
 | MIN_ANCHOR_DUELS | 2 |
 | MIN_BIN_DUELS | 3 |
 | MIN_QUARTILE_DUELS | 4 |
+| MIN_CREDIT_BUCKET_ROUNDS | 3 |
+
+### Disclosure control
+**Slices and density grids** (`src/data/grid/complementarySuppression.ts`). A withheld slice must not follow from published ones: all minus defense is attack. Every slice is a sum of side x economy or side x stage cells, and a group is exposed when its cells lie in the linear span of the published slices. Cells that the published numbers prove to be empty are ignored, so a slice plus such a cell counts as that slice.
+- A withheld slice, including the stages too small to list, must not be exposed at all.
+- Any other mix of cells must not be exposed below `MIN_MIXED_GROUP_ROUNDS` rounds. Mixes of 5 to 9 rounds that no file or screen names can still be derived.
+- Density grids follow the same rule at `MIN_HEATMAP_SAMPLES` casts.
+
+The exporter withholds the set of extra slices that costs the fewest rounds, never a `side|all` slice, then re-checks the result from the published data alone. A profile that cannot be protected this way (one side under 10 rounds or 20 casts) is not exported.
+
+**Mean positions** (`blurMeanPosition`). `n * mean - (n - 1) * mean` is one exact position, and slices that differ by one duel are common. A mean over n positions is therefore rounded to a grid of `0.1 / n` map widths: at most 0.025 off per axis for 2 duels, 0.004 for 12. Checked on the 2026-12-26 export with linear programming over all slices of a profile, with every group size given to the attacker: none of 366 lone duels can be narrowed to less than 0.1 x 0.1 map widths.
+
+`tests/aggregateDisclosure.test.ts` repeats the slice check, and checks the blur and the bucket sizes, on the committed files.
+
+Still possible: small counts and results by subtraction, for example that one more duel was won in a zone on attack, without its place or time. Not covered: combining two teams' profiles from the same match, or combining the files with match data from elsewhere.
 
 ### Learned maps `src/data/aggregates/maps/<mapId>.json`
 TacticalMapBlueprint built from occupancy cells with at least 3 position samples across all ingested games (morphological closing applied). It is a coarse floor plan, not a position record.
@@ -49,24 +65,36 @@ TacticalMapBlueprint built from occupancy cells with at least 3 position samples
 ## Interface
 | Method / command | Path / name | Input | Output | Errors |
 |---|---|---|---|---|
-| CLI | `npm run export:aggregates` | `.grid-cache/` (env `SIGHTLINE_DATA_DIR`), output dir env `SIGHTLINE_AGGREGATE_DIR` (default `src/data/aggregates`) | files above + `catalog.json` | exits 1 if no grid cache |
+| CLI | `npm run export:aggregates` | `.grid-cache/` (env `SIGHTLINE_DATA_DIR`), output dir env `SIGHTLINE_AGGREGATE_DIR` (default `src/data/aggregates`) | files above + `catalog.json` | exits 1 if there is no grid cache, if any check fails, if nothing or under 90% of the current number of profiles comes out (`--allow-fewer` accepts that), if the files cannot be replaced, or if the output directory holds something else. The existing files stay complete in every case; if even putting them back fails, the message names the folder that holds them |
 | GET | /api/series/:seriesId | path id | `LoadedSeries` (`kind: "series"` or `"snapshot"`) | 404 `{ error }` |
-| POST | /api/scout | ScoutRequestSchema | ScoutAnalysisResult | 400, 404 `{ error }`. Snapshot profiles honour `side`, `economy` and `event` (an `event` other than `all` combined with an economy other than `all` returns a suppressed result); `phase`, `agent`, `utilityCategory`, `maxClockSec` are ignored and the response sets `snapshot: true` |
-| POST | /api/counter-sim | as before | CounterSimResult | unchanged |
+| POST | /api/scout | ScoutRequestSchema | ScoutAnalysisResult | 400, 404 `{ error }`; 400 with `events` when the profile has no stage named `event` (all three analysis routes). Snapshot profiles honour `side`, `economy` and `event` (an `event` other than `all` combined with an economy other than `all` returns a suppressed result); `phase`, `agent`, `utilityCategory`, `maxClockSec` are ignored and the response sets `snapshot: true` |
+| POST | /api/counter-sim | CounterSimRequestSchema | CounterSimResult | 400, 404 `{ error }` |
+| GET | /api/grid/import | none | `{ catalog }` | 500 `{ error }` |
+| POST | /api/grid/import | `{ format: "jsonl" or "series_state", payload }` | `{ parsedLines, series }` | 400 `{ error, details, truncated? }` with at most 50 details |
 | POST | /api/briefing | BriefingRequestSchema (same body) | CoachBriefingReport (includes `keyTakeaways` & cross-stage `stageShift` context) | 400, 404 `{ error }` |
 
 Precedence when the same `seriesId` exists in several sources: grid, then aggregate, then simulated.
 
 ## Errors
-Existing convention kept: `{ "error": string, "issues"?: ZodIssue[] }` with 400 or 404. No stack traces.
+Existing convention kept: `{ "error": string, "issues"?: ZodIssue[] }` with 400 or 404, 413 when the body is too large, and 500 `{ "error": "Internal error." }` for anything unexpected. Causes go to the server log only. No stack traces.
+
+### Import rules
+One payload is one map of one series. The first `round_meta` names the map; later lines may repeat or omit the series fields but not contradict them. A repeated round, a second map, an unknown or misspelled field, an exact copy of an earlier event, an `operator_duel` without `killSecured` or in a round with `operatorBought: false` and, for Series State, a missing side, economy, credits or result are errors. An omitted `operatorBought` means no Operator unless the round has a duel; an omitted `firstContact` or `repositioned` means false. Missing names and dates are labelled as unknown, never filled with a guess. Events may run to 150 s.
 
 ## Limits and budgets
-- Committed aggregates: under 12 MB in total (2026-12-03 export with period slices: 120 profiles + 13 maps = 11.1 MB; 6.8 MB without them). The browser loads one profile at a time (up to 182 KB, 23 KB gzipped).
+- Request bodies: 64 KB for the analysis routes, 1.2 MB for imports (512,000 characters of payload in either format). At most 12 pins per request.
+- Committed aggregates: under 12 MB in total (2026-12-26 export: 120 profiles + 13 maps = 10.4 MB). The browser loads one profile at a time (up to 169 KB, 50 KB gzipped).
 - Snapshot analysis on load: no clustering, only sightline recomputation per anchor (under 50 ms per profile).
 
 ## Configuration
-`STL_DATA_DIR`, `SIGHTLINE_DATA_DIR`, `SIGHTLINE_AGGREGATE_DIR` (paths only).
+- `STL_DATA_DIR`, `SIGHTLINE_DATA_DIR`, `SIGHTLINE_AGGREGATE_DIR`: paths.
+- `SIGHTLINE_SERVE_LOCAL_GRID=1`: lets a production server outside Vercel serve the raw `grid` source. Off by default; ignored on Vercel.
+- `SIGHTLINE_GRID_LICENSE_END`: full ISO date-time with a zone (`2027-01-31T00:00:00Z`) that replaces the built-in end of the aggregate source on Vercel. A value that cannot be read hides the aggregates and is logged. Extend it only with the licensor's written permission.
+
+## End of the data license
+The license ends with the hackathon, judging included (LICENSE.md sections 2 and 6). The Official Rules put the end of judging at 3 February 2027, 3:00 pm Pacific. From that moment the Vercel deployment lists simulated profiles only, without a redeploy. Check it with `node scripts/e2e/smoke-deploy.mjs <url> --expect simulated`. To switch earlier, set `SIGHTLINE_GRID_LICENSE_END` to a past date and redeploy.
 
 ## Known limits
 - Snapshot profiles cannot filter by round phase, clock, agent or utility type, and draw no per-cast utility vectors or timeline ticks.
-- License: the Data may be used only during the Hackathon Period (LICENSE.md 3(c), 6). The public demo must stop showing GRID-derived snapshots after judging ends.
+- Aggregates committed before 2026-12-26 remain in the public git history. They contain slices that are withheld now, so the protection above holds for the current files, not for that history.
+- The switch at the end of the license covers the hosted demo, not the aggregate files in the public repository.

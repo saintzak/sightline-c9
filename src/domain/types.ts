@@ -335,7 +335,7 @@ export interface ScoutAnalysisResult {
   operatorProfile: OperatorProfileSummary;
   /** Set when the result comes from a committed aggregate snapshot instead of per-cast data. */
   snapshot?: boolean;
-  /** Snapshot slice withheld because it has too few rounds to publish. */
+  /** Snapshot slice withheld because it, or a slice it would reveal, has too few rounds to publish. */
   suppressed?: boolean;
 }
 

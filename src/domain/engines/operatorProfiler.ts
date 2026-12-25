@@ -13,6 +13,7 @@ import { computeSightlineOcclusion } from "@/domain/engines/sightlineRaycast";
 export const ANGLE_BIN_DEG = 30;
 export const MIN_BIN_DUELS = 3;
 export const MIN_QUARTILE_DUELS = 4;
+const OPEN_BUCKET_MAX_CREDITS = 35000;
 
 const CREDIT_BUCKETS: Array<{ label: string; min: number; max: number }> = [
   { label: "<10k", min: 0, max: 9999 },
@@ -21,6 +22,50 @@ const CREDIT_BUCKETS: Array<{ label: string; min: number; max: number }> = [
   { label: "19.5k-24k", min: 19500, max: 23999 },
   { label: "24k+", min: 24000, max: Number.POSITIVE_INFINITY },
 ];
+
+/** Lowest credit bucket where the Operator buy rate reaches 50% (n >= 2), else the highest rate seen. */
+export function findBuyTrigger(
+  economyCurve: EconomyBuyBucket[]
+): Pick<OperatorProfileSummary, "buyTriggerLabel" | "buyTriggerCredits"> {
+  const bucket =
+    economyCurve.find((b) => b.totalRounds >= 2 && b.buyRatePct >= 50) ??
+    [...economyCurve]
+      .filter((b) => b.totalRounds > 0)
+      .sort((a, b) => b.buyRatePct - a.buyRatePct)[0];
+  return bucket && bucket.opRounds > 0
+    ? { buyTriggerLabel: `${bucket.label} (${bucket.buyRatePct}% buy)`, buyTriggerCredits: bucket.minCredits }
+    : { buyTriggerLabel: "Insufficient sample", buyTriggerCredits: 19500 };
+}
+
+/** Joins every bucket that has rounds, but fewer than `minRounds`, with its smaller neighbour. */
+export function mergeSmallCreditBuckets(economyCurve: EconomyBuyBucket[], minRounds: number): EconomyBuyBucket[] {
+  const buckets = [...economyCurve];
+  for (;;) {
+    const small = buckets.findIndex((b) => b.totalRounds > 0 && b.totalRounds < minRounds);
+    if (small < 0 || buckets.length === 1) return buckets;
+    const below = buckets[small - 1];
+    const above = buckets[small + 1];
+    const first = below && (!above || below.totalRounds <= above.totalRounds) ? small - 1 : small;
+    const low = buckets[first]!;
+    const high = buckets[first + 1]!;
+    const totalRounds = low.totalRounds + high.totalRounds;
+    const opRounds = low.opRounds + high.opRounds;
+    buckets.splice(first, 2, {
+      label: creditLabel(low.minCredits, high.maxCredits),
+      minCredits: low.minCredits,
+      maxCredits: high.maxCredits,
+      totalRounds,
+      opRounds,
+      buyRatePct: Number(((opRounds / totalRounds) * 100).toFixed(1)),
+    });
+  }
+}
+
+function creditLabel(min: number, max: number): string {
+  const thousands = (credits: number) => `${credits / 1000}k`;
+  if (max >= OPEN_BUCKET_MAX_CREDITS) return min === 0 ? "any" : `${thousands(min)}+`;
+  return min === 0 ? `<${thousands(max + 1)}` : `${thousands(min)}-${thousands(max + 1)}`;
+}
 
 export function buildOperatorProfile(
   rounds: RoundTelemetry[],
@@ -45,26 +90,14 @@ export function buildOperatorProfile(
     return {
       label: bucket.label,
       minCredits: bucket.min,
-      maxCredits: bucket.max === Number.POSITIVE_INFINITY ? 35000 : bucket.max,
+      maxCredits: bucket.max === Number.POSITIVE_INFINITY ? OPEN_BUCKET_MAX_CREDITS : bucket.max,
       totalRounds: bucketRounds.length,
       opRounds: bucketOps,
       buyRatePct,
     };
   });
 
-  // Identify lowest credit threshold where Operator buy rate hits >= 50% (with n >= 2)
-  let buyTriggerLabel = "Insufficient sample";
-  let buyTriggerCredits = 19500;
-  const triggerBucket =
-    economyCurve.find((b) => b.totalRounds >= 2 && b.buyRatePct >= 50) ??
-    [...economyCurve]
-      .filter((b) => b.totalRounds > 0)
-      .sort((a, b) => b.buyRatePct - a.buyRatePct)[0];
-
-  if (triggerBucket && triggerBucket.opRounds > 0) {
-    buyTriggerLabel = `${triggerBucket.label} (${triggerBucket.buyRatePct}% buy)`;
-    buyTriggerCredits = triggerBucket.minCredits;
-  }
+  const { buyTriggerLabel, buyTriggerCredits } = findBuyTrigger(economyCurve);
 
   if (duels.length === 0) {
     return {

@@ -268,9 +268,9 @@ export function AnalyticsSidebar({
 
             {signatureSetups.length === 0 ? (
               <div className="rounded border border-dashed border-[#2d3342] bg-[#0c0e13] p-4 text-xs text-[#9aa3b2]">
-                No multi-round utility setups match this filter slice. Broaden
-                the economy tier, agent filter, or round clock to detect
-                repeating setups.
+                {analysis.suppressed
+                  ? "Setups are not published for this slice."
+                  : "No multi-round utility setups match this filter slice. Broaden the economy tier, agent filter, or round clock to detect repeating setups."}
               </div>
             ) : (
               <div className="space-y-2.5">
@@ -338,7 +338,7 @@ export function AnalyticsSidebar({
               </div>
               {heatmap.hotspots.length === 0 ? (
                 <p className="text-xs text-[#828b9c]">
-                  No density peaks in current slice.
+                  {analysis.suppressed ? "Not published for this slice." : "No density peaks in current slice."}
                 </p>
               ) : (
                 <div className="divide-y divide-[#1c202a]">
@@ -368,7 +368,7 @@ export function AnalyticsSidebar({
               {[
                 {
                   label: "Op in hand",
-                  value: `${operatorProfile.opBuyRatePct}%`,
+                  value: operatorProfile.totalRounds > 0 ? `${operatorProfile.opBuyRatePct}%` : "-",
                   sample: `${operatorProfile.opBuyRounds} of ${operatorProfile.totalRounds} rounds`,
                   hint: "Rounds that start with an Operator in hand, including ones saved from the previous round.",
                 },
@@ -444,7 +444,9 @@ export function AnalyticsSidebar({
                 </h3>
               {operatorProfile.anchors.length === 0 ? (
                 <div className="rounded border border-dashed border-[#2d3342] bg-[#0c0e13] p-3 text-xs text-[#9aa3b2]">
-                  No Operator duels found under the active filters.
+                  {analysis.suppressed
+                    ? "Operator positions are not published for this slice."
+                    : "No Operator duels found under the active filters."}
                 </div>
               ) : (
                 operatorProfile.anchors.map((anchor) => {
@@ -869,7 +871,7 @@ export function AnalyticsSidebar({
                       : ""}
                     {holdoutBacktest.skippedLaterEvents &&
                     holdoutBacktest.skippedLaterEvents.length > 0
-                      ? ` Skipped, under 5 duels: ${holdoutBacktest.skippedLaterEvents
+                      ? ` Skipped, under 5 published duels: ${holdoutBacktest.skippedLaterEvents
                           .map(shortEventName)
                           .join(", ")}.`
                       : ""}

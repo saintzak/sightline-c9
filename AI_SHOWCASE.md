@@ -48,7 +48,7 @@ As with Task 5, passing tests were not the end of it. The follow-up commit `994a
 2. **Different placement rules:** the baseline could sit closer to the Operator than the optimizer was allowed to. Both now keep the same clearance.
 3. **Wasted or missing data:** training used only the largest earlier stage, and a last stage with too few duels ended the test. Training now uses every earlier stage, and the test falls back to the latest stage with at least 5 duels.
 
-**The result is not flattering, and we kept it.** On defense with one smoke, over 39 profiles, the optimizer covers `15.1%` of later corridors and the baseline `16.8%`. Both cut `21 of 75` duel lines. The workbench shows this comparison on the **Counter** tab and says so when the optimizer loses. [`README.md`](./README.md#does-the-smoke-hold-up-on-the-next-tournament-stage) has the full table.
+**The result is not flattering, and we kept it.** On defense with one smoke, over 31 profiles, the optimizer covers `19.1%` of later corridors and the baseline `19.3%`; it cuts `18 of 66` duel lines and the baseline `21`. The workbench shows this comparison on the **Counter** tab and says so when the optimizer loses. [`README.md`](./README.md#does-the-smoke-hold-up-on-the-next-tournament-stage) has the full table.
 
 ---
 
@@ -84,7 +84,7 @@ Earlier sessions are preserved below for audit traceability:
 |---|---|---|
 | Raycast & JSONL tests, win-rate advice, strict adapter, initial smoke optimizer, Task 6 crossing-smoke duel-bin optimizer + 2-smoke plan + verdict fix, Task 7 stage holdout backtest | **JetBrains WebStorm 2026.3 Air plugin + Junie Lite** (7 sessions) | `docs/screenshots/junie-air-task1..7*`, commits `74d0151`, `57cf394`, `630162f`, `2b07ca4` |
 | Run configs, 4-rule inspection profile, HTTP Client tests (`local`/`prod`) | **JetBrains WebStorm 2026.3** | `.idea/`, `requests/` |
-| GRID replay ingest, aggregate exports (`p25PeekSec`, `duelAngleBins`), 13-map A/B/C verification, Match Prep planner, full-state shareable URLs, UI wiring, 30-degree duel bins, holdout baseline fixes, demo pipeline, adversarial code review | **Claude Code & Antigravity** | `src/data/grid/`, `src/domain/maps/`, `src/domain/engines/matchPrep.ts`, `src/domain/urlState.ts`, `src/components/`, `scripts/`, commits `923e5cd`, `ed9c1fb`, `30f9e5d`, `c605c19`, `994a671`, `750d72c` |
+| GRID replay ingest, aggregate exports (`p25PeekSec`, `duelAngleBins`), 13-map A/B/C verification, Match Prep planner, full-state shareable URLs, UI wiring, 30-degree duel bins, holdout baseline fixes, API limits, import checks, small-group disclosure checks, demo pipeline, adversarial code review | **Claude Code & Antigravity** | `src/data/grid/`, `src/domain/maps/`, `src/domain/engines/matchPrep.ts`, `src/domain/urlState.ts`, `src/components/`, `scripts/`, commits `923e5cd`, `ed9c1fb`, `30f9e5d`, `c605c19`, `994a671`, `750d72c` |
 
 ## What stayed with the human contestant
 
