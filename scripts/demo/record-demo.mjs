@@ -479,28 +479,28 @@ await scene("data", 7000, async () => {
   await clearSpotlight();
 });
 
-// 12. JetBrains WebStorm 2026.3 + Air plugin + Junie Lite evidence (Tasks 1-3)
+// 12. JetBrains WebStorm 2026.3 + Air plugin + Junie Lite evidence (Tasks 3-5 featured)
 const shot = (name) => `data:image/jpeg;base64,${readFileSync(join("docs/screenshots", name)).toString("base64")}`;
 await setChapter("", "");
 await scene("tools", 8500, () =>
   card([
-    line("JETBRAINS WEBSTORM 2026.3  |  AIR PLUGIN + JUNIE LITE", 18, "#38bdf8", 700, { mono: true, tracking: "0.1em" }),
+    line("JETBRAINS WEBSTORM 2026.3  |  AIR PLUGIN + JUNIE LITE (5 SESSIONS)", 18, "#38bdf8", 700, { mono: true, tracking: "0.1em" }),
     {
       row: [
         {
           col: [
-            line("Task 3 (Dec 17): Win-rate-aware self-scout advice helper", 24, "#edf1f7", 700),
-            { src: shot("junie-air-task3.jpg"), width: 1020 },
-            line("selfScoutAnchorAdvice (+11/-1) & boundary tests (+24) in 1m 56s  |  79 tests pass", 18, "#34d399", 600, { mono: true }),
+            line("Task 5 (Dec 25): Floor-grid Auto-Counter smoke optimizer", 24, "#edf1f7", 700),
+            { src: shot("junie-air-task5.jpg"), width: 1020 },
+            line("findOptimalSmokePin (+321) & tests (+139)  |  92 tests across 19 files pass", 18, "#34d399", 600, { mono: true }),
           ],
         },
         {
           col: [
-            line("Task 1: Raycast boundary tests (+48 lines)", 20, "#cbd5e1", 600),
-            { src: shot("junie-air-task1.jpg"), width: 580 },
-            line("Task 2: GRID JSONL validation (+40 lines)", 20, "#cbd5e1", 600),
-            { src: shot("junie-air-task2.jpg"), width: 580 },
-            line(".junie/guidelines.md  |  .idea/ run configs  |  requests/*.http", 15, "#828b9c", 500, { mono: true }),
+            line("Task 4: Strict 12-map adapter & opponent advice (+172/-37)", 19, "#cbd5e1", 600),
+            { src: shot("junie-air-task4.jpg"), width: 580 },
+            line("Task 3: Self-scout win-rate helper (+35/-1)", 19, "#cbd5e1", 600),
+            { src: shot("junie-air-task3.jpg"), width: 580 },
+            line(".junie/guidelines.md  |  requests/http-client.env.json + client.test()", 15, "#828b9c", 500, { mono: true }),
           ],
         },
       ],
