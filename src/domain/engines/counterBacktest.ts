@@ -471,9 +471,12 @@ export interface HoldoutComparison {
   text: string;
 }
 
+/** Corridor-share gap, in points, that is reported even when both smokes cut the same lines. */
+export const CLEAR_CORRIDOR_DELTA_PTS = 5;
+
 /**
- * Words the holdout result without overclaiming: a difference is only called out when the
- * duel-line count and the weighted corridor share both move in the same direction.
+ * Words the holdout result without overclaiming or hiding a loss. Duel lines decide when they
+ * differ and the corridor share agrees; when lines tie, only a clear corridor gap is reported.
  */
 export function describeHoldoutComparison(result: {
   holdoutRaysHit: number;
@@ -481,6 +484,12 @@ export function describeHoldoutComparison(result: {
   corridorDeltaPct: number;
 }): HoldoutComparison {
   const lineDelta = result.holdoutRaysHit - result.baselineRaysHit;
+  if (lineDelta === 0 && Math.abs(result.corridorDeltaPct) >= CLEAR_CORRIDOR_DELTA_PTS) {
+    const points = Math.abs(result.corridorDeltaPct).toFixed(1);
+    return result.corridorDeltaPct > 0
+      ? { tone: "better", text: `Covers ${points} pts more corridor than the baseline` }
+      : { tone: "worse", text: `Covers ${points} pts less corridor than the baseline` };
+  }
   if (lineDelta === 0 || Math.sign(lineDelta) !== Math.sign(result.corridorDeltaPct)) {
     return { tone: "neutral", text: "No clear difference from the baseline" };
   }
