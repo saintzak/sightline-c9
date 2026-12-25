@@ -29,6 +29,46 @@ interface CoachBriefingModalProps {
   onClose: () => void;
 }
 
+function CallList({
+  title,
+  calls,
+  onShowCallOnMap,
+}: {
+  title: string;
+  calls: MatchPrepCall[];
+  onShowCallOnMap?: (call: MatchPrepCall) => void;
+}) {
+  return (
+    <section className="rounded-md border border-[#20242e] bg-[#0c0e13] px-4 pt-3.5">
+      <h4 className="text-xs font-semibold uppercase tracking-wider text-[#9aa3b2]">{title}</h4>
+      <ol className="mt-1 divide-y divide-[#20242e]">
+        {calls.map((call, idx) => (
+          <li key={`${call.tag}-${idx}`} className="py-3">
+            <div className="flex items-baseline justify-between gap-3">
+              <div className="text-sm font-semibold text-[#edf1f7]">
+                {idx + 1}. {call.title}
+              </div>
+              <span className="shrink-0 font-mono text-[11px] text-[#9aa3b2]">{call.evidence}</span>
+            </div>
+            <p className="mt-1 text-xs leading-relaxed text-[#d0d6e0]">{call.detail}</p>
+            {onShowCallOnMap && call.targetSeriesId && (
+              <button
+                type="button"
+                data-testid="show-on-map-btn"
+                onClick={() => onShowCallOnMap(call)}
+                className="no-print mt-2 inline-flex items-center gap-1 rounded border border-[#2d3342] bg-[#111318] px-2 py-1 text-[11px] font-medium text-[#d0d6e0] transition hover:border-[#00aeef] hover:text-[#edf1f7]"
+              >
+                <MapPin size={12} weight="bold" />
+                <span>{call.placeSmoke ? "Show smoke on map" : "Show on map"}</span>
+              </button>
+            )}
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
 export function CoachBriefingModal({
   report,
   matchupCandidates,
@@ -85,15 +125,13 @@ export function CoachBriefingModal({
       className="print-report fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
     >
       <div className="flex max-h-[88dvh] w-full max-w-4xl flex-col overflow-hidden rounded-lg border border-[#2d3342] bg-[#111318] shadow-2xl">
-        <div className="no-print flex flex-wrap items-center justify-between gap-2 border-b border-[#20242e] px-5 py-3">
-          <div className="flex flex-wrap items-center gap-3">
+        <div className="no-print relative border-b border-[#20242e] px-5 py-3 pr-14">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
             <div>
               <h2 className="text-base font-bold text-[#edf1f7]">
                 Coach Briefing &amp; Match Prep
               </h2>
-              <p className="font-mono text-[11px] text-[#9aa3b2]">
-                Deterministic plans backed by exact sample counts
-              </p>
+              <p className="text-[11px] text-[#9aa3b2]">Every call shows its sample size</p>
             </div>
             <div className="flex rounded border border-[#20242e] bg-[#0c0e13] p-0.5 text-xs">
               <button
@@ -105,7 +143,7 @@ export function CoachBriefingModal({
                     : "text-[#9aa3b2] hover:text-[#edf1f7]"
                 }`}
               >
-                Single-Team Report
+                Team report
               </button>
               <button
                 type="button"
@@ -114,11 +152,11 @@ export function CoachBriefingModal({
                 onClick={() => setMode("matchprep")}
                 className={`rounded px-2.5 py-1 font-medium transition disabled:cursor-not-allowed disabled:opacity-40 ${
                   mode === "matchprep"
-                    ? "bg-[#181b22] text-[#10b981]"
+                    ? "bg-[#181b22] text-[#00aeef]"
                     : "text-[#9aa3b2] hover:text-[#edf1f7]"
                 }`}
               >
-                Match Prep Game Plan
+                Match prep
               </button>
             </div>
           </div>
@@ -126,7 +164,7 @@ export function CoachBriefingModal({
             type="button"
             onClick={onClose}
             aria-label="Close briefing dialog"
-            className="rounded p-1.5 text-[#9aa3b2] transition hover:bg-[#181b22] hover:text-[#edf1f7]"
+            className="absolute right-3 top-3 rounded p-2 text-[#9aa3b2] transition hover:bg-[#181b22] hover:text-[#edf1f7]"
           >
             <X size={18} />
           </button>
@@ -150,16 +188,16 @@ export function CoachBriefingModal({
 
               {report.keyTakeaways.length > 0 && (
                 <section
-                  className="rounded-md border border-[#20242e] border-l-[#10b981] bg-[#0c0e13] p-3.5"
+                  className="rounded-md border border-[#20242e] bg-[#0c0e13] p-3.5"
                   data-testid="report-takeaways"
                 >
-                  <h4 className="text-xs font-semibold uppercase tracking-wider text-[#34d399]">
+                  <h4 className="text-xs font-semibold uppercase tracking-wider text-[#9aa3b2]">
                     Key takeaways
                   </h4>
                   <ul className="mt-2 space-y-1.5 text-xs leading-relaxed text-[#edf1f7]">
                     {report.keyTakeaways.map((item, idx) => (
                       <li key={idx} className="flex gap-2">
-                        <span className="font-mono text-[#34d399]">{idx + 1}.</span>
+                        <span className="font-mono text-[#828b9c]">{idx + 1}.</span>
                         <span>{item}</span>
                       </li>
                     ))}
@@ -183,7 +221,7 @@ export function CoachBriefingModal({
 
               {report.sections.map((section) => (
                 <section key={section.title} className="space-y-2">
-                  <h4 className="border-b border-[#20242e] pb-1.5 text-xs font-semibold uppercase tracking-wider text-[#00aeef]">
+                  <h4 className="border-b border-[#20242e] pb-1.5 text-xs font-semibold uppercase tracking-wider text-[#9aa3b2]">
                     {section.title}
                   </h4>
                   <ul className="divide-y divide-[#20242e] rounded-md border border-[#20242e] bg-[#0c0e13] text-xs leading-relaxed text-[#d0d6e0]">
@@ -217,7 +255,7 @@ export function CoachBriefingModal({
                     id="matchprep-opponent"
                     value={selectedOpponentId ?? ""}
                     onChange={(e) => onSelectOpponent(e.target.value)}
-                    className="rounded border border-[#2d3342] bg-[#111318] px-2.5 py-1.5 text-xs text-[#edf1f7] focus:border-[#10b981] focus:outline-none"
+                    className="rounded border border-[#2d3342] bg-[#111318] px-2.5 py-1.5 text-xs text-[#edf1f7] focus:border-[#00aeef] focus:outline-none"
                   >
                     {matchupCandidates.map((cand) => (
                       <option key={cand.seriesId} value={cand.seriesId}>
@@ -244,79 +282,16 @@ export function CoachBriefingModal({
 
               {matchPrepPlan && (
                 <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                  <section className="space-y-2.5 rounded-md border border-[#20242e] bg-[#0c0e13] p-4">
-                    <h4 className="border-b border-[#20242e] pb-1.5 text-xs font-semibold uppercase tracking-wider text-[#10b981]">
-                      Attack Game Plan ({matchPrepPlan.attackCalls.length} Calls)
-                    </h4>
-                    <div className="space-y-3">
-                      {matchPrepPlan.attackCalls.map((call, idx) => (
-                        <div key={idx} className="rounded border border-[#20242e] bg-[#111318] p-3">
-                          <div className="flex flex-wrap items-center justify-between gap-1.5">
-                            <span className="rounded bg-[#10b981]/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[#34d399]">
-                              {call.tag}
-                            </span>
-                            <span className="font-mono text-[10px] text-[#9aa3b2]">
-                              {call.evidence}
-                            </span>
-                          </div>
-                          <div className="mt-1.5 text-xs font-semibold text-[#edf1f7]">
-                            {idx + 1}. {call.title}
-                          </div>
-                          <p className="mt-1 text-[11px] leading-relaxed text-[#d0d6e0]">
-                            {call.detail}
-                          </p>
-                          {onShowCallOnMap && call.targetSeriesId && (
-                            <button
-                              type="button"
-                              data-testid="show-on-map-btn"
-                              onClick={() => onShowCallOnMap(call)}
-                              className="no-print mt-2 inline-flex items-center gap-1 rounded border border-[#10b981]/40 bg-[#10b981]/10 px-2 py-1 font-mono text-[10px] font-semibold text-[#34d399] transition hover:bg-[#10b981]/20"
-                            >
-                              <MapPin size={12} weight="bold" />
-                              <span>Show on map</span>
-                            </button>
-                          )}
-                        </div>
-                      ))}
-                    </div>
-                  </section>
-
-                  <section className="space-y-2.5 rounded-md border border-[#20242e] bg-[#0c0e13] p-4">
-                    <h4 className="border-b border-[#20242e] pb-1.5 text-xs font-semibold uppercase tracking-wider text-[#00aeef]">
-                      Defense Game Plan ({matchPrepPlan.defenseCalls.length} Calls)
-                    </h4>
-                    <div className="space-y-3">
-                      {matchPrepPlan.defenseCalls.map((call, idx) => (
-                        <div key={idx} className="rounded border border-[#20242e] bg-[#111318] p-3">
-                          <div className="flex flex-wrap items-center justify-between gap-1.5">
-                            <span className="rounded bg-[#00aeef]/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[#38bdf8]">
-                              {call.tag}
-                            </span>
-                            <span className="font-mono text-[10px] text-[#9aa3b2]">
-                              {call.evidence}
-                            </span>
-                          </div>
-                          <div className="mt-1.5 text-xs font-semibold text-[#edf1f7]">
-                            {idx + 1}. {call.title}
-                          </div>
-                          <p className="mt-1 text-[11px] leading-relaxed text-[#d0d6e0]">
-                            {call.detail}
-                          </p>
-                          {onShowCallOnMap && call.targetSeriesId && (
-                            <button
-                              type="button"
-                              data-testid="show-on-map-btn"
-                              onClick={() => onShowCallOnMap(call)}
-                              className="no-print mt-2 inline-flex items-center gap-1 rounded border border-[#00aeef]/40 bg-[#00aeef]/10 px-2 py-1 font-mono text-[10px] font-semibold text-[#38bdf8] transition hover:bg-[#00aeef]/20"
-                            >
-                              <MapPin size={12} weight="bold" />
-                              <span>Show on map</span>
-                            </button>
-                          )}
-                        </div>
-                      ))}
-                    </div>
-                  </section>
+                  <CallList
+                    title="Attack game plan"
+                    calls={matchPrepPlan.attackCalls}
+                    onShowCallOnMap={onShowCallOnMap}
+                  />
+                  <CallList
+                    title="Defense game plan"
+                    calls={matchPrepPlan.defenseCalls}
+                    onShowCallOnMap={onShowCallOnMap}
+                  />
                 </div>
               )}
             </div>
@@ -338,7 +313,7 @@ export function CoachBriefingModal({
               type="button"
               data-testid="copy-discord-btn"
               onClick={() => handleCopy("discord")}
-              className="flex items-center gap-1.5 rounded border border-[#10b981]/50 bg-[#10b981]/12 px-3 py-1.5 text-xs font-semibold text-[#34d399] transition hover:bg-[#10b981]/20"
+              className="flex items-center gap-1.5 rounded border border-[#2d3342] bg-[#181b22] px-3 py-1.5 text-xs font-medium text-[#edf1f7] transition hover:border-[#00aeef]"
             >
               {copied === "discord" ? <Check size={14} /> : <Copy size={14} />}
               <span>{copied === "discord" ? "Copied for Discord" : "Copy for Discord"}</span>

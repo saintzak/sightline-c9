@@ -21,6 +21,8 @@ export interface MatchPrepCall {
   targetAnchorId?: string;
   targetZone?: string;
   targetSide?: Side;
+  /** The call tells the coach to smoke targetAnchorId, so the map view should place that smoke. */
+  placeSmoke?: boolean;
 }
 
 export interface MatchPrepGamePlan {
@@ -116,7 +118,7 @@ function buildAttackCalls(
     const targetSec = deploySecForAnchor(topAnchor);
     const smokeNote =
       counterSim.pins.length > 0 && counterSim.totalCorridorOccludedPct > 0
-        ? ` Active pin smokes ${counterSim.totalCorridorOccludedPct}% of weighted corridors.`
+        ? ` Your current pin covers ${counterSim.totalCorridorOccludedPct}% of their Operator corridors.`
         : "";
     const timingTitle = targetSec !== null ? ` before ${formatRoundClock(targetSec)}` : "";
     calls.push({
@@ -129,6 +131,7 @@ function buildAttackCalls(
       targetAnchorId: topAnchor.id,
       targetZone: topAnchor.zone,
       targetSide: "defense",
+      placeSmoke: true,
     });
   }
 
@@ -139,7 +142,7 @@ function buildAttackCalls(
       tag: "ANTI-STRAT",
       title: `Punish recurring ${persistent.zone} setup`,
       detail: `${persistent.toLabel} repeated across ${oppDefShift.fromEvent} (${persistent.fromRoundCount}/${oppDefShift.fromRounds} rds) and ${oppDefShift.toEvent} (${persistent.toRoundCount}/${oppDefShift.toRounds} rds). Bait early before committing site execute.`,
-      evidence: `${persistent.fromFrequencyPct}% -> ${persistent.toFrequencyPct}% across stages`,
+      evidence: `${persistent.fromFrequencyPct}% to ${persistent.toFrequencyPct}% across stages`,
       targetSeriesId: oppSeriesId,
       targetZone: persistent.zone,
       targetSide: "defense",

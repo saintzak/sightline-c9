@@ -678,7 +678,7 @@ export function generateCoachBriefing(
     );
     if (duels >= REPORT_THRESHOLDS.lowDuels) {
       operatorBullets.push(
-        `Angle predictability ${operatorProfile.predictabilityIndex}/100 across ${duels} duels (100 = always the same anchor).`
+        `Position concentration ${operatorProfile.predictabilityIndex}/100 across ${duels} duels (100 = always the same zone, 0 = spread evenly).`
       );
     }
     for (const anchor of operatorProfile.anchors.slice(0, 3)) {

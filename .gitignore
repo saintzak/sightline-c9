@@ -46,3 +46,9 @@ artifacts/
 # Internal competition notes
 .competition/
 COMPETITION-RULES.md
+
+# AgentKit and Nimbalyst local files
+.agentkit/
+.agents/
+.claude/
+nimbalyst-local/
