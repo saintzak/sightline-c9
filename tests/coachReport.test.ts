@@ -9,6 +9,8 @@ import {
   REPORT_THRESHOLDS,
   describeScope,
   generateCoachBriefing,
+  opponentAnchorAdvice,
+  selectTakeawayAnchor,
   selfScoutAnchorAdvice,
   simulateCounterStrats,
 } from "@/domain/engines/counterStrat";
@@ -48,6 +50,23 @@ describe("self-scout anchor advice", () => {
     );
     expect(selfScoutAnchorAdvice("Player", 2, 6, 56)).toBe(
       "Keep anti-smoke support or an off-angle ready."
+    );
+  });
+});
+
+describe("opponent anchor advice", () => {
+  it("uses pressure, utility contest, and denial advice at the win-rate boundaries", () => {
+    expect(opponentAnchorAdvice("Player", "A Main", 2, 6, 35, 15)).toBe(
+      "Challenge A Main (Player): loses this angle (2 of 6), apply pressure or trade it."
+    );
+    expect(opponentAnchorAdvice("Player", "A Main", 2, 6, 36, 15)).toBe(
+      "Contest A Main (Player) with utility before 1:25: even matchup (2 of 6)."
+    );
+    expect(opponentAnchorAdvice("Player", "A Main", 3, 6, 54, 15)).toBe(
+      "Contest A Main (Player) with utility before 1:25: even matchup (3 of 6)."
+    );
+    expect(opponentAnchorAdvice("Player", "A Main", 4, 6, 55, 15)).toBe(
+      "Deny A Main (Player) before 1:25: strong hold (4 of 6)."
     );
   });
 });
@@ -181,7 +200,10 @@ describe("coach scouting report", () => {
       scope: describeScope({ ...DEFAULT_SCOUT_FILTER, side: "defense" }, fivePlusAnalysis),
     });
     expect(fivePlusReport.keyTakeaways[0]).toContain("MID MAIN");
-    expect(fivePlusReport.keyTakeaways[0]).toMatch(/won 3 of 7 Op duels there \(7 of 20 Op duels\)/);
+    expect(fivePlusReport.keyTakeaways[0]).toMatch(
+      new RegExp(`Contest MID MAIN \\(${baseAnchor.primaryPlayer}\\) with utility before .+: even matchup \\(3 of 7\\)\\. \\(7 of 20 Op duels\\)`)
+    );
+    expect(selectTakeawayAnchor(fivePlusAnalysis.operatorProfile.anchors)?.zone).toBe("MID MAIN");
 
     const lowOnlyAnalysis = {
       ...analysis,
@@ -198,7 +220,7 @@ describe("coach scouting report", () => {
       scope: describeScope({ ...DEFAULT_SCOUT_FILTER, side: "defense" }, lowOnlyAnalysis),
     });
     expect(lowOnlyReport.keyTakeaways[0]).toContain("SMALL C");
-    expect(lowOnlyReport.keyTakeaways[0]).toMatch(/won 3 of 3 Op duels there \(3 of 12 Op duels\)/);
+    expect(lowOnlyReport.keyTakeaways[0]).toMatch(/strong hold \(3 of 3\)\. \(3 of 12 Op duels\)/);
     for (const item of lowOnlyReport.keyTakeaways) {
       expect(item).not.toMatch(/(?:^|\s|\()(?:100|0)%/);
     }
@@ -239,7 +261,9 @@ describe("coach scouting report", () => {
         focus: g2.entry.focus,
       });
       expect(report.keyTakeaways[0]).toContain("A SITE");
-      expect(report.keyTakeaways[0]).toContain("won 7 of 12 Op duels there (12 of 48 Op duels)");
+      expect(report.keyTakeaways[0]).toMatch(
+        /Deny A SITE \(.+\) before .+: strong hold \(7 of 12\)\. \(12 of 48 Op duels\)/
+      );
       for (const item of report.keyTakeaways) {
         expect(item).not.toMatch(/(?:^|\s|\()(?:100|0)%/);
       }

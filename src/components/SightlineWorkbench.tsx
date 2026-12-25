@@ -30,12 +30,14 @@ import {
 } from "@/domain/featuredProfiles";
 import { getMapBlueprint } from "@/domain/maps/blueprints";
 import { DEFAULT_SCOUT_FILTER } from "@/domain/engines/scoutPipeline";
+import { findOptimalSmokePin } from "@/domain/engines/counterOptimizer";
 import { analyzeLoadedSeries } from "@/domain/engines/snapshotAnalysis";
 import { computeStageShift } from "@/domain/engines/periodDrift";
 import {
   REPORT_THRESHOLDS,
   describeScope,
   generateCoachBriefing,
+  selectTakeawayAnchor,
   simulateCounterStrats,
 } from "@/domain/engines/counterStrat";
 import {
@@ -329,32 +331,19 @@ export function SightlineWorkbench({
 
   const handleAutoCounter = useCallback(() => {
     if (!analysis) return;
-    const topAnchor = analysis.operatorProfile.anchors[0];
+    const topAnchor = selectTakeawayAnchor(analysis.operatorProfile.anchors);
     if (!topAnchor) return;
 
-    const rad = (topAnchor.aimAngleDeg * Math.PI) / 180;
-    const smokeX = Math.max(
-      0.1,
-      Math.min(0.9, topAnchor.anchor.x + Math.cos(rad) * 0.095)
+    const optimalPin = findOptimalSmokePin(
+      topAnchor,
+      blueprint,
+      PIN_RADIUS_BY_KIND.smoke
     );
-    const smokeY = Math.max(
-      0.1,
-      Math.min(0.9, topAnchor.anchor.y + Math.sin(rad) * 0.095)
-    );
-
-    const optimalPin: CounterPin = {
-      id: `auto-smoke-${Date.now()}`,
-      kind: "smoke",
-      x: Number(smokeX.toFixed(3)),
-      y: Number(smokeY.toFixed(3)),
-      radius: PIN_RADIUS_BY_KIND.smoke,
-      deployTimeSec: Math.max(2, topAnchor.medianPeekSec - 3),
-    };
 
     setCounterPins([optimalPin]);
     setSelectedAnchorId(topAnchor.id);
     setActiveTab("counter");
-  }, [analysis]);
+  }, [analysis, blueprint]);
 
   const handleSelectSetup = (setup: SignatureSetupCluster | null) => {
     setSelectedSetupId(setup?.id ?? null);
