@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
+import { z } from "zod";
 import type { SeriesTelemetry, TacticalMapBlueprint } from "@/domain/types";
 import { CURATED_SERIES_LIST } from "@/data/datasets/tournamentTelemetry";
 import { getMapBlueprint } from "@/domain/maps/blueprints";
@@ -29,9 +30,47 @@ interface CatalogFile {
 
 type FileEntry = SeriesCatalogEntry & { file: string };
 
-/** Never expose local raw replay caches on a hosted Vercel deployment. */
+/**
+ * The GRID data license ends with the hackathon's judging (3 February 2027, 3:00 pm Pacific). From
+ * then on a hosted demo falls back to simulated profiles by itself. SIGHTLINE_GRID_LICENSE_END can
+ * move the date if the licensor agrees in writing; it must be a full ISO date-time with a zone. A
+ * value that cannot be read hides the data, because someone may have meant to switch it off.
+ */
+const GRID_LICENSE_END = "2027-02-03T15:00:00-08:00";
+
+const LicenseEndSchema = z.iso.datetime({ offset: true });
+
 function isHostedDeploy(): boolean {
   return Boolean(process.env.VERCEL);
+}
+
+/**
+ * Raw replay profiles hold licensed per-cast records: never on Vercel, and on any other production
+ * server only when someone asks for them explicitly.
+ */
+function canServeLocalGrid(): boolean {
+  if (isHostedDeploy()) return false;
+  return process.env.NODE_ENV !== "production" || process.env.SIGHTLINE_SERVE_LOCAL_GRID === "1";
+}
+
+function canServeAggregates(): boolean {
+  if (!isHostedDeploy()) return true;
+  const end = LicenseEndSchema.safeParse(process.env.SIGHTLINE_GRID_LICENSE_END || GRID_LICENSE_END);
+  if (!end.success) {
+    reportDataProblem("license_end_unreadable", "SIGHTLINE_GRID_LICENSE_END", "showing simulated profiles only");
+    return false;
+  }
+  return Date.now() < Date.parse(end.data);
+}
+
+const reportedProblems = new Set<string>();
+
+/** One log line per data problem and process: enough to notice it, without file paths or contents. */
+function reportDataProblem(problem: string, subject: string, cause: string): void {
+  const id = `${problem}:${subject}`;
+  if (reportedProblems.has(id)) return;
+  reportedProblems.add(id);
+  console.error(`[sightline] ${problem} ${subject}: ${cause}`);
 }
 
 function gridDir(): string {
@@ -42,20 +81,30 @@ function aggregateDir(): string {
   return path.resolve(process.env.SIGHTLINE_AGGREGATE_DIR ?? path.join("src", "data", "aggregates"));
 }
 
-function readJson<T>(file: string): T | null {
+function readJson<T>(file: string, subject: string): T | null {
   try {
     return JSON.parse(readFileSync(file, "utf8")) as T;
-  } catch {
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException).code;
+    reportDataProblem("data_file_unreadable", subject, code ?? "invalid JSON");
     return null;
   }
 }
 
 function readCatalog(dir: string, source: SeriesSource): FileEntry[] {
-  if (source === "grid" && isHostedDeploy()) return [];
+  if (source === "grid" ? !canServeLocalGrid() : !canServeAggregates()) return [];
   const file = path.join(dir, "catalog.json");
-  if (!existsSync(file)) return [];
-  const parsed = readJson<CatalogFile>(file);
-  if (!parsed || !Array.isArray(parsed.profiles)) return [];
+  if (!existsSync(file)) {
+    // Having no local GRID cache is normal; a server without its aggregates only shows demos.
+    if (source === "aggregate") reportDataProblem("catalog_missing", source, "showing simulated profiles only");
+    return [];
+  }
+  const parsed = readJson<CatalogFile>(file, `${source} catalog`);
+  if (!parsed) return [];
+  if (!Array.isArray(parsed.profiles)) {
+    reportDataProblem("catalog_invalid", source, "no profile list");
+    return [];
+  }
   return parsed.profiles.map((p) => ({ ...p, source }));
 }
 
@@ -67,7 +116,7 @@ function withoutFile(entry: FileEntry): SeriesCatalogEntry {
 
 /** Profile and map files are looked up by basename only, never by a path taken from input. */
 function readLearnedMap(dir: string, mapId: string): TacticalMapBlueprint | null {
-  return readJson<TacticalMapBlueprint>(path.join(dir, "maps", `${path.basename(mapId)}.json`));
+  return readJson<TacticalMapBlueprint>(path.join(dir, "maps", `${path.basename(mapId)}.json`), `map ${mapId}`);
 }
 
 function simulatedCatalog(): SeriesCatalogEntry[] {
@@ -113,7 +162,7 @@ export function hasGridData(): boolean {
 export function loadSeriesBundle(seriesId: string): SeriesBundle | null {
   const gridEntry = readCatalog(gridDir(), "grid").find((e) => e.seriesId === seriesId);
   if (gridEntry) {
-    const series = readJson<SeriesTelemetry>(path.join(gridDir(), "profiles", path.basename(gridEntry.file)));
+    const series = readJson<SeriesTelemetry>(path.join(gridDir(), "profiles", path.basename(gridEntry.file)), `grid profile ${seriesId}`);
     const blueprint = readLearnedMap(gridDir(), gridEntry.mapId);
     if (series && blueprint) {
       return relabelLoadedSeries({ kind: "series", entry: withoutFile(gridEntry), series, blueprint });
@@ -122,8 +171,11 @@ export function loadSeriesBundle(seriesId: string): SeriesBundle | null {
 
   const aggEntry = readCatalog(aggregateDir(), "aggregate").find((e) => e.seriesId === seriesId);
   if (aggEntry) {
-    const profile = readJson<unknown>(path.join(aggregateDir(), "profiles", path.basename(aggEntry.file)));
+    const profile = readJson<unknown>(path.join(aggregateDir(), "profiles", path.basename(aggEntry.file)), `aggregate profile ${seriesId}`);
     const blueprint = readLearnedMap(aggregateDir(), aggEntry.mapId);
+    if (profile && !isAggregateProfile(profile)) {
+      reportDataProblem("profile_outdated", seriesId, "run npm run export:aggregates");
+    }
     if (isAggregateProfile(profile) && blueprint) {
       return relabelLoadedSeries({ kind: "snapshot", entry: withoutFile(aggEntry), profile, blueprint });
     }
