@@ -22,9 +22,15 @@ import type {
   SeriesTelemetry,
   Side,
   SignatureSetupCluster,
+  TacticalMapBlueprint,
   UtilityCategory,
 } from "@/domain/types";
-import type { LoadedSeries, SeriesCatalogEntry } from "@/domain/seriesSources";
+import {
+  SOURCE_LABELS,
+  groupCatalogBySource,
+  type LoadedSeries,
+  type SeriesCatalogEntry,
+} from "@/domain/seriesSources";
 import {
   resolveFeaturedProfiles,
   type FeaturedProfilePreset,
@@ -73,30 +79,7 @@ interface SightlineWorkbenchProps {
   initialTab?: SidebarTab;
   initialPins?: CounterPin[];
   initialVsSeriesId?: string | null;
-}
-
-type CatalogGroup = { label: string; entries: SeriesCatalogEntry[] };
-
-function groupCatalog(entries: SeriesCatalogEntry[]): CatalogGroup[] {
-  const groups: CatalogGroup[] = [
-    {
-      label: "Cloud9 · real GRID data",
-      entries: entries.filter((e) => e.source !== "simulated" && e.focus === "cloud9"),
-    },
-    {
-      label: "Cloud9 opponents · real GRID data",
-      entries: entries.filter((e) => e.source !== "simulated" && e.focus === "opponent"),
-    },
-    {
-      label: "Imported GRID JSONL",
-      entries: entries.filter((e) => e.source === "grid" && e.focus === "demo"),
-    },
-    {
-      label: "Simulated demo (not real match data)",
-      entries: entries.filter((e) => e.source === "simulated"),
-    },
-  ];
-  return groups.filter((g) => g.entries.length > 0);
+  initialNotice?: string | null;
 }
 
 function catalogLabel(e: SeriesCatalogEntry): string {
@@ -132,6 +115,7 @@ export function SightlineWorkbench({
   initialTab,
   initialPins,
   initialVsSeriesId = null,
+  initialNotice = null,
 }: SightlineWorkbenchProps) {
   const [catalog, setCatalog] = useState<SeriesCatalogEntry[]>(initialCatalog);
   const [bundles, setBundles] = useState<Record<string, LoadedSeries>>(() =>
@@ -143,7 +127,7 @@ export function SightlineWorkbench({
   const [shownSeriesId, setShownSeriesId] = useState<string>(
     initialBundle?.entry.seriesId ?? ""
   );
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(initialNotice);
   const [filter, setFilter] = useState<ScoutFilter>(() => ({
     ...DEFAULT_SCOUT_FILTER,
     ...initialFilterOverrides,
@@ -179,6 +163,8 @@ export function SightlineWorkbench({
   const shownBundle = bundles[shownSeriesId] ?? null;
   const isSnapshot = shownBundle?.kind === "snapshot";
   const isSelfScout = shownBundle?.entry.focus === "cloud9";
+  // An upload lives in this browser tab only, so a link to it would open another team.
+  const isImported = shownBundle?.entry.source === "imported";
   const periodActive = Boolean(filter.event && filter.event !== "all");
   const isLoadingSeries = activeSeriesId !== shownSeriesId;
   const featuredPresets = useMemo(() => resolveFeaturedProfiles(catalog), [catalog]);
@@ -316,20 +302,20 @@ export function SightlineWorkbench({
 
   // Sync full workbench state to the URL cleanly outside state updaters.
   useEffect(() => {
-    if (typeof window === "undefined" || !shownSeriesId) return;
+    if (typeof window === "undefined" || !shownSeriesId || isImported) return;
     window.history.replaceState(null, "", `?${shareQuery}`);
-  }, [shareQuery, shownSeriesId]);
+  }, [shareQuery, shownSeriesId, isImported]);
 
   const matchPrepPlan = useMemo(() => {
     if (!shownBundle || !effectiveOpponentId) return null;
     const oppBundle = bundles[effectiveOpponentId];
     if (!oppBundle) return null;
     const shareUrl =
-      typeof window !== "undefined"
+      typeof window !== "undefined" && !isImported
         ? `${window.location.origin}${window.location.pathname}?${shareQuery}`
         : undefined;
     return buildMatchPrepPlan(shownBundle, oppBundle, counterPins, shareUrl);
-  }, [shownBundle, effectiveOpponentId, bundles, counterPins, shareQuery]);
+  }, [shownBundle, effectiveOpponentId, bundles, counterPins, shareQuery, isImported]);
 
   // Round timeline animation loop
   useEffect(() => {
@@ -421,6 +407,7 @@ export function SightlineWorkbench({
     const dataUrl = canvasExportRef.current({
       title: `${shownBundle.entry.teamName} · ${blueprint.name}`,
       subtitle: `${analysis.suppressed ? "not published" : `${analysis.matchedRounds} rds`} · ${filter.side.toUpperCase()}`,
+      source: SOURCE_LABELS[shownBundle.entry.source],
     });
     if (!dataUrl) return;
     const a = document.createElement("a");
@@ -539,8 +526,7 @@ export function SightlineWorkbench({
     setSelectedSetupId(setup?.id ?? null);
   };
 
-  const handleImportSeries = (imported: SeriesTelemetry) => {
-    const importedBlueprint = getMapBlueprint(imported.mapId);
+  const handleImportSeries = (imported: SeriesTelemetry, importedBlueprint: TacticalMapBlueprint) => {
     const entry: SeriesCatalogEntry = {
       seriesId: imported.seriesId,
       source: "imported",
@@ -609,7 +595,7 @@ export function SightlineWorkbench({
                 onChange={(e) => handleSelectSeries(e.target.value)}
                 className="w-full appearance-none truncate rounded border border-[#2d3342] bg-[#111318] py-1.5 pl-3 pr-8 text-xs font-medium text-[#edf1f7] focus:border-[#00aeef] focus:outline-none"
               >
-                {groupCatalog(catalog).map((group) => (
+                {groupCatalogBySource(catalog).map((group) => (
                   <optgroup key={group.label} label={group.label}>
                     {group.entries.map((e) => (
                       <option key={e.seriesId} value={e.seriesId}>
@@ -649,9 +635,10 @@ export function SightlineWorkbench({
               type="button"
               data-testid="share-link-btn"
               onClick={handleCopyShareLink}
+              disabled={isImported}
               aria-label="Copy shareable board link"
-              title="Copy shareable link with pins, filters, and tab"
-              className="flex items-center gap-1.5 whitespace-nowrap rounded border border-[#2d3342] bg-[#111318] px-2.5 py-1.5 text-xs font-medium text-[#d0d6e0] transition hover:border-[#00aeef] hover:text-[#edf1f7]"
+              title={isImported ? "Uploads stay in this browser tab and cannot be shared by link" : "Copy shareable link with pins, filters, and tab"}
+              className="flex items-center gap-1.5 whitespace-nowrap rounded border border-[#2d3342] bg-[#111318] px-2.5 py-1.5 text-xs font-medium text-[#d0d6e0] transition enabled:hover:border-[#00aeef] enabled:hover:text-[#edf1f7] disabled:cursor-not-allowed disabled:opacity-50"
             >
               {copiedLink ? <Check size={14} className="text-[#10b981]" /> : <LinkSimple size={14} />}
               <span className="hidden md:inline">{copiedLink ? "Copied link" : "Share"}</span>
@@ -1144,7 +1131,7 @@ export function SightlineWorkbench({
                     <div className="font-mono text-[11px] text-[#fbbf24]">
                       {analysis.operatorProfile.totalDuels} duels (low n){" "}
                       <span className="text-[#828b9c]">
-                        · {analysis.operatorProfile.opBuyRatePct}% Op in hand
+                        · Op in {analysis.operatorProfile.opBuyRounds}/{analysis.operatorProfile.totalRounds} rds
                       </span>
                     </div>
                   </>
@@ -1156,7 +1143,7 @@ export function SightlineWorkbench({
                       {analysis.operatorProfile.overallFirstKillPct}%
                     </div>
                     <div className="text-[11px] text-[#828b9c]">
-                      {analysis.operatorProfile.totalDuels} duels · {analysis.operatorProfile.opBuyRatePct}% Op in hand
+                      {Math.round((analysis.operatorProfile.overallFirstKillPct / 100) * analysis.operatorProfile.totalDuels)}/{analysis.operatorProfile.totalDuels} duels · Op in {analysis.operatorProfile.opBuyRounds}/{analysis.operatorProfile.totalRounds} rds
                     </div>
                   </>
                 )}

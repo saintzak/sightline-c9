@@ -1,5 +1,5 @@
 import type { CounterPin, OperatorAnchorProfile, ScoutAnalysisResult, Side, StageShiftResult } from "@/domain/types";
-import type { LoadedSeries, SeriesCatalogEntry } from "@/domain/seriesSources";
+import { SOURCE_LABELS, type LoadedSeries, type SeriesCatalogEntry } from "@/domain/seriesSources";
 import { DEFAULT_SCOUT_FILTER } from "@/domain/engines/scoutPipeline";
 import { analyzeLoadedSeries } from "@/domain/engines/snapshotAnalysis";
 import { computeStageShift } from "@/domain/engines/periodDrift";
@@ -44,8 +44,8 @@ const MAX_DISCORD_CHARS = 1800;
 
 /**
  * Finds other same-map catalog entries suitable for head-to-head match preparation.
- * Prefers same data source tier (real GRID/aggregate vs simulated) and puts Cloud9 first
- * when scouting an opponent.
+ * Simulated profiles are only ever paired with each other, so invented and real teams never share a
+ * plan. Cloud9 comes first when scouting an opponent.
  */
 export function findMatchupCandidates(
   catalog: SeriesCatalogEntry[],
@@ -59,15 +59,8 @@ export function findMatchupCandidates(
         ? entry.source === "simulated"
         : entry.source !== "simulated")
   );
-  const pool =
-    sameMap.length > 0
-      ? sameMap
-      : catalog.filter(
-          (entry) =>
-            entry.seriesId !== activeEntry.seriesId && entry.mapId === activeEntry.mapId
-        );
 
-  return [...pool].sort((a, b) => {
+  return [...sameMap].sort((a, b) => {
     const aC9 = a.focus === "cloud9" ? 0 : 1;
     const bC9 = b.focus === "cloud9" ? 0 : 1;
     if (activeEntry.focus !== "cloud9" && aC9 !== bC9) return aC9 - bC9;
@@ -168,7 +161,7 @@ function buildAttackCalls(
     calls.push({
       tag: "MAP CONTROL",
       title: `Probe opposite lane of ${secondaryHotspot.nearestCallout}`,
-      detail: `Highest utility concentration in this slice: ${oppTeam} cast ${secondaryHotspot.eventCount} of ${oppDef.heatmap.sampleCount} abilities near ${secondaryHotspot.nearestCallout} across ${oppDef.matchedRounds} defense rounds.`,
+      detail: `High utility concentration in this slice: ${oppTeam} cast ${secondaryHotspot.eventCount} of ${oppDef.heatmap.sampleCount} abilities near ${secondaryHotspot.nearestCallout} across ${oppDef.matchedRounds} defense rounds.`,
       evidence: `${secondaryHotspot.eventCount}/${oppDef.heatmap.sampleCount} casts`,
       targetSeriesId: oppSeriesId,
       targetZone: secondaryHotspot.nearestCallout,
@@ -335,16 +328,22 @@ export function buildMatchPrepPlan(
     oppBundle.entry.seriesId
   );
 
+  const sourceSummary = [ourBundle.entry, oppBundle.entry]
+    .map((entry) => `${entry.teamName}: ${SOURCE_LABELS[entry.source]}`)
+    .join(" | ");
+  const callCount = (calls: MatchPrepCall[]) => `${calls.length} ${calls.length === 1 ? "call" : "calls"}`;
+
   const discordLines: string[] = [
     `**${matchupTitle}**`,
     `Samples: ${sampleSummary}`,
+    `Source: ${sourceSummary}`,
     "",
-    "**Attack Plan (3 calls)**",
+    `**Attack Plan (${callCount(attackCalls)})**`,
     ...attackCalls.map(
       (c, i) => `${i + 1}. [${c.tag}] ${c.title} (${c.evidence})`
     ),
     "",
-    "**Defense Plan (3 calls)**",
+    `**Defense Plan (${callCount(defenseCalls)})**`,
     ...defenseCalls.map(
       (c, i) => `${i + 1}. [${c.tag}] ${c.title} (${c.evidence})`
     ),
@@ -364,7 +363,7 @@ export function buildMatchPrepPlan(
     `# ${matchupTitle}`,
     "",
     `- **Samples:** ${sampleSummary}`,
-    `- **Source:** ${ourBundle.entry.source === "simulated" ? "SIMULATED demo" : "GRID team aggregates (non-reconstructable)"}`,
+    `- **Source:** ${sourceSummary}`,
     "",
   ];
   for (const w of warnings) {

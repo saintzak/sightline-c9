@@ -13,7 +13,7 @@ function readLines(file) {
 
 function shape(value, depth = 0, maxDepth = 3) {
   if (value === null || typeof value !== "object") return typeof value === "string" ? `str(${String(value).slice(0, 24)})` : String(value);
-  if (Array.isArray(value)) return value.length === 0 ? "[]" : `[${value.length}x ${depth >= maxDepth ? "…" : shape(value[0], depth + 1, maxDepth)}]`;
+  if (Array.isArray(value)) return value.length === 0 ? "[]" : `[${value.length}x ${depth >= maxDepth ? "..." : shape(value[0], depth + 1, maxDepth)}]`;
   if (depth >= maxDepth) return `{${Object.keys(value).join(",")}}`;
   return `{ ${Object.entries(value).map(([k, v]) => `${k}: ${shape(v, depth + 1, maxDepth)}`).join(", ")} }`;
 }

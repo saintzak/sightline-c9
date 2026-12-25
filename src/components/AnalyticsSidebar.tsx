@@ -1083,7 +1083,7 @@ export function AnalyticsSidebar({
                     {stageShift.newSetups.length > 0 && (
                       <div className="rounded border border-[#20242e] bg-[#0c0e13] p-2.5">
                         <div className="text-[11px] font-semibold text-[#d0d6e0]">
-                          New in {stageShift.toEvent} ({stageShift.newSetups.length})
+                          Newly among the top setups in {stageShift.toEvent} ({stageShift.newSetups.length})
                         </div>
                         <ul className="mt-1.5 space-y-1 text-[11px]">
                           {stageShift.newSetups.slice(0, 3).map((s) => (
@@ -1100,7 +1100,7 @@ export function AnalyticsSidebar({
                     {stageShift.absentSetups.length > 0 && (
                       <div className="rounded border border-[#20242e] bg-[#0c0e13] p-2.5">
                         <div className="text-[11px] font-semibold text-[#d0d6e0]">
-                          Seen under 3 times in {stageShift.toEvent} ({stageShift.absentSetups.length})
+                          Not among the top setups in {stageShift.toEvent} ({stageShift.absentSetups.length})
                         </div>
                         <ul className="mt-1 space-y-1 text-[11px] text-[#9aa3b2]">
                           {stageShift.absentSetups.slice(0, 3).map((s) => (
@@ -1133,7 +1133,7 @@ export function AnalyticsSidebar({
                               ? `${anc.toPlayer} (${anc.fromDuelCount} → ${anc.toDuelCount} duels)`
                               : anc.status === "new"
                                 ? `New: ${anc.toPlayer} (${anc.toDuelCount} duels)`
-                                : `Under 2 duels now (was ${anc.fromPlayer})`}
+                                : `No matching position now (was ${anc.fromPlayer})`}
                         </span>
                       </div>
                     ))}
