@@ -420,7 +420,7 @@ export function SightlineWorkbench({
     if (!shownBundle || !analysis || !canvasExportRef.current) return;
     const dataUrl = canvasExportRef.current({
       title: `${shownBundle.entry.teamName} · ${blueprint.name}`,
-      subtitle: `${analysis.matchedRounds} rds · ${filter.side.toUpperCase()}`,
+      subtitle: `${analysis.suppressed ? "not published" : `${analysis.matchedRounds} rds`} · ${filter.side.toUpperCase()}`,
     });
     if (!dataUrl) return;
     const a = document.createElement("a");
@@ -1092,108 +1092,120 @@ export function SightlineWorkbench({
 
         {/* Center Stage: Unified Telemetry Strip + 2D Blueprint Canvas + Takeaways */}
         <section className="order-1 flex min-w-0 flex-col gap-2.5 lg:col-start-1 lg:row-start-1 xl:col-start-2">
-          {/* Unified 4-Column Hairline-Divided Telemetry Strip */}
-          <div className="grid grid-cols-2 divide-x divide-y divide-[#20242e] overflow-hidden rounded-md border border-[#20242e] bg-[#111318] sm:grid-cols-4 sm:divide-y-0">
-            <div className="px-3 py-2">
-              <div className="text-[11px] text-[#9aa3b2]">Sample</div>
-              <div className="mt-0.5 font-mono text-lg font-bold text-[#edf1f7]">
-                {analysis.matchedRounds}/{analysis.totalRounds}{" "}
-                <span className="text-xs font-normal text-[#828b9c]">rds</span>
-              </div>
-              <div className="text-[11px] text-[#828b9c]">
-                {analysis.matchedWinRatePct}% round win rate
-                {analysis.matchedRounds > 0 && analysis.matchedRounds < REPORT_THRESHOLDS.smallSampleRounds ? (
-                  <span className="ml-1 text-[#fbbf24]">· small sample</span>
-                ) : null}
-              </div>
+          {/* Unified 4-Column Hairline-Divided Telemetry Strip. A withheld slice has no numbers: zeros would read as results. */}
+          {analysis.suppressed ? (
+            <div
+              role="status"
+              data-testid="slice-not-published"
+              className="rounded-md border border-[#f59e0b]/40 bg-[#f59e0b]/5 px-3 py-2 text-xs leading-relaxed text-[#fbbf24]"
+            >
+              <strong className="block font-semibold">Not published in the public demo</strong>
+              This slice has fewer than 10 rounds, or it would reveal one that does. Pick a broader
+              economy tier or all periods.
             </div>
-
-            <div className="px-3 py-2">
-              <div className="text-[11px] text-[#9aa3b2]">Utility casts</div>
-              <div className="mt-0.5 font-mono text-lg font-bold text-[#edf1f7]">
-                {analysis.heatmap.sampleCount}
+          ) : (
+            <div className="grid grid-cols-2 divide-x divide-y divide-[#20242e] overflow-hidden rounded-md border border-[#20242e] bg-[#111318] sm:grid-cols-4 sm:divide-y-0">
+              <div className="px-3 py-2">
+                <div className="text-[11px] text-[#9aa3b2]">Sample</div>
+                <div className="mt-0.5 font-mono text-lg font-bold text-[#edf1f7]">
+                  {analysis.matchedRounds}/{analysis.totalRounds}{" "}
+                  <span className="text-xs font-normal text-[#828b9c]">rds</span>
+                </div>
+                <div className="text-[11px] text-[#828b9c]">
+                  {analysis.matchedRounds > 0 ? `${analysis.matchedWinRatePct}% round win rate` : "no rounds match"}
+                  {analysis.matchedRounds > 0 && analysis.matchedRounds < REPORT_THRESHOLDS.smallSampleRounds ? (
+                    <span className="ml-1 text-[#fbbf24]">· small sample</span>
+                  ) : null}
+                </div>
               </div>
-              <div className="text-[11px] text-[#828b9c]">
-                {analysis.signatureSetups.length} repeated setups
-              </div>
-            </div>
 
-            <div className="px-3 py-2">
-              <div
-                className="text-[11px] text-[#9aa3b2]"
-                title="Symmetric win rate across engagements involving a round-start Operator holder (kills and deaths)."
-              >
-                Op Duel Win %
+              <div className="px-3 py-2">
+                <div className="text-[11px] text-[#9aa3b2]">Utility casts</div>
+                <div className="mt-0.5 font-mono text-lg font-bold text-[#edf1f7]">
+                  {analysis.heatmap.sampleCount}
+                </div>
+                <div className="text-[11px] text-[#828b9c]">
+                  {analysis.signatureSetups.length} repeated setups
+                </div>
               </div>
-              {analysis.operatorProfile.totalDuels < REPORT_THRESHOLDS.lowDuels ? (
-                <>
-                  <div className="mt-0.5 font-mono text-lg font-bold text-[#9aa3b2]">
-                    -
-                  </div>
-                  <div className="font-mono text-[11px] text-[#fbbf24]">
-                    {analysis.operatorProfile.totalDuels} duels (low n){" "}
-                    <span className="text-[#828b9c]">
-                      · {analysis.operatorProfile.opBuyRatePct}% Op in hand
-                    </span>
-                  </div>
-                </>
-              ) : (
-                <>
-                  <div
-                    className="mt-0.5 font-mono text-lg font-bold text-[#edf1f7]"
-                  >
-                    {analysis.operatorProfile.overallFirstKillPct}%
-                  </div>
-                  <div className="text-[11px] text-[#828b9c]">
-                    {analysis.operatorProfile.totalDuels} duels · {analysis.operatorProfile.opBuyRatePct}% Op in hand
-                  </div>
-                </>
-              )}
-            </div>
 
-            <div className="px-3 py-2">
-              <div className="flex items-center justify-between gap-2 text-[11px] text-[#9aa3b2]">
-                <span>{counterPins.length > 0 ? "Op Corridors Smoked" : "Op Counter-Smoke"}</span>
-                {counterPins.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => setCounterPins([])}
-                    className="text-[11px] text-[#828b9c] hover:text-[#edf1f7]"
-                  >
-                    Clear
-                  </button>
+              <div className="px-3 py-2">
+                <div
+                  className="text-[11px] text-[#9aa3b2]"
+                  title="Symmetric win rate across engagements involving a round-start Operator holder (kills and deaths)."
+                >
+                  Op Duel Win %
+                </div>
+                {analysis.operatorProfile.totalDuels < REPORT_THRESHOLDS.lowDuels ? (
+                  <>
+                    <div className="mt-0.5 font-mono text-lg font-bold text-[#9aa3b2]">
+                      -
+                    </div>
+                    <div className="font-mono text-[11px] text-[#fbbf24]">
+                      {analysis.operatorProfile.totalDuels} duels (low n){" "}
+                      <span className="text-[#828b9c]">
+                        · {analysis.operatorProfile.opBuyRatePct}% Op in hand
+                      </span>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <div
+                      className="mt-0.5 font-mono text-lg font-bold text-[#edf1f7]"
+                    >
+                      {analysis.operatorProfile.overallFirstKillPct}%
+                    </div>
+                    <div className="text-[11px] text-[#828b9c]">
+                      {analysis.operatorProfile.totalDuels} duels · {analysis.operatorProfile.opBuyRatePct}% Op in hand
+                    </div>
+                  </>
                 )}
               </div>
-              {counterPins.length === 0 ? (
-                <div className="mt-1 flex flex-col items-start gap-0.5">
-                  <button
-                    type="button"
-                    data-testid="kpi-auto-counter"
-                    onClick={handleAutoCounter}
-                    disabled={analysis.operatorProfile.anchors.length === 0}
-                    className="flex items-center gap-1.5 whitespace-nowrap rounded border border-[#10b981]/55 bg-[#10b981]/14 px-2.5 py-1 text-xs font-semibold text-[#34d399] transition hover:bg-[#10b981]/24 disabled:cursor-not-allowed disabled:opacity-40"
-                  >
-                    <Target size={13} weight="bold" />
-                    <span>Auto-Counter</span>
-                  </button>
-                  <div className="text-[11px] text-[#828b9c]">
-                    Place a smoke pin
-                  </div>
+
+              <div className="px-3 py-2">
+                <div className="flex items-center justify-between gap-2 text-[11px] text-[#9aa3b2]">
+                  <span>{counterPins.length > 0 ? "Op Corridors Smoked" : "Op Counter-Smoke"}</span>
+                  {counterPins.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setCounterPins([])}
+                      className="text-[11px] text-[#828b9c] hover:text-[#edf1f7]"
+                    >
+                      Clear
+                    </button>
+                  )}
                 </div>
-              ) : (
-                <>
-                  <div className="mt-0.5 font-mono text-lg font-bold text-[#10b981]">
-                    {counterSim.totalCorridorOccludedPct}%
+                {counterPins.length === 0 ? (
+                  <div className="mt-1 flex flex-col items-start gap-0.5">
+                    <button
+                      type="button"
+                      data-testid="kpi-auto-counter"
+                      onClick={handleAutoCounter}
+                      disabled={analysis.operatorProfile.anchors.length === 0}
+                      className="flex items-center gap-1.5 whitespace-nowrap rounded border border-[#10b981]/55 bg-[#10b981]/14 px-2.5 py-1 text-xs font-semibold text-[#34d399] transition hover:bg-[#10b981]/24 disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                      <Target size={13} weight="bold" />
+                      <span>Auto-Counter</span>
+                    </button>
+                    <div className="text-[11px] text-[#828b9c]">
+                      Place a smoke pin
+                    </div>
                   </div>
-                  <div className="text-[11px] text-[#828b9c]">
-                    {counterSim.duelRaysEvaluatedTotal > 0
-                      ? `${counterSim.duelRaysHitTotal} of ${counterSim.duelRaysEvaluatedTotal} duel lines cut`
-                      : "no angle has 3+ duels"}
-                  </div>
-                </>
-              )}
+                ) : (
+                  <>
+                    <div className="mt-0.5 font-mono text-lg font-bold text-[#10b981]">
+                      {counterSim.totalCorridorOccludedPct}%
+                    </div>
+                    <div className="text-[11px] text-[#828b9c]">
+                      {counterSim.duelRaysEvaluatedTotal > 0
+                        ? `${counterSim.duelRaysHitTotal} of ${counterSim.duelRaysEvaluatedTotal} duel lines cut`
+                        : "no angle has 3+ duels"}
+                    </div>
+                  </>
+                )}
+              </div>
             </div>
-          </div>
+          )}
 
           {/* 2D Spatial Canvas */}
           <TacticalCanvas
@@ -1218,13 +1230,6 @@ export function SightlineWorkbench({
           />
 
           <MapLegend isSnapshot={isSnapshot} />
-
-          {analysis.suppressed ? (
-            <div className="rounded-md border border-[#f59e0b]/40 bg-[#f59e0b]/5 px-3 py-2 text-xs text-[#fbbf24]">
-              This side and economy slice has fewer than 10 rounds, so the aggregate build does
-              not publish it. Pick a broader economy tier.
-            </div>
-          ) : null}
 
           {/* Decision-First Key Takeaways Strip (renders computed briefingReport.keyTakeaways) */}
           {briefingReport && (

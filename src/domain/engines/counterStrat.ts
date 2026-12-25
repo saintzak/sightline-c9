@@ -547,21 +547,22 @@ export function generateCoachBriefing(
 
   const warnings: string[] = [];
   if (analysis.suppressed) {
-    warnings.push("This slice has too few rounds to publish in the aggregate build. Widen the economy filter.");
+    warnings.push("This slice is not published in the aggregate build because it, or one it would reveal, has too few rounds. Widen the economy or stage filter.");
   } else if (matchedRounds < REPORT_THRESHOLDS.smallSampleRounds) {
     warnings.push(
       `Small sample: ${matchedRounds} rounds in this slice. Treat every rate as directional, not as a tendency.`
     );
   }
-  if (duels === 0) {
+  if (duels === 0 && !analysis.suppressed) {
     warnings.push("No Operator duels recorded in this slice, so the sniper section has nothing to report.");
-  } else if (duels < REPORT_THRESHOLDS.lowDuels) {
+  } else if (duels > 0 && duels < REPORT_THRESHOLDS.lowDuels) {
     warnings.push(`Only ${duels} Operator duels in this slice. Sniper rates are low confidence.`);
   }
 
   const headline = `Scouting report: ${seriesMeta.teamName} on ${mapName}`;
-  const summary =
-    matchedRounds === 0
+  const summary = analysis.suppressed
+    ? `This slice is not published (${scope}).`
+    : matchedRounds === 0
       ? `No rounds match this slice (${scope}).`
       : isSelfScout
         ? `Self-scout view: ${seriesMeta.teamName} won ${pct(matchedWinRatePct)} of ${matchedRounds} rounds in this slice (showing what opponents can read). Events: ${events}.`
@@ -629,7 +630,9 @@ export function generateCoachBriefing(
   }
   if (keyTakeaways.length === 0) {
     keyTakeaways.push(
-      `Insufficient sample (${matchedRounds} rounds, ${duels} duels): widen economy or period filters before making match calls.`
+      analysis.suppressed
+        ? "No calls for this slice: its numbers are not published. Widen economy or period filters."
+        : `Insufficient sample (${matchedRounds} rounds, ${duels} duels): widen economy or period filters before making match calls.`
     );
   }
 

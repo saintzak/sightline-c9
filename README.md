@@ -21,14 +21,14 @@ Built for **Cloud9 x JetBrains: Sky's The Limit Hackathon 2026** (Category 1: VA
 
 Not better than a simple rule, so far. The **Counter** tab plans the smoke on earlier stages, tests it on a later one, and compares it with a baseline that drops the smoke halfway along the anchor's average aim line. Across the 120 committed profiles:
 
-| Slice | Profiles tested | Corridors covered: optimizer | Corridors covered: baseline | Duel lines cut (both) |
-|---|---|---|---|---|
-| Defense, 1 smoke | 39 | 15.1% | 16.8% | 21 of 75 |
-| Defense, 2 smokes | 39 | 27.1% | 27.9% | 34 of 75 |
-| Both sides, 1 smoke | 48 | 14.4% | 14.7% | 28 of 105 |
-| Both sides, 2 smokes | 48 | 26.6% | 25.5% | 53 of 105 |
+| Slice | Profiles tested | Corridors covered: optimizer / baseline | Duel lines cut: optimizer / baseline |
+|---|---|---|---|
+| Defense, 1 smoke | 31 | 19.1% / 19.3% | 18 / 21 of 66 |
+| Defense, 2 smokes | 31 | 28.4% / 27.0% | 29 / 32 of 66 |
+| Both sides, 1 smoke | 48 | 15.0% / 15.5% | 35 / 35 of 105 |
+| Both sides, 2 smokes | 48 | 24.8% / 26.3% | 53 / 57 of 105 |
 
-On defense with one smoke, the optimizer is ahead by more than half a point on 5 profiles, behind on 8, and level on 26. The two smokes usually land almost on top of each other (median gap `0.025` map units against a `0.068` smoke radius), which is why they cut the same duel lines. The samples are small: a stage qualifies with 5 Operator duels, and only directions with 3 or more duels count as a line. Read the optimizer as a fast way to find a legal, walkable smoke, not as a proven edge over a good default. The card states the result for the profile on screen, losses included.
+On defense with one smoke, the optimizer covers at least half a point more corridor on 7 profiles, less on 3, and is level on 21. The two smokes usually land almost on top of each other (median gap `0.022` map units against a `0.068` smoke radius), which is why they cut nearly the same duel lines. The samples are small, and the published positions are blurred to protect the licensed data, so differences of a few points mean little: a stage qualifies with 5 Operator duels, and only directions with 3 or more duels count as a line. Read the optimizer as a fast way to find a legal, walkable smoke, not as a proven edge over a good default. The card states the result for the profile on screen, losses included.
 
 ## Architecture at a glance
 
@@ -58,9 +58,9 @@ On defense with one smoke, the optimizer is ahead by more than half a point on 5
 
 Profiles come from four sources:
 
-1. **Local GRID cache** (`npm run ingest`, never committed, blocked on Vercel): full per-cast/round replay telemetry.
-2. **Committed aggregates** (`src/data/aggregates/`, hosted demo): counts, rates, smoothed 8-bit density grids, setup summaries (3+ rounds), Op anchor summaries (2+ duels), `p25PeekSec` (4+ duels), and quantized 30-degree `duelAngleBins` (3+ duels); slices under 10 rounds withheld ([CONTRACT.md](CONTRACT.md)).
-3. **Imported uploads** (`IMPORTED` badge): user-uploaded Sightline JSONL or minimal Series State snapshots validated with Zod; labeled unverified.
+1. **Local GRID cache** (`npm run ingest`, never committed): full per-cast/round replay telemetry. Shown in development only; a production server needs `SIGHTLINE_SERVE_LOCAL_GRID=1`, and Vercel never serves it.
+2. **Committed aggregates** (`src/data/aggregates/`, hosted demo): counts, rates, smoothed 8-bit density grids, setup summaries (3+ rounds), Op anchor summaries (2+ duels), `p25PeekSec` (4+ duels), and quantized 30-degree `duelAngleBins` (3+ duels); slices under 10 rounds withheld, together with any slice that would let one be computed by subtraction, and mean positions blurred so that subtracting two of them does not locate a single duel ([CONTRACT.md](CONTRACT.md)). The hosted demo switches to simulated profiles by itself when judging ends, because the data license ends then.
+3. **Imported uploads** (`IMPORTED` badge): user-uploaded Sightline JSONL or Series State snapshots validated with Zod; labeled unverified. One map per file: mixed maps, repeated rounds and missing results are refused, not guessed.
 4. **Simulated demo series** (`SIMULATED` badge): seeded demo telemetry on hand-drawn schematics with fictional teams and players.
 
 ## Quickstart
@@ -89,7 +89,7 @@ npm run export:aggregates
 
 ```bash
 npm run typecheck
-npm test           # 117 unit, geometry, optimizer, backtest, Match Prep, URL state, and API tests across 22 files (Vitest 5)
+npm test           # 189 unit, geometry, optimizer, backtest, Match Prep, disclosure, and API tests across 25 files (Vitest 5)
 npm run lint
 npm run build
 npm audit --omit=optional   # 0 vulnerabilities
@@ -100,6 +100,7 @@ npm audit --omit=optional   # 0 vulnerabilities
 With a production build running (`npm run build`, then `SIGHTLINE_DATA_DIR=.no-grid-cache npx next start -p 3914`):
 
 ```bash
+node scripts/e2e/smoke-deploy.mjs http://localhost:3914          # read-only API, header and data-source check
 # Optional (requires playwright-cli installed globally):
 playwright-cli run-code --filename=scripts/e2e/coach-flow.js   # coach flow at 1440, 768 and 390 px
 node scripts/demo/record-demo.mjs                               # scripted demo recording
