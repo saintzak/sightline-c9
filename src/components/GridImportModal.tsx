@@ -68,7 +68,7 @@ export function GridImportModal({
                 GRID Esports JSONL Telemetry Adapter
               </h2>
               <p className="font-mono text-[11px] text-[#9aa3b2]">
-                Validated via Zod · Supports round_meta, utility_cast, operator_duel streams
+                Validated via Zod · Uploads are labeled IMPORTED (unverified), not real GRID data
               </p>
             </div>
           </div>
@@ -83,6 +83,9 @@ export function GridImportModal({
         </div>
 
         <div className="flex-1 space-y-3 overflow-y-auto p-5">
+          <p className="rounded border border-[#f59e0b]/35 bg-[#f59e0b]/8 px-3 py-2 text-[11px] leading-relaxed text-[#fde68a]">
+            The pre-filled payload below uses illustrative fictional sample records (Sample Scrim Team A / SniperOne) to demonstrate the JSONL schema.
+          </p>
           <div className="flex items-center justify-between">
             <label
               htmlFor="grid-jsonl-input"

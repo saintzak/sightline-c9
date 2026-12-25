@@ -165,7 +165,17 @@ async function setChapter(num, label) {
         el.textContent = "";
         return;
       }
-      el.innerHTML = `<span style="color:#38bdf8;font-weight:700">${n}</span><span style="color:#525c6e">/</span><span>${txt}</span>`;
+      el.replaceChildren();
+      const idxSpan = document.createElement("span");
+      idxSpan.textContent = n;
+      idxSpan.style.color = "#38bdf8";
+      idxSpan.style.fontWeight = "700";
+      const sepSpan = document.createElement("span");
+      sepSpan.textContent = "/";
+      sepSpan.style.color = "#525c6e";
+      const labelSpan = document.createElement("span");
+      labelSpan.textContent = txt;
+      el.append(idxSpan, sepSpan, labelSpan);
       el.style.opacity = "1";
     },
     [num, label]

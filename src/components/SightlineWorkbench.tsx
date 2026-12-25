@@ -138,7 +138,7 @@ export function SightlineWorkbench({
     operatorCones: true,
     counterPins: true,
   });
-  const [toolMode, setToolMode] = useState<CanvasToolMode>("smoke");
+  const [toolMode, setToolMode] = useState<CanvasToolMode>("inspect");
   const [counterPins, setCounterPins] = useState<CounterPin[]>([]);
   const [activeTab, setActiveTab] = useState<SidebarTab>("utility");
   const [selectedSetupId, setSelectedSetupId] = useState<string | null>(null);
@@ -364,7 +364,7 @@ export function SightlineWorkbench({
     const importedBlueprint = getMapBlueprint(imported.mapId);
     const entry: SeriesCatalogEntry = {
       seriesId: imported.seriesId,
-      source: "grid",
+      source: "imported",
       focus: "demo",
       teamName: imported.teamName,
       opponentName: imported.opponentName,
@@ -547,6 +547,13 @@ export function SightlineWorkbench({
                 {shownBundle.entry.source === "simulated" ? (
                   <span className="rounded border border-[#f59e0b]/45 bg-[#f59e0b]/10 px-1 text-[#fbbf24]">
                     SIMULATED
+                  </span>
+                ) : shownBundle.entry.source === "imported" ? (
+                  <span
+                    className="rounded border border-[#f59e0b]/45 bg-[#f59e0b]/10 px-1 text-[#fbbf24]"
+                    title="Imported JSONL/Series State telemetry (unverified user upload)"
+                  >
+                    IMPORTED
                   </span>
                 ) : isSnapshot ? (
                   <span
@@ -922,7 +929,12 @@ export function SightlineWorkbench({
             </div>
 
             <div className="px-3 py-2">
-              <div className="text-[11px] text-[#9aa3b2]">Op First-Kill %</div>
+              <div
+                className="text-[11px] text-[#9aa3b2]"
+                title="Symmetric win rate across engagements involving a round-start Operator holder (kills and deaths)."
+              >
+                Op Duel Win %
+              </div>
               {analysis.operatorProfile.totalDuels < REPORT_THRESHOLDS.lowDuels ? (
                 <>
                   <div className="mt-0.5 font-mono text-lg font-bold text-[#9aa3b2]">
@@ -968,7 +980,7 @@ export function SightlineWorkbench({
                     {counterSim.totalCorridorOccludedPct}%
                   </div>
                   <div className="font-mono text-[10px] text-[#34d399]">
-                    smoke only · {counterSim.historicalEngagementsDenied} duels denied
+                    smoke only · est. {counterSim.historicalEngagementsDenied} duels (model)
                   </div>
                 </>
               )}
@@ -1089,6 +1101,7 @@ export function SightlineWorkbench({
           selectedSetupId={selectedSetupId}
           selectedAnchorId={selectedAnchorId}
           isSelfScout={Boolean(isSelfScout)}
+          isRealData={shownBundle.entry.source === "grid" || shownBundle.entry.source === "aggregate"}
           stageShift={stageShift}
           onChangeTab={setActiveTab}
           onSelectSetup={handleSelectSetup}

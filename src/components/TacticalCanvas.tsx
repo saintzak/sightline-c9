@@ -14,6 +14,7 @@ import type {
   Vec2,
 } from "@/domain/types";
 import { findNearestCallout } from "@/domain/maps/blueprints";
+import { hasSiteLetterMap } from "@/domain/maps/siteLetters";
 import { buildVisualWallLoops } from "@/domain/maps/wallLoops";
 import {
   layoutLabels,
@@ -685,10 +686,10 @@ export function TacticalCanvas({
           const kills = Math.round(
             (anchor.firstKillWinPct / 100) * anchor.duelCount
           );
-          const fkTag = `${kills}/${anchor.duelCount} FK`;
+          const opTag = `${kills}/${anchor.duelCount} Op`;
           const badgeText = multiPlayer
-            ? `${anchor.primaryPlayer} · ${fkTag}`
-            : fkTag;
+            ? `${anchor.primaryPlayer} · ${opTag}`
+            : opTag;
 
           labelInputs.push({
             id: `anchor-${anchor.id}`,
@@ -880,7 +881,7 @@ export function TacticalCanvas({
   };
 
   const defaultHudLabel = visualWalls
-    ? `${blueprint.name.toUpperCase()} · COMPASS ZONES (GRID)`
+    ? `${blueprint.name.toUpperCase()} · ${hasSiteLetterMap(blueprint.id) ? "SITE ZONES" : "COMPASS ZONES"} (GRID)`
     : `${blueprint.name.toUpperCase()} · SCHEMATIC BLUEPRINT`;
 
   const handlePointerLeave = () => {
@@ -897,12 +898,14 @@ export function TacticalCanvas({
     const pt = getNormalizedCoords(e);
     if (!pt) return;
 
-    const existingPin = counterPins.find(
-      (pin) => Math.hypot(pin.x - pt.x, pin.y - pt.y) <= 0.032
-    );
-    if (existingPin) {
-      onRemovePin(existingPin.id);
-      return;
+    if (e.shiftKey) {
+      const existingPin = counterPins.find(
+        (pin) => Math.hypot(pin.x - pt.x, pin.y - pt.y) <= 0.032
+      );
+      if (existingPin) {
+        onRemovePin(existingPin.id);
+        return;
+      }
     }
 
     if (toolMode !== "inspect") {
@@ -947,8 +950,8 @@ export function TacticalCanvas({
       {/* Top-left Mode Status Pill */}
       <div className="pointer-events-none absolute left-3 top-3 rounded border border-[#20242e] bg-[#0a0b0e]/90 px-2.5 py-1 font-mono text-[10px] font-medium text-[#c5cdd9]">
         {toolMode === "inspect"
-          ? "Inspect · Click an Operator marker"
-          : `${toolMode.charAt(0).toUpperCase() + toolMode.slice(1)} tool · Click map to place`}
+          ? "Inspect · Click Op marker"
+          : `${toolMode.charAt(0).toUpperCase() + toolMode.slice(1)} tool · Click map · Shift+click pin to remove`}
       </div>
 
       {/* Bottom-left Coordinate Telemetry Pill */}
@@ -964,9 +967,12 @@ export function TacticalCanvas({
         className="pointer-events-none absolute bottom-3 right-3 hidden items-center gap-3 rounded border border-[#20242e] bg-[#0a0b0e]/90 px-2.5 py-1 font-mono text-[10px] text-[#9aa3b2] sm:flex"
       >
         {isSnapshot ? (
-          <span className="flex items-center gap-1.5">
+          <span
+            className="flex items-center gap-1.5"
+            title="Map-targeted abilities (Dark Cover, Sky Smoke, Guided Salvo, Spycam) are pinned to cast position because GRID omits landing coordinates."
+          >
             <span className="h-2 w-10 rounded-full bg-gradient-to-r from-[#00c6ff] via-[#facc15] to-[#f43f5e]" />
-            REL. DENSITY
+            REL. DENSITY (CAST*)
           </span>
         ) : (
           <>
