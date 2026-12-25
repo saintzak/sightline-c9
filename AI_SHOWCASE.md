@@ -2,17 +2,17 @@
 
 Write-up for the **Best AI-Powered Workflow Story** bonus at Cloud9 x JetBrains: Sky's The Limit Hackathon 2026.
 
-## The turning point: when human review caught our own AI-built optimizer
+## The turning point: when an independent AI review caught our optimizer bug
 
 On December 25, we delegated Task 5 inside WebStorm 2026.3's Air plugin (`Junie Lite`) to replace a hard-coded smoke offset with a walkable floor-grid optimizer (`findOptimalSmokePin`). All 92 unit tests passed, typecheck passed, and the UI cheerfully printed **"Smoke 100%"** on FlyQuest Red's Haven A Site anchor.
 
-Before updating Devpost, we ran an adversarial code and domain review. Reading `counterOptimizer.ts` line by line exposed three real defects that passing unit tests had missed:
+Before updating Devpost, we ran an independent read-only AI review pass (`Claude Opus` via MCP `claude-brain`). Reading `counterOptimizer.ts` line by line exposed three real defects that passing unit tests had missed:
 
 1. **Degenerate placement:** `MIN_ANCHOR_DISTANCE` was `0.025` while the smoke radius was `0.068`. The optimizer solved the math problem literally by dropping the smoke directly onto the Operator anchor itself, collapsing every visibility ray to `0.004` and reporting a trivial `100%` occlusion.
 2. **Late deploy timing:** `deployTimeSec = medianPeekSec - 3` arrives after roughly half of all duels already occurred. On FlyQuest Red Haven (`A SITE`, `edith`), `medianPeekSec` was `44s`, yet 25% of engagements happened by **`17.8s`**.
 3. **Contradictory verdict copy:** `simulateCounterStrats()` printed `"(smoke + flash + recon)"` even when flash and recon were `0%`, never noted when the `94%` cap bound, and compared uncapped smoke percentages against capped combined denial.
 
-Instead of patching the engine silently, we fixed the data foundation first (adding aggregate-safe `p25PeekSec` and quantized 15-degree `duelAngleBins` across all 120 GRID profiles in commit `30f9e5d`, zero banned keys), then went straight back into **WebStorm 2026.3 Air (`Junie Lite`)** for **Task 6** with a tight, testable specification, and committed Junie's output verbatim in its own dedicated commit (`630162f`).
+Instead of patching the engine silently, the contestant chose to fix the data foundation first: Antigravity added aggregate-safe `p25PeekSec` and quantized 15-degree `duelAngleBins` across all 120 GRID profiles (commit `30f9e5d`, zero banned keys) and drafted the strict Task 6 prompt. The contestant then went straight back into **WebStorm 2026.3 Air (`Junie Lite`)** to execute **Task 6**, verified the prompt and result screenshots, and Antigravity committed Junie's output verbatim in its own dedicated commit (`630162f`).
 
 ### Task 6 verbatim prompt inside WebStorm 2026.3
 
@@ -63,9 +63,8 @@ Earlier sessions are preserved below for audit traceability:
 | Run configs, 4-rule inspection profile, HTTP Client tests (`local`/`prod`) | **JetBrains WebStorm 2026.3** | `.idea/`, `requests/` |
 | GRID replay ingest, aggregate exports (`p25PeekSec`, `duelAngleBins`), 13-map A/B/C verification, Match Prep planner, full-state shareable URLs, UI wiring, demo pipeline, adversarial code review | **Claude Code & Antigravity** | `src/data/grid/`, `src/domain/maps/`, `src/domain/engines/matchPrep.ts`, `src/domain/urlState.ts`, `src/components/`, `scripts/`, commits `923e5cd`, `ed9c1fb`, `30f9e5d` |
 
-## What stayed with a human
+## What stayed with the human contestant
 
-- Spotting the geometric `< radius` defect behind the `100%` readout and checking real `p25` vs median timings across the data.
-- Verifying all 13 real-data map site orientations (including Summit `A/B`) against `valorant-api.com/v1/maps` world coordinates.
-- Choosing what NOT to publish: keeping aggregates strictly non-reconstructable (`CONTRACT.md`, `0` banned keys across 120 profiles) and removing fake-precision projected win-rate formulas from the Counter UI.
-- Reviewing every diff and committing Task 6 verbatim (`630162f`) separately from UI and data commits.
+- Setting the product direction, rejecting premature submission after the adversarial review, and choosing to upgrade the underlying data foundation (`p25PeekSec`, `duelAngleBins`) before re-delegating.
+- Running the WebStorm 2026.3 Air + Junie Lite sessions directly (Tasks 1 through 6) and capturing the prompt and result screenshots.
+- Approving every Task specification, license boundary (`CONTRACT.md`), final demo video, and Devpost update.

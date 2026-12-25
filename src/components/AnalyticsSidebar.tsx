@@ -62,10 +62,10 @@ function renderDeltaBadge(delta: StageRateDelta) {
   }
   return (
     <span
-      title="Within 2 standard errors across tournament stages"
-      className="rounded border border-[#10b981]/30 bg-[#10b981]/10 px-1.5 py-0.5 font-mono text-[10px] text-[#34d399]"
+      title="Within 2 standard errors across tournament stages; treat small samples as directional"
+      className="rounded border border-[#20242e] bg-[#181b22] px-1.5 py-0.5 font-mono text-[10px] text-[#9aa3b2]"
     >
-      Stable
+      No clear shift
     </span>
   );
 }
@@ -764,7 +764,7 @@ export function AnalyticsSidebar({
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between gap-2">
                     <h3 className="text-xs font-semibold uppercase tracking-wider text-[#34d399]">
-                      Stable Anti-Strat Targets ({stageShift.persistentSetups.length})
+                      Persistent Anti-Strat Targets ({stageShift.persistentSetups.length})
                     </h3>
                     <span className="font-mono text-[9px] text-[#6b7485]">
                       Repeated across stages
@@ -786,7 +786,7 @@ export function AnalyticsSidebar({
                           <div className="flex items-center justify-between gap-2">
                             <span className="font-semibold text-[#edf1f7]">{item.toLabel}</span>
                             <span className="shrink-0 rounded border border-[#10b981]/35 bg-[#10b981]/10 px-1.5 py-0.5 font-mono text-[9px] font-semibold text-[#34d399]">
-                              Stable Target
+                              Persistent
                             </span>
                           </div>
                           <div className="mt-1 flex flex-wrap items-center justify-between gap-2 font-mono text-[10px] text-[#9aa3b2]">

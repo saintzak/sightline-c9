@@ -8,12 +8,14 @@ import { analyzeLoadedSeries } from "@/domain/engines/snapshotAnalysis";
 import {
   REPORT_THRESHOLDS,
   describeScope,
+  formatRoundClock,
   generateCoachBriefing,
   opponentAnchorAdvice,
   selectTakeawayAnchor,
   selfScoutAnchorAdvice,
   simulateCounterStrats,
 } from "@/domain/engines/counterStrat";
+import { findOptimalSmokePin } from "@/domain/engines/counterOptimizer";
 import { getMapBlueprint } from "@/domain/maps/blueprints";
 import type { CounterPin, ScoutFilter } from "@/domain/types";
 
@@ -267,6 +269,25 @@ describe("coach scouting report", () => {
       for (const item of report.keyTakeaways) {
         expect(item).not.toMatch(/(?:^|\s|\()(?:100|0)%/);
       }
+    }
+
+    const fq = loadSeriesBundle("grid:flyquest-red:haven");
+    expect(fq?.kind).toBe("snapshot");
+    if (fq) {
+      const analysis = analyzeLoadedSeries(fq, { ...DEFAULT_SCOUT_FILTER, side: "defense" });
+      const topAnchor = selectTakeawayAnchor(analysis.operatorProfile.anchors)!;
+      const pin = findOptimalSmokePin(topAnchor, fq.blueprint, 0.068, undefined, "crossing");
+      const sim = simulateCounterStrats(analysis.operatorProfile.anchors, fq.blueprint.wallSegments, [pin]);
+      const report = generateCoachBriefing(analysis, sim, {
+        source: "aggregate",
+        mapName: fq.blueprint.name,
+        scope: describeScope({ ...DEFAULT_SCOUT_FILTER, side: "defense" }, analysis),
+        focus: fq.entry.focus,
+      });
+      const expectedClock = formatRoundClock(sim.anchorImpacts[0]!.recommendedDeploySec);
+      expect(expectedClock).toBe("1:25");
+      expect(report.keyTakeaways[0]).toContain(`before ${expectedClock}`);
+      expect(report.keyTakeaways[2]).toContain("Op-in-hand rate");
     }
   });
 });

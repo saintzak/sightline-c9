@@ -9,6 +9,7 @@ import {
   selectTakeawayAnchor,
   simulateCounterStrats,
 } from "@/domain/engines/counterStrat";
+import { casterPinnedAbilitiesIn } from "@/domain/abilityLanding";
 
 export interface MatchPrepCall {
   tag: string;
@@ -174,7 +175,11 @@ function buildDefenseCalls(
     });
   }
 
-  const oppSetup = oppAtk.signatureSetups[0];
+  const oppSetup = oppAtk.signatureSetups.find(
+    (s) =>
+      !/spawn/i.test(s.zone) &&
+      casterPinnedAbilitiesIn(s.abilities).length < s.abilities.length
+  );
   if (oppSetup) {
     calls.push({
       tag: "STOP EXEC",
@@ -183,8 +188,10 @@ function buildDefenseCalls(
       evidence: `${oppSetup.roundCount}/${oppAtk.matchedRounds} atk rds`,
       timing: `T+${oppSetup.medianTimestampSec}s (${formatRoundClock(oppSetup.medianTimestampSec)})`,
     });
-  } else if (oppAtk.heatmap.hotspots[0]) {
-    const hs = oppAtk.heatmap.hotspots[0]!;
+  } else if (oppAtk.heatmap.hotspots.length > 0) {
+    const hs =
+      oppAtk.heatmap.hotspots.find((h) => !/spawn/i.test(h.nearestCallout)) ??
+      oppAtk.heatmap.hotspots[0]!;
     calls.push({
       tag: "STOP EXEC",
       title: `Anchor heavy lane: ${hs.nearestCallout}`,
@@ -194,13 +201,22 @@ function buildDefenseCalls(
   }
 
   if (oppAtk.operatorProfile.totalRounds > 0) {
-    const triggerText = formatTrigger(oppAtk);
-    calls.push({
-      tag: "ECON CALL",
-      title: `Track ${oppTeam} Operator rounds`,
-      detail: `${oppTeam} holds an attack Operator in ${oppAtk.operatorProfile.opBuyRatePct}% of rounds (${oppAtk.operatorProfile.opBuyRounds}/${oppAtk.operatorProfile.totalRounds} rds), spiking at ${triggerText}. Call jump-peeks and double-swings on full buys.`,
-      evidence: `${oppAtk.operatorProfile.opBuyRounds}/${oppAtk.operatorProfile.totalRounds} atk rds`,
-    });
+    if (oppAtk.operatorProfile.opBuyRounds >= 5) {
+      const triggerText = formatTrigger(oppAtk);
+      calls.push({
+        tag: "ECON CALL",
+        title: `Track ${oppTeam} Operator rounds`,
+        detail: `${oppTeam} holds an attack Operator in ${oppAtk.operatorProfile.opBuyRatePct}% of rounds (${oppAtk.operatorProfile.opBuyRounds}/${oppAtk.operatorProfile.totalRounds} rds), spiking at ${triggerText}. Call jump-peeks and double-swings on full buys.`,
+        evidence: `${oppAtk.operatorProfile.opBuyRounds}/${oppAtk.operatorProfile.totalRounds} atk rds`,
+      });
+    } else {
+      calls.push({
+        tag: "ECON CALL (LOW N)",
+        title: `Expect rifle executes from ${oppTeam}`,
+        detail: `${oppTeam} rarely holds an attack Operator (${oppAtk.operatorProfile.opBuyRounds}/${oppAtk.operatorProfile.totalRounds} rds, low sample): prioritize anti-rifle crossfires and trade setups over Operator jump-peeks.`,
+        evidence: `${oppAtk.operatorProfile.opBuyRounds}/${oppAtk.operatorProfile.totalRounds} atk rds · low n`,
+      });
+    }
   }
 
   return calls.slice(0, 3);

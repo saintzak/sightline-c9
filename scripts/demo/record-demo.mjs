@@ -263,9 +263,10 @@ async function card(spec) {
       if (node.src) {
         const img = document.createElement("img");
         img.src = node.src;
+        const extraStyle = node.imgStyle ?? "";
         img.setAttribute(
           "style",
-          `width:${node.width}px;border:1px solid #262c38;border-radius:8px;box-shadow:0 20px 56px rgba(0,0,0,0.55)`
+          `width:${node.width}px;border:1px solid #262c38;border-radius:8px;box-shadow:0 20px 56px rgba(0,0,0,0.55);${extraStyle}`
         );
         return img;
       }
@@ -508,14 +509,22 @@ await scene("tools", 9000, () =>
         {
           col: [
             line("Task 6 Prompt: Fixing Task 5's < radius overlap bug", 22, "#edf1f7", 700),
-            { src: shot("junie-air-task6-prompt.png"), width: 810 },
+            {
+              src: shot("junie-air-task6-prompt.png"),
+              width: 840,
+              imgStyle: "height:560px;object-fit:cover;object-position:94% 48%",
+            },
             line("Verbatim audit spec: crossing mode, duelAngleBins, p25 timing", 16, "#9aa3b2", 500, { mono: true }),
           ],
         },
         {
           col: [
             line("Task 6 Result (630162f): 21 files, 102 tests PASS", 22, "#34d399", 700),
-            { src: shot("junie-air-task6-result.jpg"), width: 810 },
+            {
+              src: shot("junie-air-task6-result.jpg"),
+              width: 840,
+              imgStyle: "height:560px;object-fit:cover;object-position:94% 48%",
+            },
             line("4 files changed (+258/-42)  |  2-Smoke Plan & consistent verdict", 16, "#34d399", 600, { mono: true }),
           ],
         },

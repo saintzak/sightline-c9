@@ -380,7 +380,7 @@ export function generateCoachBriefing(
   if (!analysis.suppressed) {
     const primaryAnchor = selectTakeawayAnchor(operatorProfile.anchors);
     if (primaryAnchor && duels >= REPORT_THRESHOLDS.lowDuels) {
-      const targetSec = Math.max(2, primaryAnchor.medianPeekSec - 3);
+      const targetSec = Math.max(2, Math.round(primaryAnchor.p25PeekSec ?? primaryAnchor.medianPeekSec) - 3);
       const kills = anchorKills(primaryAnchor);
       const duelDetail = `won ${kills} of ${primaryAnchor.duelCount} Op duels there (${primaryAnchor.duelCount} of ${duels} Op duels)`;
       keyTakeaways.push(
@@ -405,8 +405,8 @@ export function generateCoachBriefing(
     if (buyTrigger && keyTakeaways.length < 3) {
       keyTakeaways.push(
         isSelfScout
-          ? `Your Operator enters play at ${buyTrigger.label} team credits: ${pct(buyTrigger.buyRatePct)} buy rate (${buyTrigger.opRounds}/${buyTrigger.totalRounds} rounds).`
-          : `Operator enters play at ${buyTrigger.label} team credits: ${pct(buyTrigger.buyRatePct)} buy rate (${buyTrigger.opRounds}/${buyTrigger.totalRounds} rounds).`
+          ? `Your Operator enters play at ${buyTrigger.label} team credits: ${pct(buyTrigger.buyRatePct)} Op-in-hand rate (${buyTrigger.opRounds}/${buyTrigger.totalRounds} rounds).`
+          : `Operator enters play at ${buyTrigger.label} team credits: ${pct(buyTrigger.buyRatePct)} Op-in-hand rate (${buyTrigger.opRounds}/${buyTrigger.totalRounds} rounds).`
       );
     }
 
@@ -498,7 +498,7 @@ export function generateCoachBriefing(
   } else {
     const topAnchor = selectTakeawayAnchor(operatorProfile.anchors);
     if (topAnchor) {
-      const targetSec = Math.max(2, topAnchor.medianPeekSec - 3);
+      const targetSec = Math.max(2, Math.round(topAnchor.p25PeekSec ?? topAnchor.medianPeekSec) - 3);
       counterBullets.push(
         isSelfScout
           ? `Expect opponents to smoke ${topAnchor.zone} before clock ${formatRoundClock(targetSec)} (T+${targetSec}s) when ${seriesMeta.teamName} reaches ${operatorProfile.buyTriggerCredits.toLocaleString("en-US")}+ team credits (${topAnchor.duelCount} duels).`

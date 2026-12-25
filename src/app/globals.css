@@ -44,6 +44,17 @@
     font-family: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, monospace;
     font-variant-numeric: tabular-nums;
   }
+
+  select.appearance-none {
+    -webkit-appearance: none;
+    -moz-appearance: none;
+    appearance: none;
+    background-image: none;
+  }
+
+  select.appearance-none::picker-icon {
+    display: none;
+  }
 }
 
 .tabular-nums {
