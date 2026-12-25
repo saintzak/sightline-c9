@@ -215,7 +215,8 @@ function createMidpointBaseline(
   anchor: OperatorAnchorProfile,
   bundle: LoadedSeries,
   smokeRadius: number,
-  deployTimeSec: number
+  deployTimeSec: number,
+  id = "baseline-midpoint"
 ): CounterPin {
   const angleRad = (anchor.aimAngleDeg * Math.PI) / 180;
   const direction: Vec2 = { x: Math.cos(angleRad), y: Math.sin(angleRad) };
@@ -225,15 +226,60 @@ function createMidpointBaseline(
     if (distance !== null && distance > 1e-4 && distance < wallHit) wallHit = distance;
   }
   if (!Number.isFinite(wallHit)) wallHit = 0.44;
-  const distance = Math.min(wallHit * 0.5, 0.22);
+  const minDist = Math.max(0, smokeRadius) + 0.01;
+  const distance = Math.max(minDist, Math.min(wallHit * 0.5, 0.22));
   return {
-    id: "baseline-midpoint",
+    id,
     kind: "smoke",
     x: anchor.anchor.x + direction.x * distance,
     y: anchor.anchor.y + direction.y * distance,
     radius: smokeRadius,
     deployTimeSec,
   };
+}
+
+function compareAnchorPriority(a: OperatorAnchorProfile, b: OperatorAnchorProfile): number {
+  return (
+    Number(b.duelCount >= 5) - Number(a.duelCount >= 5) ||
+    b.threatScore - a.threatScore ||
+    b.duelCount - a.duelCount ||
+    (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
+  );
+}
+
+function createMidpointBaselinePlan(
+  anchors: OperatorAnchorProfile[],
+  primaryAnchor: OperatorAnchorProfile,
+  bundle: LoadedSeries,
+  smokeRadius: number,
+  deployTimeSec: number,
+  limit: number
+): CounterPin[] {
+  const ordered = [...anchors].sort(compareAnchorPriority);
+  const minimumPinSpacing = Math.max(0, smokeRadius) * 1.4;
+  const pins: CounterPin[] = [];
+  for (const anchor of ordered) {
+    if (pins.length >= limit) break;
+    const candidate = createMidpointBaseline(
+      anchor,
+      bundle,
+      smokeRadius,
+      deployTimeSec,
+      `baseline-midpoint-${pins.length + 1}`
+    );
+    if (
+      pins.some(
+        (placed) => Math.hypot(placed.x - candidate.x, placed.y - candidate.y) < minimumPinSpacing
+      )
+    ) {
+      continue;
+    }
+    pins.push(candidate);
+  }
+  if (pins.length === 0) {
+    return [createMidpointBaseline(primaryAnchor, bundle, smokeRadius, deployTimeSec)];
+  }
+  return pins;
 }
 
 export function runStageHoldoutBacktest(
@@ -252,33 +298,64 @@ export function runStageHoldoutBacktest(
       : 5;
   const stages = getStageEvents(bundle);
   const stageCount = stages.length;
-  const trainStages = stages.slice(0, -1);
+
+  let holdoutIndex = stageCount - 1;
+  let holdoutAnalysis: ScoutAnalysisResult | undefined;
+  if (stageCount >= 2) {
+    let foundQualifying = false;
+    for (let i = stageCount - 1; i >= 1; i -= 1) {
+      const candidateStage = stages[i]!;
+      const candidateAnalysis =
+        bundle.kind === "snapshot"
+          ? analyzeSnapshotEvent(bundle, side, candidateStage.name)
+          : analyzeSeriesEvents(bundle, side, [candidateStage.name]);
+      if (
+        duelCount(candidateAnalysis) >= minDuels &&
+        candidateAnalysis.operatorProfile.anchors.length > 0
+      ) {
+        holdoutIndex = i;
+        holdoutAnalysis = candidateAnalysis;
+        foundQualifying = true;
+        break;
+      }
+    }
+    if (!foundQualifying) {
+      const lastStage = stages[stageCount - 1]!;
+      holdoutAnalysis =
+        bundle.kind === "snapshot"
+          ? analyzeSnapshotEvent(bundle, side, lastStage.name)
+          : analyzeSeriesEvents(bundle, side, [lastStage.name]);
+    }
+  } else if (stageCount === 1) {
+    const onlyStage = stages[0]!;
+    holdoutAnalysis =
+      bundle.kind === "snapshot"
+        ? analyzeSnapshotEvent(bundle, side, onlyStage.name)
+        : analyzeSeriesEvents(bundle, side, [onlyStage.name]);
+  }
+
+  const trainStages = holdoutIndex > 0 ? stages.slice(0, holdoutIndex) : [];
   const trainEvents = trainStages.map((stage) => stage.name);
-  const lastStage = stages[stageCount - 1];
-  const holdoutEvent = lastStage?.name ?? null;
+  const lastSelectedStage = holdoutIndex >= 0 ? stages[holdoutIndex] : undefined;
+  const holdoutEvent = lastSelectedStage?.name ?? null;
+  const skippedLaterEvents =
+    holdoutIndex >= 0 && holdoutIndex < stageCount - 1
+      ? stages.slice(holdoutIndex + 1).map((stage) => stage.name)
+      : [];
 
   let trainDuels = 0;
-  let holdoutAnalysis: ScoutAnalysisResult | undefined;
   let trainAnchors: OperatorAnchorProfile[] = [];
 
   if (bundle.kind === "snapshot") {
-    const trainAnalyses = trainStages.map((stage) => ({
-      stage,
-      analysis: analyzeSnapshotEvent(bundle, side, stage.name),
-    }));
-    trainDuels = trainAnalyses.reduce((sum, stage) => sum + duelCount(stage.analysis), 0);
-    const anchorStage = [...trainAnalyses]
-      .filter((stage) => stage.analysis.operatorProfile.anchors.length > 0)
-      .sort((a, b) => b.stage.rounds - a.stage.rounds)[0];
-    trainAnchors = anchorStage?.analysis.operatorProfile.anchors ?? [];
-    if (holdoutEvent) holdoutAnalysis = analyzeSnapshotEvent(bundle, side, holdoutEvent);
-  } else {
-    if (trainEvents.length > 0) {
-      const analysis = analyzeSeriesEvents(bundle, side, trainEvents);
-      trainDuels = duelCount(analysis);
-      trainAnchors = analysis.operatorProfile.anchors;
+    for (const stage of trainStages) {
+      const analysis = analyzeSnapshotEvent(bundle, side, stage.name);
+      trainDuels += duelCount(analysis);
+      trainAnchors.push(...analysis.operatorProfile.anchors);
     }
-    if (holdoutEvent) holdoutAnalysis = analyzeSeriesEvents(bundle, side, [holdoutEvent]);
+  } else if (trainEvents.length > 0) {
+    const analysis = analyzeSeriesEvents(bundle, side, trainEvents);
+    trainDuels = duelCount(analysis);
+    trainAnchors = analysis.operatorProfile.anchors;
   }
 
   const holdoutDuels = duelCount(holdoutAnalysis);
@@ -334,16 +411,23 @@ export function runStageHoldoutBacktest(
     pinCount === 1
       ? [findOptimalSmokePin(primaryTrainAnchor, bundle.blueprint, smokeRadius)]
       : findOptimalSmokePlan(trainAnchors, bundle.blueprint, smokeRadius, pinCount);
-  const timingPin = optimizedPins[0] ?? findOptimalSmokePin(primaryTrainAnchor, bundle.blueprint, smokeRadius);
-  const baselinePin = createMidpointBaseline(
-    primaryTrainAnchor,
-    bundle,
-    smokeRadius,
-    timingPin.deployTimeSec
-  );
+  const timingPin =
+    optimizedPins[0] ?? findOptimalSmokePin(primaryTrainAnchor, bundle.blueprint, smokeRadius);
+  const baselinePins =
+    pinCount === 1
+      ? [createMidpointBaseline(primaryTrainAnchor, bundle, smokeRadius, timingPin.deployTimeSec)]
+      : createMidpointBaselinePlan(
+          trainAnchors,
+          primaryTrainAnchor,
+          bundle,
+          smokeRadius,
+          timingPin.deployTimeSec,
+          Math.max(1, optimizedPins.length)
+        );
+  const baselinePin = baselinePins[0]!;
 
   const optimizedRays = evaluateMappedRays(holdoutAnchors, bundle, optimizedPins);
-  const baselineRays = evaluateMappedRays(holdoutAnchors, bundle, [baselinePin]);
+  const baselineRays = evaluateMappedRays(holdoutAnchors, bundle, baselinePins);
   const optimizedCorridorOccludedPct = weightedCorridorOcclusion(
     holdoutAnchors,
     bundle,
@@ -352,7 +436,7 @@ export function runStageHoldoutBacktest(
   const baselineCorridorOccludedPct = weightedCorridorOcclusion(
     holdoutAnchors,
     bundle,
-    [baselinePin]
+    baselinePins
   );
 
   return {
@@ -367,6 +451,8 @@ export function runStageHoldoutBacktest(
     pinCount,
     optimizedPins,
     baselinePin,
+    baselinePins,
+    ...(skippedLaterEvents.length > 0 ? { skippedLaterEvents } : {}),
     optimizedCorridorOccludedPct,
     baselineCorridorOccludedPct,
     corridorDeltaPct: round1(optimizedCorridorOccludedPct - baselineCorridorOccludedPct),
@@ -376,6 +462,6 @@ export function runStageHoldoutBacktest(
     baselineRaysHit: baselineRays.hit,
     baselineRayCoveragePct: coveragePct(baselineRays.hit, baselineRays.total),
     holdoutWindowMatchPct: weightedWindowMatchPct(holdoutAnchors, optimizedPins),
-    baselineWindowMatchPct: weightedWindowMatchPct(holdoutAnchors, [baselinePin]),
+    baselineWindowMatchPct: weightedWindowMatchPct(holdoutAnchors, baselinePins),
   };
 }

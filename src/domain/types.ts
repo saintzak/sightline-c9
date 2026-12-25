@@ -261,6 +261,8 @@ export type StageHoldoutBacktestResult =
       pinCount: 1 | 2;
       optimizedPins: CounterPin[];
       baselinePin: CounterPin;
+      baselinePins?: CounterPin[];
+      skippedLaterEvents?: string[];
       optimizedCorridorOccludedPct: number;
       baselineCorridorOccludedPct: number;
       corridorDeltaPct: number;
