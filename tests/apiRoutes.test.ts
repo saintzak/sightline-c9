@@ -119,5 +119,13 @@ describe("Next.js API route handlers (end-to-end deterministic contracts)", () =
       })
     );
     expect(badImport.status).toBe(400);
+
+    const oversizedImport = await postGridImport(
+      jsonRequest("http://localhost/api/grid/import", {
+        format: "jsonl",
+        payload: "a".repeat(520_000),
+      })
+    );
+    expect(oversizedImport.status).toBe(400);
   });
 });

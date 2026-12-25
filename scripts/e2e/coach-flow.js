@@ -68,6 +68,12 @@ async (page) => {
       barePct.length === 0,
       `${vp.name}: found canvas badges without sample size: ${barePct.join(", ")}`
     );
+    if (vp.name === "1440") {
+      check(
+        placedLabels.some((lbl) => lbl === "A SITE") && placedLabels.some((lbl) => lbl === "C SITE"),
+        `1440: expected verified A SITE and C SITE labels on Haven, got ${placedLabels.join(", ")}`
+      );
+    }
 
     // Check setup card labels in DOM are unique
     const setupLabels = await page
@@ -121,8 +127,8 @@ async (page) => {
       await shiftPanel.waitFor();
       const shiftText = (await shiftPanel.textContent()) || "";
       check(
-        shiftText.includes("Persistent Habits"),
-        `1440: G2 Haven Shift tab missing Persistent Habits`
+        shiftText.includes("Recurring Setups"),
+        `1440: G2 Haven Shift tab missing Recurring Setups`
       );
       await page.waitForTimeout(150);
       await page.screenshot({ path: `${out}/shift-1440.png`, fullPage: false });

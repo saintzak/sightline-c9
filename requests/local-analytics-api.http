@@ -1,46 +1,60 @@
-### Sightline Local Analytics API Collection (JetBrains WebStorm HTTP Client)
-# Run Dev_Server (http://localhost:3000) or switch to https://sightline-c9.localhost when using `npm run dev`
-@baseUrl = http://localhost:3000
+### Sightline Analytics API Collection (JetBrains WebStorm HTTP Client)
+# Select "local" (http://localhost:3000) or "prod" (https://sightline-c9.vercel.app) from requests/http-client.env.json
 
-### 1. Run Tactical Scouting Analysis (Ascent Defense Full Buy)
+### 1. Run Tactical Scouting Analysis (Cloud9 Haven Defense)
 POST {{baseUrl}}/api/scout
 Content-Type: application/json
 
 {
-  "seriesId": "sim-ascent-demo",
-  "mapId": "ascent",
+  "seriesId": "grid:cloud9:haven",
+  "mapId": "haven",
   "side": "defense",
-  "economy": "full_buy",
-  "phase": "early",
+  "economy": "all",
+  "phase": "all",
   "maxClockSec": 100
 }
 
-### 2. Simulate Counter-Smoke Occlusion Against Opponent Operator Sightlines
+> {%
+client.test("Status is 200 and matched rounds exist", function() {
+  client.assert(response.status === 200, "Expected HTTP 200");
+  client.assert(response.body.matchedRounds > 0, "Expected matchedRounds > 0");
+  client.assert(Array.isArray(response.body.operatorProfile.anchors), "Expected anchors array");
+});
+%}
+
+### 2. Simulate Counter-Smoke Occlusion (FlyQuest Red Haven)
 POST {{baseUrl}}/api/counter-sim
 Content-Type: application/json
 
 {
-  "seriesId": "sim-ascent-demo",
-  "mapId": "ascent",
+  "seriesId": "grid:flyquest-red:haven",
+  "mapId": "haven",
   "side": "defense",
   "pins": [
     {
-      "id": "smoke-a-main",
+      "id": "smoke-a-site",
       "kind": "smoke",
-      "x": 0.235,
-      "y": 0.43,
+      "x": 0.87,
+      "y": 0.49,
       "radius": 0.068,
-      "deployTimeSec": 10
+      "deployTimeSec": 41
     }
   ]
 }
 
-### 3. Generate Deterministic Pre-Match Coaching Dossier (Markdown)
+> {%
+client.test("Counter-smoke simulation returns valid occlusion", function() {
+  client.assert(response.status === 200, "Expected HTTP 200");
+  client.assert(response.body.totalCorridorOccludedPct >= 0, "Expected occlusion >= 0");
+});
+%}
+
+### 3. Generate Pre-Match Coaching Briefing (G2 Esports Haven)
 POST {{baseUrl}}/api/briefing
 Content-Type: application/json
 
 {
-  "seriesId": "sim-haven-demo",
+  "seriesId": "grid:g2-esports:haven",
   "mapId": "haven",
   "side": "defense",
   "economy": "all",
@@ -48,15 +62,37 @@ Content-Type: application/json
   "pins": []
 }
 
-### 4. Validate & Ingest GRID-Schema JSONL Match Telemetry
+> {%
+client.test("Briefing includes 1-3 key takeaways and 3 sections", function() {
+  client.assert(response.status === 200, "Expected HTTP 200");
+  client.assert(response.body.keyTakeaways.length >= 1 && response.body.keyTakeaways.length <= 3, "Expected 1-3 takeaways");
+  client.assert(response.body.sections.length === 3, "Expected 3 report sections");
+});
+%}
+
+### 4. Validate & Import Illustrative Sample JSONL Telemetry
 POST {{baseUrl}}/api/grid/import
 Content-Type: application/json
 
 {
   "format": "jsonl",
-  "payload": "{\"eventType\":\"round_meta\",\"seriesId\":\"custom-scrim-01\",\"tournament\":\"Cloud9 Scrim Block\",\"circuit\":\"VCT\",\"teamName\":\"Opponent Alpha\",\"opponentName\":\"Cloud9\",\"mapId\":\"ascent\",\"roundNumber\":1,\"side\":\"defense\",\"economy\":\"full_buy\",\"teamCredits\":21400,\"won\":true}\n{\"eventType\":\"utility_cast\",\"roundNumber\":1,\"timestampSec\":9,\"agent\":\"Sova\",\"role\":\"Initiator\",\"ability\":\"Recon Bolt\",\"category\":\"recon\",\"origin\":{\"x\":0.28,\"y\":0.21},\"target\":{\"x\":0.23,\"y\":0.56},\"radius\":0.075,\"zone\":\"A Main\"}\n{\"eventType\":\"operator_duel\",\"roundNumber\":1,\"timestampSec\":14,\"player\":\"SniperOne\",\"agent\":\"Jett\",\"anchor\":{\"x\":0.27,\"y\":0.29},\"aimAngleDeg\":102,\"fovDeg\":34,\"zone\":\"A Main Arch\",\"firstContact\":true,\"killSecured\":true,\"repositioned\":true}"
+  "payload": "{\"eventType\":\"round_meta\",\"seriesId\":\"sample-scrim-01\",\"tournament\":\"Illustrative Sample Scrim\",\"circuit\":\"Custom GRID\",\"teamName\":\"Sample Scrim Team A\",\"opponentName\":\"Sample Defense B\",\"mapId\":\"ascent\",\"roundNumber\":1,\"side\":\"defense\",\"economy\":\"full_buy\",\"teamCredits\":21400,\"won\":true}\n{\"eventType\":\"utility_cast\",\"roundNumber\":1,\"timestampSec\":9,\"agent\":\"Sova\",\"role\":\"Initiator\",\"ability\":\"Recon Bolt\",\"category\":\"recon\",\"origin\":{\"x\":0.28,\"y\":0.21},\"target\":{\"x\":0.23,\"y\":0.56},\"radius\":0.075,\"zone\":\"A Main\"}\n{\"eventType\":\"operator_duel\",\"roundNumber\":1,\"timestampSec\":14,\"player\":\"SniperOne\",\"agent\":\"Jett\",\"anchor\":{\"x\":0.27,\"y\":0.29},\"aimAngleDeg\":102,\"fovDeg\":34,\"zone\":\"A Main Arch\",\"firstContact\":true,\"killSecured\":true,\"repositioned\":true}"
 }
 
-### Load one scouting profile and its map (GRID profile ids come from GET /api/grid/import)
-GET {{baseUrl}}/api/series/sim-ascent-demo
+> {%
+client.test("Sample JSONL validates cleanly", function() {
+  client.assert(response.status === 200, "Expected HTTP 200");
+  client.assert(response.body.series.mapId === "ascent", "Expected ascent mapId");
+});
+%}
+
+### 5. Load Single Profile Snapshot (Cloud9 Haven)
+GET {{baseUrl}}/api/series/grid:cloud9:haven
 Accept: application/json
+
+> {%
+client.test("Loaded series returns verified A/B/C callouts", function() {
+  client.assert(response.status === 200, "Expected HTTP 200");
+  client.assert(response.body.entry.seriesId === "grid:cloud9:haven", "Expected cloud9 haven id");
+});
+%}

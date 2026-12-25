@@ -1,0 +1,13 @@
+.grid-cache/
+stl-hackathon-2026-grid-starter/
+*.jsonl
+*.zst
+artifacts/
+_local_submit/
+.competition/
+e2e-output/
+.playwright-cli/
+.local-scripts/
+task_plan.md
+COMPETITION-RULES.md
+AGENTS.md

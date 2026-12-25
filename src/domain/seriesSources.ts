@@ -14,9 +14,10 @@ import type {
  * Where a scouting profile comes from. See CONTRACT.md.
  * - "grid": full per-cast profile from a local `npm run ingest` (never committed).
  * - "aggregate": committed result snapshots that cannot be turned back into match events.
+ * - "imported": user-uploaded JSONL or Series State payload (unverified).
  * - "simulated": seeded demo telemetry on hand-drawn maps.
  */
-export type SeriesSource = "grid" | "aggregate" | "simulated";
+export type SeriesSource = "grid" | "aggregate" | "imported" | "simulated";
 
 export interface SeriesCatalogEntry {
   seriesId: string;

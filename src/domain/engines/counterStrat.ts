@@ -16,6 +16,7 @@ import {
   computeSightlineOcclusion,
   hasUnobstructedLineOfSight,
 } from "@/domain/engines/sightlineRaycast";
+import { casterPinnedAbilitiesIn } from "@/domain/abilityLanding";
 
 function angularDifferenceDeg(a: number, b: number): number {
   const diff = Math.abs((((a - b) % 360) + 540) % 360 - 180);
@@ -172,7 +173,7 @@ export function simulateCounterStrats(
   const avgMitigationFrac =
     totalDuels === 0 ? 0 : weightedMitigation / totalDuels / 100;
 
-  // Scale the sniper's first-kill rate down with geometric denial. Counter-utility never fully
+  // Scale the sniper's Op duel win rate down with geometric denial. Counter-utility never fully
   // removes the threat (8% floor), but it can never raise the rate above the observed baseline.
   const projectedFirstKillPct = Number(
     Math.min(
@@ -187,7 +188,7 @@ export function simulateCounterStrats(
   const topImpact = anchorImpacts[0];
   const tacticalVerdict =
     topImpact && topImpact.combinedMitigationPct >= 25
-      ? `Primary impact on ${topImpact.zone} (${topImpact.player}): ${topImpact.combinedMitigationPct}% combined denial on this anchor (smoke + flash + recon), ${topImpact.duelsDenied}/${topImpact.duelCount} duels denied. Deploy counter-utility by T+${topImpact.recommendedDeploySec}s (clock ${formatRoundClock(topImpact.recommendedDeploySec)}) before median Op peek at T+${topImpact.medianPeekSec}s.`
+      ? `Primary impact on ${topImpact.zone} (${topImpact.player}): ${topImpact.combinedMitigationPct}% combined denial on this anchor (smoke + flash + recon), est. ${topImpact.duelsDenied}/${topImpact.duelCount} duels in covered corridors (model estimate). Deploy counter-utility by T+${topImpact.recommendedDeploySec}s (clock ${formatRoundClock(topImpact.recommendedDeploySec)}) before median Op peek at T+${topImpact.medianPeekSec}s.`
       : "Current pin placement misses the opponent's primary sniper corridors. Reposition smoke closer to the choke sightline or flash within line-of-sight of the active anchor.";
 
   return {
@@ -256,6 +257,7 @@ const SOURCE_NOTES: Record<SeriesSource, string> = {
   grid: "Source: real GRID match data, every round and cast in this slice.",
   aggregate:
     "Source: real GRID match data, published as aggregates (densities, setup and Operator summaries; small groups withheld).",
+  imported: "Source: IMPORTED JSONL/Series State telemetry (unverified user upload; not verified GRID data).",
   simulated: "Source: SIMULATED demo data. Not real match data; do not use for preparation.",
 };
 
@@ -339,7 +341,7 @@ export function generateCoachBriefing(
     if (primaryAnchor && duels >= REPORT_THRESHOLDS.lowDuels) {
       const targetSec = Math.max(2, primaryAnchor.medianPeekSec - 3);
       const kills = anchorKills(primaryAnchor);
-      const duelDetail = `won ${kills} of ${primaryAnchor.duelCount} opening duels there (${primaryAnchor.duelCount} of ${duels} Op duels)`;
+      const duelDetail = `won ${kills} of ${primaryAnchor.duelCount} Op duels there (${primaryAnchor.duelCount} of ${duels} Op duels)`;
       keyTakeaways.push(
         isSelfScout
           ? `Opponents can expect ${primaryAnchor.primaryPlayer} at ${primaryAnchor.zone} around ${formatRoundClock(primaryAnchor.medianPeekSec)}: ${duelDetail}. ${selfScoutAnchorAdvice(primaryAnchor.primaryPlayer, kills, primaryAnchor.duelCount, primaryAnchor.firstKillWinPct)}`
@@ -399,14 +401,16 @@ export function generateCoachBriefing(
   }
   for (const setup of signatureSetups.slice(0, 3)) {
     const lowN = setup.roundCount < REPORT_THRESHOLDS.lowSetupRounds ? " (low n)" : "";
+    const pinned = source !== "simulated" && source !== "imported" ? casterPinnedAbilitiesIn(setup.abilities) : [];
+    const castNote = pinned.length > 0 ? ` [cast position: ${pinned.join(", ")}]` : "";
     utilityBullets.push(
-      `${setup.label}${lowN}: used in ${pct(setup.frequencyPct)} of rounds (${setup.roundCount}/${matchedRounds} rounds), median clock ${formatRoundClock(setup.medianTimestampSec)} (T+${setup.medianTimestampSec}s), ${setup.abilities.join(", ")}. ${seriesMeta.teamName} won ${pct(setup.winRatePct)} of those ${setup.roundCount} rounds.`
+      `${setup.label}${lowN}: used in ${pct(setup.frequencyPct)} of rounds (${setup.roundCount}/${matchedRounds} rounds), median clock ${formatRoundClock(setup.medianTimestampSec)} (T+${setup.medianTimestampSec}s), ${setup.abilities.join(", ")}${castNote}. ${seriesMeta.teamName} won ${pct(setup.winRatePct)} of those ${setup.roundCount} rounds.`
     );
   }
   if (stageShift?.status === "compared" && stageShift.persistentSetups.length > 0) {
     const topPersist = stageShift.persistentSetups[0]!;
     utilityBullets.push(
-      `Habit stability (${stageShift.fromEvent} -> ${stageShift.toEvent}): ${topPersist.toLabel} stayed active at ${pct(topPersist.fromFrequencyPct)} (${topPersist.fromRoundCount}/${stageShift.fromRounds} rounds) vs ${pct(topPersist.toFrequencyPct)} (${topPersist.toRoundCount}/${stageShift.toRounds} rounds).`
+      `Recurring setup (${stageShift.fromEvent} -> ${stageShift.toEvent}): ${topPersist.toLabel} appeared in ${pct(topPersist.fromFrequencyPct)} (${topPersist.fromRoundCount}/${stageShift.fromRounds} rounds) vs ${pct(topPersist.toFrequencyPct)} (${topPersist.toRoundCount}/${stageShift.toRounds} rounds).`
     );
   }
   if (utilityBullets.length === 0) {
@@ -420,7 +424,7 @@ export function generateCoachBriefing(
     );
   } else {
     operatorBullets.push(
-      `Operator bought in ${pct(operatorProfile.opBuyRatePct)} of rounds (${operatorProfile.opBuyRounds}/${operatorProfile.totalRounds} rounds). First-kill rate ${pct(operatorProfile.overallFirstKillPct)} over ${duels} duels.`
+      `Operator bought in ${pct(operatorProfile.opBuyRatePct)} of rounds (${operatorProfile.opBuyRounds}/${operatorProfile.totalRounds} rounds). Op duel win rate ${pct(operatorProfile.overallFirstKillPct)} over ${duels} duels.`
     );
     const trigger = operatorProfile.economyCurve.find((b) => b.minCredits === operatorProfile.buyTriggerCredits && b.opRounds > 0);
     if (trigger) {
@@ -438,7 +442,7 @@ export function generateCoachBriefing(
     }
     for (const anchor of operatorProfile.anchors.slice(0, 3)) {
       operatorBullets.push(
-        `Anchor ${anchor.zone} (${anchor.primaryPlayer} on ${anchor.agents.join("/")}): ${anchor.duelCount} duels, first-kill ${pct(anchor.firstKillWinPct)} of ${anchor.duelCount} duels, median peek ${formatRoundClock(anchor.medianPeekSec)} (T+${anchor.medianPeekSec}s).`
+        `Anchor ${anchor.zone} (${anchor.primaryPlayer} on ${anchor.agents.join("/")}): ${anchor.duelCount} duels, Op duel win ${pct(anchor.firstKillWinPct)} of ${anchor.duelCount} duels, median peek ${formatRoundClock(anchor.medianPeekSec)} (T+${anchor.medianPeekSec}s).`
       );
     }
   }
@@ -448,7 +452,7 @@ export function generateCoachBriefing(
   if (counterSim.pins.length > 0 && simDuels > 0) {
     counterBullets.push(counterSim.tacticalVerdict);
     counterBullets.push(
-      `Op corridors smoked: ${pct(counterSim.totalCorridorOccludedPct)} (smoke only, weighted by ${simDuels} duels). Projected Op first-kill rate ${pct(counterSim.baselineFirstKillPct)} -> ${pct(counterSim.projectedFirstKillPct)} over the same ${simDuels} duels (model estimate).`
+      `Op corridors smoked: ${pct(counterSim.totalCorridorOccludedPct)} (smoke only, weighted by ${simDuels} duels). Projected Op duel win rate ${pct(counterSim.baselineFirstKillPct)} -> ${pct(counterSim.projectedFirstKillPct)} over the same ${simDuels} duels (model estimate).`
     );
   } else {
     const topAnchor = operatorProfile.anchors[0];

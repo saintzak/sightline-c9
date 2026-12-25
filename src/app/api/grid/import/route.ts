@@ -6,10 +6,12 @@ import {
   parseGridSeriesStateSnapshot,
 } from "@/data/gridAdapter";
 
+const MAX_IMPORT_BYTES = 512_000;
+
 const ImportRequestSchema = z.discriminatedUnion("format", [
   z.object({
     format: z.literal("jsonl"),
-    payload: z.string().min(1),
+    payload: z.string().min(1).max(MAX_IMPORT_BYTES),
   }),
   z.object({
     format: z.literal("series_state"),
@@ -51,6 +53,24 @@ export async function POST(request: Request): Promise<NextResponse> {
       { error: "Invalid import request format.", issues: parsed.error.issues },
       { status: 400 }
     );
+  }
+
+  if (parsed.data.format === "series_state") {
+    let serialized = "";
+    try {
+      serialized = JSON.stringify(parsed.data.payload) ?? "";
+    } catch {
+      return NextResponse.json(
+        { error: "Invalid series_state payload." },
+        { status: 400 }
+      );
+    }
+    if (serialized.length > MAX_IMPORT_BYTES) {
+      return NextResponse.json(
+        { error: `payload exceeds maximum size of ${MAX_IMPORT_BYTES} bytes.` },
+        { status: 400 }
+      );
+    }
   }
 
   const result =

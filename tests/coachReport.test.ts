@@ -52,7 +52,7 @@ describe("self-scout anchor advice", () => {
   });
 });
 
-function reportFor(filter: ScoutFilter, pins: CounterPin[] = [], source: "grid" | "aggregate" | "simulated" = "simulated") {
+function reportFor(filter: ScoutFilter, pins: CounterPin[] = [], source: "grid" | "aggregate" | "imported" | "simulated" = "simulated") {
   const analysis = runScoutAnalysis(series, filter, pins, blueprint);
   const sim = simulateCounterStrats(analysis.operatorProfile.anchors, blueprint.wallSegments, pins);
   return {
@@ -75,9 +75,12 @@ describe("coach scouting report", () => {
     expect(report.markdown).toContain(report.sourceNote);
   });
 
-  it("labels real GRID results as real and aggregate builds as aggregates", () => {
+  it("labels real GRID results as real, aggregate builds as aggregates, and imported uploads as unverified", () => {
     expect(reportFor(DEFAULT_SCOUT_FILTER, [], "grid").report.sourceNote).toMatch(/GRID/);
     expect(reportFor(DEFAULT_SCOUT_FILTER, [], "aggregate").report.sourceNote).toMatch(/aggregate/i);
+    const importedNote = reportFor(DEFAULT_SCOUT_FILTER, [], "imported").report.sourceNote;
+    expect(importedNote).toMatch(/IMPORTED/);
+    expect(importedNote).toMatch(/unverified/i);
   });
 
   it("puts a sample size next to every rate it reports", () => {
@@ -178,7 +181,7 @@ describe("coach scouting report", () => {
       scope: describeScope({ ...DEFAULT_SCOUT_FILTER, side: "defense" }, fivePlusAnalysis),
     });
     expect(fivePlusReport.keyTakeaways[0]).toContain("MID MAIN");
-    expect(fivePlusReport.keyTakeaways[0]).toMatch(/won 3 of 7 opening duels there \(7 of 20 Op duels\)/);
+    expect(fivePlusReport.keyTakeaways[0]).toMatch(/won 3 of 7 Op duels there \(7 of 20 Op duels\)/);
 
     const lowOnlyAnalysis = {
       ...analysis,
@@ -195,7 +198,7 @@ describe("coach scouting report", () => {
       scope: describeScope({ ...DEFAULT_SCOUT_FILTER, side: "defense" }, lowOnlyAnalysis),
     });
     expect(lowOnlyReport.keyTakeaways[0]).toContain("SMALL C");
-    expect(lowOnlyReport.keyTakeaways[0]).toMatch(/won 3 of 3 opening duels there \(3 of 12 Op duels\)/);
+    expect(lowOnlyReport.keyTakeaways[0]).toMatch(/won 3 of 3 Op duels there \(3 of 12 Op duels\)/);
     for (const item of lowOnlyReport.keyTakeaways) {
       expect(item).not.toMatch(/(?:^|\s|\()(?:100|0)%/);
     }
@@ -216,8 +219,9 @@ describe("coach scouting report", () => {
         scope: describeScope({ ...DEFAULT_SCOUT_FILTER, side: "defense" }, analysis),
         focus: c9.entry.focus,
       });
-      expect(report.keyTakeaways[0]).toContain("E SITE");
-      expect(report.keyTakeaways[0]).toContain("won 1 of 7 opening duels there (7 of 26 Op duels)");
+      expect(report.keyTakeaways[0]).toContain("A SITE");
+      expect(report.keyTakeaways[0]).toContain("won 4 of 10 Op duels there (10 of 34 Op duels)");
+      expect(report.keyTakeaways[0]).toContain("Coin-flip duel (4 of 10): vary timing or ask for utility before peeking.");
       for (const item of report.keyTakeaways) {
         expect(item).not.toMatch(/(?:^|\s|\()(?:100|0)%/);
       }
@@ -234,8 +238,8 @@ describe("coach scouting report", () => {
         scope: describeScope({ ...DEFAULT_SCOUT_FILTER, side: "defense" }, analysis),
         focus: g2.entry.focus,
       });
-      expect(report.keyTakeaways[0]).toContain("W APPROACH");
-      expect(report.keyTakeaways[0]).toContain("won 3 of 7 opening duels there (7 of 37 Op duels)");
+      expect(report.keyTakeaways[0]).toContain("A SITE");
+      expect(report.keyTakeaways[0]).toContain("won 7 of 12 Op duels there (12 of 48 Op duels)");
       for (const item of report.keyTakeaways) {
         expect(item).not.toMatch(/(?:^|\s|\()(?:100|0)%/);
       }

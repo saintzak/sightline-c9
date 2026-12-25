@@ -17,6 +17,7 @@ import type {
   StageShiftResult,
 } from "@/domain/types";
 import { REPORT_THRESHOLDS, formatRoundClock } from "@/domain/engines/counterStrat";
+import { casterPinnedAbilitiesIn } from "@/domain/abilityLanding";
 
 export type SidebarTab = "utility" | "operator" | "counter" | "shift";
 
@@ -28,6 +29,7 @@ interface AnalyticsSidebarProps {
   selectedSetupId: string | null;
   selectedAnchorId: string | null;
   isSelfScout: boolean;
+  isRealData?: boolean;
   stageShift: StageShiftResult | null;
   onChangeTab: (tab: SidebarTab) => void;
   onSelectSetup: (setup: SignatureSetupCluster | null) => void;
@@ -70,6 +72,7 @@ export function AnalyticsSidebar({
   selectedSetupId,
   selectedAnchorId,
   isSelfScout,
+  isRealData = false,
   stageShift,
   onChangeTab,
   onSelectSetup,
@@ -248,6 +251,11 @@ export function AnalyticsSidebar({
                           </span>
                         ))}
                       </div>
+                      {isRealData && casterPinnedAbilitiesIn(setup.abilities).length > 0 && (
+                        <div className="mt-1.5 font-mono text-[10px] text-[#828b9c]">
+                          Cast position: {casterPinnedAbilitiesIn(setup.abilities).join(", ")} (GRID omits landing)
+                        </div>
+                      )}
                     </button>
                   );
                 })}
@@ -302,7 +310,12 @@ export function AnalyticsSidebar({
               </div>
 
               <div className="rounded border border-[#20242e] bg-[#0c0e13] p-2.5">
-                <div className="text-[11px] text-[#9aa3b2]">First-Kill Rate</div>
+                <div
+                  className="text-[11px] text-[#9aa3b2]"
+                  title="Symmetric win rate across engagements involving a round-start Operator holder (kills and deaths)."
+                >
+                  Op Duel Win %
+                </div>
                 <div
                   className={`mt-0.5 font-mono text-lg font-bold ${
                     lowDuels ? "text-[#9aa3b2]" : "text-[#f43f5e]"
@@ -420,7 +433,7 @@ export function AnalyticsSidebar({
                       </div>
                       <div className="mt-1 font-mono text-[11px] text-[#9aa3b2]">
                         {anchor.primaryPlayer} ({anchor.agents.join("/")}) ·{" "}
-                        {anchor.duelCount} duels · {anchor.firstKillWinPct}% FK
+                        {anchor.duelCount} duels · {anchor.firstKillWinPct}% Op win
                       </div>
                       <div className="mt-1 font-mono text-[10px] text-[#6b7485]">
                         Median peek {formatRoundClock(anchor.medianPeekSec)} (T+
@@ -489,7 +502,7 @@ export function AnalyticsSidebar({
                 </div>
                 <div>
                   <div className="text-[11px] text-[#9aa3b2]">
-                    Projected Op First-Kill
+                    Projected Op Duel Win (model)
                   </div>
                   <div className="font-mono text-base font-bold text-[#edf1f7]">
                     {counterSim.baselineFirstKillPct}%{" "}
@@ -498,7 +511,7 @@ export function AnalyticsSidebar({
                     </span>
                   </div>
                   <div className="font-mono text-[10px] text-[#828b9c]">
-                    <div className="whitespace-nowrap">{anchoredDuels} anchored duels</div>
+                    <div className="whitespace-nowrap">{anchoredDuels} anchored duels (estimate)</div>
                     {counterSim.estimatedFirstKillDropPct > 0 ? (
                       <div className="whitespace-nowrap text-[#34d399]">
                         (-{counterSim.estimatedFirstKillDropPct} pts)
@@ -693,7 +706,7 @@ export function AnalyticsSidebar({
                       {[
                         { label: "Win Rate", data: stageShift.winRate, unit: " rds" },
                         { label: "Op Buy", data: stageShift.opBuyRate, unit: " rds" },
-                        { label: "Op FK %", data: stageShift.opFirstKillRate, unit: " duels" },
+                        { label: "Op Win %", data: stageShift.opFirstKillRate, unit: " duels" },
                       ].map((row) => (
                         <tr key={row.label}>
                           <td className="px-2.5 py-1.5 font-medium text-[#d0d6e0]">
@@ -720,34 +733,46 @@ export function AnalyticsSidebar({
                   </table>
                 </div>
 
-                {/* Persistent Setups */}
+                {/* Recurring Setups */}
                 <div className="space-y-1.5">
-                  <h3 className="text-xs font-semibold uppercase tracking-wider text-[#9aa3b2]">
-                    Persistent Habits ({stageShift.persistentSetups.length})
-                  </h3>
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="text-xs font-semibold uppercase tracking-wider text-[#9aa3b2]">
+                      Recurring Setups ({stageShift.persistentSetups.length})
+                    </h3>
+                    <span className="font-mono text-[9px] text-[#6b7485]">
+                      Round-level z-test
+                    </span>
+                  </div>
                   {stageShift.persistentSetups.length === 0 ? (
                     <p className="rounded border border-[#20242e] bg-[#0c0e13] p-2.5 text-xs text-[#9aa3b2]">
                       No identical utility setup met the cluster matching criteria across both stages.
                     </p>
                   ) : (
-                    stageShift.persistentSetups.slice(0, 4).map((item, idx) => (
-                      <div
-                        key={`${item.toLabel}-${idx}`}
-                        className="rounded border border-[#20242e] bg-[#0c0e13] p-2.5 text-xs"
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="font-semibold text-[#edf1f7]">{item.toLabel}</span>
-                          <span className="font-mono text-[10px] text-[#10b981]">
-                            {item.fromFrequencyPct}% -&gt; {item.toFrequencyPct}%
-                          </span>
+                    stageShift.persistentSetups.slice(0, 4).map((item, idx) => {
+                      const deltaPp = Number((item.toFrequencyPct - item.fromFrequencyPct).toFixed(1));
+                      const arrow = deltaPp > 0 ? "+" : "";
+                      return (
+                        <div
+                          key={`${item.toLabel}-${idx}`}
+                          className="rounded border border-[#20242e] bg-[#0c0e13] p-2.5 text-xs"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-semibold text-[#edf1f7]">{item.toLabel}</span>
+                            <span className="font-mono text-[10px] text-[#10b981]">
+                              {item.fromFrequencyPct}% -&gt; {item.toFrequencyPct}% ({arrow}{deltaPp} pp)
+                            </span>
+                          </div>
+                          <div className="mt-1 font-mono text-[10px] text-[#9aa3b2]">
+                            {item.fromRoundCount}/{stageShift.fromRounds} rds -&gt;{" "}
+                            {item.toRoundCount}/{stageShift.toRounds} rds
+                          </div>
                         </div>
-                        <div className="mt-1 font-mono text-[10px] text-[#9aa3b2]">
-                          {item.fromRoundCount}/{stageShift.fromRounds} rds -&gt;{" "}
-                          {item.toRoundCount}/{stageShift.toRounds} rds
-                        </div>
-                      </div>
-                    ))
+                      );
+                    })
                   )}
+                  <p className="font-mono text-[9px] text-[#6b7485]">
+                    Rounds cluster by map, so treat borderline stage deltas as directional.
+                  </p>
                 </div>
 
                 {/* New vs Below-Threshold Setups */}
