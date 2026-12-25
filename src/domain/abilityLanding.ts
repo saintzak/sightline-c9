@@ -1,6 +1,6 @@
 /**
  * Pure list of abilities whose on-map coordinate is pinned to the caster's position
- * when ingested from GRID data (remote/map-targeted abilities omit landing coordinates).
+ * when ingested from GRID data (remote or placed abilities omit landing/placement coordinates).
  * Kept in sync with `landing: "caster"` entries in `src/data/grid/abilityCatalog.ts`.
  */
 export const CASTER_PINNED_ABILITIES: ReadonlySet<string> = new Set([

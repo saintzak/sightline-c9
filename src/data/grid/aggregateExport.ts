@@ -110,6 +110,7 @@ const BANNED_KEYS = new Set([
   "roundNumber",
   "utilityEvents",
   "operatorDuels",
+  "duelDist",
   "filteredUtilityEvents",
   "filteredOperatorDuels",
   "sightline",

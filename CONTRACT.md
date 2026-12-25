@@ -28,7 +28,7 @@ The GRID data license (stl-hackathon-2026-grid-starter, LICENSE.md section 1) co
 | matchedRounds, totalRounds, matchedWinRatePct | number | counts and a rate |
 | heatmap | KDE grid without `values`, plus `encodedValues` | `encodedValues` is base64 of one byte per cell, `round(255 * value / maxDensity)`; omitted (empty string) when `sampleCount < MIN_HEATMAP_SAMPLES` |
 | signatureSetups | SignatureSetupCluster[] | `sampleEvents` always `[]`; clusters with `roundCount < MIN_SETUP_ROUNDS` dropped |
-| operatorProfile | OperatorProfileSummary | anchors with `duelCount < MIN_ANCHOR_DUELS` dropped; `sightline` omitted (recomputed on load from anchor, aim, fov and walls) |
+| operatorProfile | OperatorProfileSummary | anchors with `duelCount < MIN_ANCHOR_DUELS` dropped; `sightline` omitted (recomputed on load from anchor, aim, fov and walls). Anchors may include `p25PeekSec` (25th-percentile duel clock) and `duelAngleBins` (`{ angleDeg, count, medianDist }` quantized to 15-degree bins; never individual positions, rounds, or timestamps; `duelDist` is banned in aggregates). |
 
 No field may hold a round number, an event id, an individual event timestamp or an individual position. Medians, centroids, counts and rates over a group that meets the thresholds are allowed.
 

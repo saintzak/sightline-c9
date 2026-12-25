@@ -14,7 +14,7 @@ Built for **Cloud9 x JetBrains: Sky's The Limit Hackathon 2026** (Category 1: VA
 2. **Self-scout vs opponent-scout perspective:**
    Sightline defaults to **Cloud9 on Haven** (`80` defense / `172` total rounds, `34` symmetric Op duels, `52.9%` Op duel win rate) in **Self-Scout mode**, adapting takeaway guidance to win rate (`<= 35%`, `36-54%`, `>= 55%`). Switching to an opponent preset (**G2 · Haven**, **FlyQuest Red · Haven**, or **Cloud9 GC · Lotus**) flips both takeaways and anchor advice to counter-calling against that team.
 3. **Symmetric Operator duel metric & verified A/B/C site zones (`src/data/grid/profileBuilder.ts`, `src/domain/maps/siteLetters.ts`):**
-   Counts every kill or death involving a round-start Operator holder symmetrically (rather than weapon-filtering only kills), computes true even-n medians, and maps learned compass centroids to verified **A / B / C** site names across all 12 official VALORANT maps (`valorant-api.com/v1/maps`).
+   Counts every kill or death involving a round-start Operator holder symmetrically (rather than weapon-filtering only kills), computes true even-n medians plus early `p25` contact timing and quantized 15-degree duel angle bins, and maps learned compass centroids to verified **A / B / C** site names across all **13 real-data maps** including Summit (`valorant-api.com/v1/maps`).
 4. **Habit stability across tournament stages (`src/domain/engines/periodDrift.ts`):**
    Compares chronologically ordered stages (`entry.tournament` order, never raw round count) with two-proportion significance gating (`>= 2 * SE` plus minimum sample guards) and notes round-level clustering so borderline stage deltas are treated as directional.
 5. **Action-first scouting report (`CoachBriefingModal.tsx`):**
@@ -33,12 +33,12 @@ Built for **Cloud9 x JetBrains: Sky's The Limit Hackathon 2026** (Category 1: VA
 
 | Signal | Source | Notes |
 |---|---|---|
-| Rounds, sides, winners, plants | GRID series feed | Rounds before the freeze-time snapshot are skipped. |
+| Rounds, sides, winners, plants | GRID series feed | Rounds before the freeze-time snapshot are skipped. Buy-phase utility casts before barrier drop (~20.3% in a 5-series sample: `1,507 / 7,415` casts) are excluded by the freeze-time gate. |
 | Economy tier | Team loadout value when the round goes live | Pistol = rounds 1 and 13; eco < 7,500; force < 19,000; else full buy. Thresholds are Sightline's, not GRID's. |
-| Operator rounds and duels | Round-start inventory + kill events | Symmetric Op-holder engagement: any kill or death involving a round-start Operator holder. |
+| Operator rounds and duels | Round-start inventory + kill events | Symmetric Op-holder engagement: any kill or death involving a round-start Operator holder (includes saved Operators from the prior round). |
 | Utility origin and aim | GRID ability supplement | Joined on `grid_event_id`; only `quality: ok` rows. |
-| Utility landing point | **Estimated** | Thrown or fired abilities march along the caster's aim. Map-targeted abilities (Dark Cover, Sky Smoke, Guided Salvo, Spycam, etc.) are pinned to the cast position because GRID omits landing coordinates; UI cards, reports, and legend disclose this explicitly (`src/domain/abilityLanding.ts`). |
-| Map floor, walls, sites | Learned from GRID positions | Mapped to verified A/B/C site letters across 12 official maps (`src/domain/maps/siteLetters.ts`). |
+| Utility landing point | **Estimated** | Thrown or fired abilities march along the caster's aim. Remote and placed abilities (Dark Cover, Sky Smoke, Guided Salvo, Trapwire, Spycam, etc.) are pinned to the cast position because GRID omits landing or placement coordinates; UI cards, reports, and legend disclose this explicitly (`src/domain/abilityLanding.ts`). |
+| Map floor, walls, sites | Learned from GRID positions | Mapped to verified A/B/C site letters across all 13 real-data maps (`src/domain/maps/siteLetters.ts`). |
 | Counter-smoke denial & projection | **Model estimate** | Ray-wall + circle occlusion computes geometric coverage; duel counts in covered corridors and projected Op duel win rates are proportional heuristics, labeled `(model estimate)`. |
 
 Profiles come from four sources:
@@ -49,6 +49,8 @@ Profiles come from four sources:
 4. **Simulated demo series** (`SIMULATED` badge): seeded demo telemetry on hand-drawn schematics with fictional teams and players.
 
 ## Quickstart
+
+Requires **Node.js >= 22.18** (native TypeScript execution for `npm run ingest` and `npm run export:aggregates`).
 
 ```bash
 npm install
@@ -73,6 +75,7 @@ npm run export:aggregates
 With a production build running (`npm run build`, then `SIGHTLINE_DATA_DIR=.no-grid-cache npx next start -p 3914`):
 
 ```bash
+# Optional (requires playwright-cli installed globally):
 playwright-cli run-code --filename=scripts/e2e/coach-flow.js   # coach flow at 1440, 768 and 390 px
 node scripts/demo/record-demo.mjs                               # scripted demo recording
 ```

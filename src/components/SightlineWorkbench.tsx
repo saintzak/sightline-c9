@@ -1,20 +1,21 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Broadcast,
   CaretDown,
+  Check,
   Crosshair,
   Cursor,
   Database,
   FileText,
   Cloud,
   Lightning,
+  LinkSimple,
   Target,
 } from "@phosphor-icons/react";
 import type {
   CounterPin,
-  CounterPinKind,
   EconomyTier,
   RoundPhase,
   ScoutFilter,
@@ -33,6 +34,8 @@ import { DEFAULT_SCOUT_FILTER } from "@/domain/engines/scoutPipeline";
 import { findOptimalSmokePin } from "@/domain/engines/counterOptimizer";
 import { analyzeLoadedSeries } from "@/domain/engines/snapshotAnalysis";
 import { computeStageShift } from "@/domain/engines/periodDrift";
+import { buildMatchPrepPlan, findMatchupCandidates } from "@/domain/engines/matchPrep";
+import { buildShareUrlSearch, PIN_RADIUS_BY_KIND } from "@/domain/urlState";
 import {
   REPORT_THRESHOLDS,
   describeScope,
@@ -44,6 +47,7 @@ import {
   TacticalCanvas,
   type CanvasLayerVisibility,
   type CanvasToolMode,
+  type MapExportMeta,
 } from "@/components/TacticalCanvas";
 import { RoundTimelineBar } from "@/components/RoundTimelineBar";
 import {
@@ -57,6 +61,9 @@ interface SightlineWorkbenchProps {
   catalog: SeriesCatalogEntry[];
   initialBundle: LoadedSeries | null;
   initialFilterOverrides?: Partial<ScoutFilter>;
+  initialTab?: SidebarTab;
+  initialPins?: CounterPin[];
+  initialVsSeriesId?: string | null;
 }
 
 type CatalogGroup = { label: string; entries: SeriesCatalogEntry[] };
@@ -107,16 +114,15 @@ function renderSeriesRefTokens(refText: string) {
   );
 }
 
-const PIN_RADIUS_BY_KIND: Record<CounterPinKind, number> = {
-  smoke: 0.068,
-  flash: 0.045,
-  recon: 0.082,
-};
+
 
 export function SightlineWorkbench({
   catalog: initialCatalog,
   initialBundle,
   initialFilterOverrides,
+  initialTab,
+  initialPins,
+  initialVsSeriesId = null,
 }: SightlineWorkbenchProps) {
   const [catalog, setCatalog] = useState<SeriesCatalogEntry[]>(initialCatalog);
   const [bundles, setBundles] = useState<Record<string, LoadedSeries>>(() =>
@@ -141,13 +147,20 @@ export function SightlineWorkbench({
     counterPins: true,
   });
   const [toolMode, setToolMode] = useState<CanvasToolMode>("inspect");
-  const [counterPins, setCounterPins] = useState<CounterPin[]>([]);
-  const [activeTab, setActiveTab] = useState<SidebarTab>("utility");
+  const [counterPins, setCounterPins] = useState<CounterPin[]>(() => initialPins ?? []);
+  const [activeTab, setActiveTab] = useState<SidebarTab>(
+    () => initialTab ?? (initialPins && initialPins.length > 0 ? "counter" : "utility")
+  );
   const [selectedSetupId, setSelectedSetupId] = useState<string | null>(null);
   const [selectedAnchorId, setSelectedAnchorId] = useState<string | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
   const [showBriefing, setShowBriefing] = useState(false);
+  const [briefingInitialMode, setBriefingInitialMode] = useState<"single" | "matchprep">("single");
   const [showImport, setShowImport] = useState(false);
+  const [copiedLink, setCopiedLink] = useState(false);
+  const [opponentId, setOpponentId] = useState<string | null>(initialVsSeriesId);
+  const [loadingOpponent, setLoadingOpponent] = useState(false);
+  const canvasExportRef = useRef<((meta: MapExportMeta) => string | null) | null>(null);
 
   // Keep showing the previous profile until the newly selected one has loaded.
   const shownBundle = bundles[shownSeriesId] ?? null;
@@ -156,6 +169,43 @@ export function SightlineWorkbench({
   const periodActive = Boolean(filter.event && filter.event !== "all");
   const isLoadingSeries = activeSeriesId !== shownSeriesId;
   const featuredPresets = useMemo(() => resolveFeaturedProfiles(catalog), [catalog]);
+
+  const matchupCandidates = useMemo(
+    () => (shownBundle ? findMatchupCandidates(catalog, shownBundle.entry) : []),
+    [catalog, shownBundle]
+  );
+
+  const effectiveOpponentId = useMemo(() => {
+    if (opponentId && matchupCandidates.some((c) => c.seriesId === opponentId)) {
+      return opponentId;
+    }
+    return matchupCandidates[0]?.seriesId ?? null;
+  }, [opponentId, matchupCandidates]);
+
+  useEffect(() => {
+    if (!showBriefing || !effectiveOpponentId || bundles[effectiveOpponentId]) return;
+    const controller = new AbortController();
+    setLoadingOpponent(true);
+    fetch(`/api/series/${encodeURIComponent(effectiveOpponentId)}`, {
+      signal: controller.signal,
+    })
+      .then(async (res) => {
+        if (!res.ok) return null;
+        return (await res.json()) as LoadedSeries;
+      })
+      .then((bundle) => {
+        if (bundle) {
+          setBundles((prev) => ({ ...prev, [bundle.entry.seriesId]: bundle }));
+        }
+      })
+      .catch(() => {
+        // Ignore abort/network errors; UI stays responsive.
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoadingOpponent(false);
+      });
+    return () => controller.abort();
+  }, [showBriefing, effectiveOpponentId, bundles]);
 
   const blueprint = useMemo(
     () => shownBundle?.blueprint ?? getMapBlueprint("ascent"),
@@ -230,6 +280,37 @@ export function SightlineWorkbench({
     });
   }, [analysis, counterSim, shownBundle, blueprint.name, filter, stageShift]);
 
+  const shareQuery = useMemo(
+    () =>
+      buildShareUrlSearch({
+        seriesId: shownSeriesId,
+        side: filter.side,
+        economy: isSnapshot && periodActive ? "all" : filter.economy,
+        event: filter.event,
+        tab: activeTab,
+        pins: counterPins,
+        vsSeriesId: showBriefing ? effectiveOpponentId : null,
+      }),
+    [shownSeriesId, filter.side, filter.economy, filter.event, isSnapshot, periodActive, activeTab, counterPins, showBriefing, effectiveOpponentId]
+  );
+
+  // Sync full workbench state to the URL cleanly outside state updaters.
+  useEffect(() => {
+    if (typeof window === "undefined" || !shownSeriesId) return;
+    window.history.replaceState(null, "", `?${shareQuery}`);
+  }, [shareQuery, shownSeriesId]);
+
+  const matchPrepPlan = useMemo(() => {
+    if (!shownBundle || !effectiveOpponentId) return null;
+    const oppBundle = bundles[effectiveOpponentId];
+    if (!oppBundle) return null;
+    const shareUrl =
+      typeof window !== "undefined"
+        ? `${window.location.origin}${window.location.pathname}?${shareQuery}`
+        : undefined;
+    return buildMatchPrepPlan(shownBundle, oppBundle, counterPins, shareUrl);
+  }, [shownBundle, effectiveOpponentId, bundles, counterPins, shareQuery]);
+
   // Round timeline animation loop
   useEffect(() => {
     if (!isPlaying) return;
@@ -275,23 +356,18 @@ export function SightlineWorkbench({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [isSnapshot]);
 
-  const syncUrlParams = (seriesId: string, side: Side | "all") => {
-    if (typeof window === "undefined") return;
-    const params = new URLSearchParams();
-    params.set("p", seriesId);
-    params.set("side", side);
-    window.history.replaceState(null, "", `?${params.toString()}`);
-  };
-
   const handleSelectSeries = (seriesId: string) => {
     setActiveSeriesId(seriesId);
     setCounterPins([]);
     setSelectedSetupId(null);
     setSelectedAnchorId(null);
-    setFilter((prev) => {
-      syncUrlParams(seriesId, prev.side);
-      return { ...prev, agent: "all", maxClockSec: 100, event: "all" };
-    });
+    setOpponentId(null);
+    setFilter((prev) => ({
+      ...prev,
+      agent: "all",
+      maxClockSec: 100,
+      event: "all",
+    }));
   };
 
   const handleQuickScout = (preset: FeaturedProfilePreset) => {
@@ -299,13 +375,42 @@ export function SightlineWorkbench({
     setCounterPins([]);
     setSelectedSetupId(null);
     setSelectedAnchorId(null);
+    setOpponentId(null);
     setFilter({
       ...DEFAULT_SCOUT_FILTER,
       side: preset.side,
       economy: preset.economy,
       event: "all",
     });
-    syncUrlParams(preset.seriesId, preset.side);
+  };
+
+  const handleCopyShareLink = async () => {
+    if (typeof window === "undefined") return;
+    const url = `${window.location.origin}${window.location.pathname}?${shareQuery}`;
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopiedLink(true);
+      setTimeout(() => setCopiedLink(false), 2000);
+    } catch {
+      setCopiedLink(false);
+    }
+  };
+
+  const handleSaveMapPng = () => {
+    if (!shownBundle || !analysis || !canvasExportRef.current) return;
+    const dataUrl = canvasExportRef.current({
+      title: `${shownBundle.entry.teamName} · ${blueprint.name}`,
+      subtitle: `${analysis.matchedRounds} rds · ${filter.side.toUpperCase()}`,
+    });
+    if (!dataUrl) return;
+    const a = document.createElement("a");
+    a.href = dataUrl;
+    const slug = `${shownBundle.entry.teamName}-${blueprint.name}`
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-|-$/g, "");
+    a.download = `sightline-${slug}.png`;
+    a.click();
   };
 
   const handlePlacePin = useCallback(
@@ -457,6 +562,17 @@ export function SightlineWorkbench({
           <div className="flex items-center gap-2">
             <button
               type="button"
+              data-testid="share-link-btn"
+              onClick={handleCopyShareLink}
+              aria-label="Copy shareable board link"
+              title="Copy shareable link with pins, filters, and tab"
+              className="flex items-center gap-1.5 whitespace-nowrap rounded border border-[#2d3342] bg-[#111318] px-2.5 py-1.5 text-xs font-medium text-[#d0d6e0] transition hover:border-[#00aeef] hover:text-[#edf1f7]"
+            >
+              {copiedLink ? <Check size={14} className="text-[#10b981]" /> : <LinkSimple size={14} />}
+              <span className="hidden md:inline">{copiedLink ? "Copied link" : "Share"}</span>
+            </button>
+            <button
+              type="button"
               onClick={() => setShowImport(true)}
               aria-label="Import GRID JSONL telemetry"
               title="Import GRID JSONL telemetry"
@@ -467,7 +583,10 @@ export function SightlineWorkbench({
             </button>
             <button
               type="button"
-              onClick={() => setShowBriefing(true)}
+              onClick={() => {
+                setBriefingInitialMode("single");
+                setShowBriefing(true);
+              }}
               className="flex items-center gap-1.5 whitespace-nowrap rounded bg-[#00aeef] px-3 py-1.5 text-xs font-semibold text-[#041019] transition hover:bg-[#38bdf8] active:scale-[0.98]"
             >
               <FileText size={14} weight="bold" />
@@ -932,7 +1051,7 @@ export function SightlineWorkbench({
                   <div className="font-mono text-[10px] text-[#fbbf24]">
                     {analysis.operatorProfile.totalDuels} duels (low n){" "}
                     <span className="text-[#828b9c]">
-                      · {analysis.operatorProfile.opBuyRatePct}% Op buy
+                      · {analysis.operatorProfile.opBuyRatePct}% Op in hand
                     </span>
                   </div>
                 </>
@@ -946,23 +1065,41 @@ export function SightlineWorkbench({
                     {analysis.operatorProfile.overallFirstKillPct}%
                   </div>
                   <div className="font-mono text-[10px] text-[#828b9c]">
-                    {analysis.operatorProfile.totalDuels} duels · {analysis.operatorProfile.opBuyRatePct}% Op buy
+                    {analysis.operatorProfile.totalDuels} duels · {analysis.operatorProfile.opBuyRatePct}% Op in hand
                   </div>
                 </>
               )}
             </div>
 
             <div className="px-3 py-2">
-              <div className="text-[11px] text-[#9aa3b2]">Op Corridors Smoked</div>
+              <div className="flex items-center justify-between gap-2 text-[11px] text-[#9aa3b2]">
+                <span>Op Counter-Smoke</span>
+                {counterPins.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setCounterPins([])}
+                    className="font-mono text-[10px] text-[#828b9c] hover:text-[#edf1f7]"
+                  >
+                    Clear
+                  </button>
+                )}
+              </div>
               {counterPins.length === 0 ? (
-                <>
-                  <div className="mt-0.5 font-mono text-lg font-bold text-[#9aa3b2]">
-                    -
-                  </div>
+                <div className="mt-1 flex flex-col items-start gap-0.5">
+                  <button
+                    type="button"
+                    data-testid="kpi-auto-counter"
+                    onClick={handleAutoCounter}
+                    disabled={analysis.operatorProfile.anchors.length === 0}
+                    className="flex items-center gap-1.5 rounded border border-[#10b981]/55 bg-[#10b981]/14 px-2.5 py-1 text-xs font-semibold text-[#34d399] transition hover:bg-[#10b981]/24 disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    <Target size={13} weight="bold" />
+                    <span>Auto-Counter Op</span>
+                  </button>
                   <div className="font-mono text-[10px] text-[#828b9c]">
-                    Place a smoke pin
+                    Find best crossing smoke
                   </div>
-                </>
+                </div>
               ) : (
                 <>
                   <div className="mt-0.5 font-mono text-lg font-bold text-[#10b981]">
@@ -989,6 +1126,7 @@ export function SightlineWorkbench({
             selectedSetup={selectedSetup}
             selectedAnchorId={selectedAnchorId}
             isSnapshot={isSnapshot}
+            exportRef={canvasExportRef}
             onPlacePin={handlePlacePin}
             onRemovePin={handleRemovePin}
             onSelectAnchor={(id) => {
@@ -1124,6 +1262,13 @@ export function SightlineWorkbench({
       {showBriefing && briefingReport && (
         <CoachBriefingModal
           report={briefingReport}
+          matchupCandidates={matchupCandidates}
+          selectedOpponentId={effectiveOpponentId}
+          matchPrepPlan={matchPrepPlan}
+          isLoadingOpponent={loadingOpponent}
+          initialMode={briefingInitialMode}
+          onSelectOpponent={(id) => setOpponentId(id)}
+          onSaveMapPng={handleSaveMapPng}
           onClose={() => setShowBriefing(false)}
         />
       )}

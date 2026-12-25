@@ -1,5 +1,6 @@
 import type {
   CounterPin,
+  DuelAngleBin,
   EconomyBuyBucket,
   OperatorAnchorProfile,
   OperatorDuel,
@@ -123,6 +124,7 @@ export function buildOperatorProfile(
     const playerCounts = new Map<string, number>();
     const agents = new Set<string>();
     const peekTimes: number[] = [];
+    const angleBuckets = new Map<number, number[]>();
 
     for (const d of zoneDuels) {
       sumX += d.anchor.x;
@@ -137,6 +139,14 @@ export function buildOperatorProfile(
       playerCounts.set(d.player, (playerCounts.get(d.player) ?? 0) + 1);
       agents.add(d.agent);
       peekTimes.push(d.timestampSec);
+      const binDeg = (Math.round(d.aimAngleDeg / 15) * 15) % 360;
+      const distVal =
+        typeof d.duelDist === "number" && Number.isFinite(d.duelDist) && d.duelDist >= 0
+          ? d.duelDist
+          : 0.22;
+      const list = angleBuckets.get(binDeg);
+      if (list) list.push(distVal);
+      else angleBuckets.set(binDeg, [distVal]);
     }
 
     const count = zoneDuels.length;
@@ -157,6 +167,25 @@ export function buildOperatorProfile(
         : peekTimes.length % 2 === 1
           ? peekTimes[mid]!
           : Number(((peekTimes[mid - 1]! + peekTimes[mid]!) / 2).toFixed(1));
+    const p25Idx = Math.floor((peekTimes.length - 1) * 0.25);
+    const p25PeekSec =
+      peekTimes.length === 0 ? 15 : Number(peekTimes[p25Idx]!.toFixed(1));
+
+    const duelAngleBins: DuelAngleBin[] = [];
+    for (const [angleDeg, dists] of angleBuckets.entries()) {
+      dists.sort((a, b) => a - b);
+      const dm = Math.floor(dists.length / 2);
+      const medDist =
+        dists.length % 2 === 1
+          ? dists[dm]!
+          : (dists[dm - 1]! + dists[dm]!) / 2;
+      duelAngleBins.push({
+        angleDeg,
+        count: dists.length,
+        medianDist: Math.round(medDist * 1000) / 1000,
+      });
+    }
+    duelAngleBins.sort((a, b) => b.count - a.count || a.angleDeg - b.angleDeg);
 
     let primaryPlayer = zoneDuels[0]?.player ?? "Unknown";
     let topPlayerCount = 0;
@@ -204,6 +233,8 @@ export function buildOperatorProfile(
       firstContactPct,
       firstKillWinPct,
       medianPeekSec,
+      p25PeekSec,
+      duelAngleBins,
       repositionRatePct,
       threatScore,
       sightline,

@@ -2,6 +2,9 @@
   "name": "sightline-c9",
   "version": "1.0.0",
   "private": true,
+  "engines": {
+    "node": ">=22.18.0"
+  },
   "description": "VALORANT & Game Changers Tactical Utility Intelligence, Operator Sightline Profiler & Counter-Strat Workbench (Cloud9 x JetBrains Hackathon 2026)",
   "scripts": {
     "dev": "portless next dev",

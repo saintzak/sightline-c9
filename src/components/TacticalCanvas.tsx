@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
 import type {
   CounterPin,
   CounterPinKind,
@@ -33,6 +33,11 @@ export interface CanvasLayerVisibility {
 
 export type CanvasToolMode = "inspect" | CounterPinKind;
 
+export interface MapExportMeta {
+  title: string;
+  subtitle: string;
+}
+
 interface TacticalCanvasProps {
   blueprint: TacticalMapBlueprint;
   heatmap: KdeHeatmapGrid;
@@ -45,6 +50,7 @@ interface TacticalCanvasProps {
   selectedSetup: SignatureSetupCluster | null;
   selectedAnchorId: string | null;
   isSnapshot?: boolean;
+  exportRef?: MutableRefObject<((meta: MapExportMeta) => string | null) | null>;
   onPlacePin: (x: number, y: number) => void;
   onRemovePin: (pinId: string) => void;
   onSelectAnchor: (anchorId: string | null) => void;
@@ -131,6 +137,7 @@ export function TacticalCanvas({
   selectedSetup,
   selectedAnchorId,
   isSnapshot = false,
+  exportRef,
   onPlacePin,
   onRemovePin,
   onSelectAnchor,
@@ -845,6 +852,57 @@ export function TacticalCanvas({
   }, [toolMode]);
 
   useEffect(() => {
+    if (!exportRef) return;
+    exportRef.current = (meta: MapExportMeta) => {
+      const src = canvasRef.current;
+      if (!src || src.width === 0 || src.height === 0) return null;
+      const outSize = 1024;
+      const headerH = 88;
+      const footerH = 40;
+      const out = document.createElement("canvas");
+      out.width = outSize;
+      out.height = outSize + headerH + footerH;
+      const ctx = out.getContext("2d");
+      if (!ctx) return null;
+
+      ctx.fillStyle = "#0a0b0e";
+      ctx.fillRect(0, 0, out.width, out.height);
+
+      ctx.fillStyle = "#111318";
+      ctx.fillRect(0, 0, out.width, headerH);
+      ctx.fillStyle = "#00aeef";
+      ctx.fillRect(0, headerH - 2, out.width, 2);
+
+      ctx.fillStyle = "#00aeef";
+      ctx.font = `700 18px ${resolvedFonts.mono}`;
+      ctx.fillText("SIGHTLINE", 28, 32);
+
+      ctx.fillStyle = "#edf1f7";
+      ctx.font = `700 22px ${resolvedFonts.display}`;
+      ctx.fillText(meta.title, 28, 64);
+
+      ctx.fillStyle = "#9aa3b2";
+      ctx.font = `500 14px ${resolvedFonts.mono}`;
+      ctx.textAlign = "right";
+      ctx.fillText(meta.subtitle, out.width - 28, 62);
+      ctx.textAlign = "left";
+
+      ctx.drawImage(src, 0, headerH, outSize, outSize);
+
+      ctx.fillStyle = "#111318";
+      ctx.fillRect(0, headerH + outSize, out.width, footerH);
+      ctx.fillStyle = "#6b7485";
+      ctx.font = `500 13px ${resolvedFonts.mono}`;
+      ctx.fillText("sightline-c9.vercel.app  |  GRID team aggregates  |  MIT License", 28, headerH + outSize + 25);
+
+      return out.toDataURL("image/png");
+    };
+    return () => {
+      exportRef.current = null;
+    };
+  }, [exportRef, resolvedFonts]);
+
+  useEffect(() => {
     return () => {
       if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
     };
@@ -969,7 +1027,7 @@ export function TacticalCanvas({
         {isSnapshot ? (
           <span
             className="flex items-center gap-1.5"
-            title="Map-targeted abilities (Dark Cover, Sky Smoke, Guided Salvo, Spycam) are pinned to cast position because GRID omits landing coordinates."
+            title="Remote and placed abilities (Dark Cover, Sky Smoke, Guided Salvo, Spycam, Trapwire) are pinned to cast position because GRID omits landing or placement coordinates."
           >
             <span className="h-2 w-10 rounded-full bg-gradient-to-r from-[#00c6ff] via-[#facc15] to-[#f43f5e]" />
             REL. DENSITY (CAST*)

@@ -130,4 +130,27 @@ describe("unified canvas label layout", () => {
       }
     }
   });
+
+  it("never drops a wide selected anchor badge crowded by A SITE and a SMOKE pin", () => {
+    const measure = makeMeasureFn();
+    const items: LabelInput[] = [
+      { id: "site-a", text: "A SITE", kind: "site", x: 430, y: 245, color: "#38bdf8" },
+      { id: "anc-edith", text: "edith · 8/15 Op", kind: "selected_anchor", x: 436, y: 250, color: "#f59e0b" },
+      { id: "pin-smoke", text: "SMOKE", kind: "pin", x: 422, y: 254, color: "#10b981" },
+      { id: "hs-1", text: "#1", kind: "hotspot", x: 432, y: 248, color: "#f8fafc" },
+    ];
+    const obstacles: LabelRect[] = [
+      { x: 430, y: 244, width: 12, height: 12 },
+      { x: 417, y: 249, width: 10, height: 10 },
+    ];
+    const placed = layoutLabels(items, [], 510, measure, obstacles);
+    expect(placed.some((p) => p.id === "site-a")).toBe(true);
+    expect(placed.some((p) => p.id === "anc-edith")).toBe(true);
+    expect(placed.some((p) => p.id === "pin-smoke")).toBe(true);
+    for (let i = 0; i < placed.length; i += 1) {
+      for (let j = i + 1; j < placed.length; j += 1) {
+        expect(intersects(placed[i]!.rect, placed[j]!.rect)).toBe(false);
+      }
+    }
+  });
 });

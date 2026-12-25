@@ -178,6 +178,7 @@ function buildOperatorDuels(
       anchor,
       aimAngleDeg: aimAngleDeg(anchor, other),
       fovDeg: OPERATOR_FOV_DEG,
+      duelDist: round3(Math.hypot(other.x - anchor.x, other.y - anchor.y)),
       zone: nearestCallout(input.blueprint, anchor),
       firstContact: kill.atMs === firstKillAt,
       killSecured: holderIsActor,

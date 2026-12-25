@@ -3,8 +3,8 @@ import type { TacticalMapBlueprint } from "@/domain/types";
 
 /**
  * Compass-to-site-letter lookup verified against VALORANT world coordinates
- * (valorant-api.com/v1/maps). Maps without a verified entry (such as custom or
- * unlisted maps) keep their raw compass labels.
+ * (valorant-api.com/v1/maps) across all 13 real-data maps. Maps without a
+ * verified entry (such as custom or unlisted maps) keep their raw compass labels.
  */
 const SITE_LETTER_BY_MAP: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   haven: { E: "A", S: "B", W: "C" },
@@ -18,6 +18,7 @@ const SITE_LETTER_BY_MAP: Readonly<Record<string, Readonly<Record<string, string
   icebox: { NW: "A", E: "B" },
   pearl: { NE: "A", S: "B" },
   split: { SE: "A", W: "B" },
+  summit: { N: "A", S: "B" },
   sunset: { N: "A", S: "B" },
 };
 

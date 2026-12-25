@@ -24,6 +24,7 @@ const MapIdSchema = z.enum([
   "fracture",
   "icebox",
   "pearl",
+  "summit",
   "sunset",
 ]);
 const SideSchema = z.enum(["attack", "defense"]);
