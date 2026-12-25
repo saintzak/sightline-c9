@@ -113,6 +113,7 @@ export function simulateCounterStrats(
   let weightedMitigation = 0;
   let totalDenied = 0;
   let earliestRecommendedSec: number | null = null;
+  const rawCombinedByAnchor = new Map<string, number>();
 
   const anchorImpacts: AnchorCounterImpact[] = anchors.map((anchor) => {
     const sightline = computeSightlineOcclusion(
@@ -132,10 +133,12 @@ export function simulateCounterStrats(
     const reconFrac = (reconCoveragePct / 100) * 0.45;
     const combined =
       (1 - (1 - smokeFrac) * (1 - flashFrac) * (1 - reconFrac)) * 100;
+    rawCombinedByAnchor.set(anchor.id, combined);
     const combinedMitigationPct = Number(Math.min(94, combined).toFixed(1));
 
     const duelsDenied = Math.round((anchor.duelCount * combinedMitigationPct) / 100);
-    const recommendedDeploySec = Math.max(2, anchor.medianPeekSec - 3);
+    const peekTargetSec = anchor.p25PeekSec ?? anchor.medianPeekSec;
+    const recommendedDeploySec = Math.max(2, Math.round(peekTargetSec) - 3);
 
     if (combinedMitigationPct >= 25) {
       if (
@@ -186,9 +189,30 @@ export function simulateCounterStrats(
   );
 
   const topImpact = anchorImpacts[0];
+  const topAnchor = topImpact
+    ? anchors.find((anchor) => anchor.id === topImpact.anchorId)
+    : undefined;
+  const topComponents = topImpact
+    ? [
+        topImpact.smokeOccludedPct > 0 ? "smoke" : null,
+        topImpact.flashDisruptionPct > 0 ? "flash" : null,
+        topImpact.reconCoveragePct > 0 ? "recon" : null,
+      ].filter((component): component is string => component !== null)
+    : [];
+  const componentLabel =
+    topComponents.length === 1
+      ? `${topComponents[0]} only`
+      : topComponents.join(" + ");
+  const capNote =
+    topImpact && (rawCombinedByAnchor.get(topImpact.anchorId) ?? 0) > 94
+      ? ", capped at 94%"
+      : "";
+  const peekBasis = topAnchor && Number.isFinite(topAnchor.p25PeekSec)
+    ? `early p25 Op peek at T+${topAnchor.p25PeekSec}s`
+    : `median Op peek at T+${topImpact?.medianPeekSec}s`;
   const tacticalVerdict =
     topImpact && topImpact.combinedMitigationPct >= 25
-      ? `Primary impact on ${topImpact.zone} (${topImpact.player}): ${topImpact.combinedMitigationPct}% combined denial on this anchor (smoke + flash + recon), est. ${topImpact.duelsDenied}/${topImpact.duelCount} duels in covered corridors (model estimate). Deploy counter-utility by T+${topImpact.recommendedDeploySec}s (clock ${formatRoundClock(topImpact.recommendedDeploySec)}) before median Op peek at T+${topImpact.medianPeekSec}s.`
+      ? `Primary impact on ${topImpact.zone} (${topImpact.player}): ${topImpact.combinedMitigationPct}% combined denial on this anchor (${componentLabel}${capNote}), est. ${topImpact.duelsDenied}/${topImpact.duelCount} duels in covered corridors using capped per-anchor combined mitigation (${totalDenied} estimated across ${anchors.length} anchors). Deploy counter-utility by T+${topImpact.recommendedDeploySec}s (clock ${formatRoundClock(topImpact.recommendedDeploySec)}) before ${peekBasis}.`
       : "Current pin placement misses the opponent's primary sniper corridors. Reposition smoke closer to the choke sightline or flash within line-of-sight of the active anchor.";
 
   return {
