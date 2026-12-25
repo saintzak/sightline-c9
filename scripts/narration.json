@@ -6,35 +6,35 @@
     },
     {
       "id": "selfscout",
-      "text": "It opens on Cloud9 on Haven in Self-Scout mode: eighty defense rounds, five hundred ninety four utility casts, and twenty six Operator duels."
+      "text": "It opens on Cloud9 on Haven in Self-Scout mode: eighty defense rounds, thirty four symmetric Operator duels, and fifty two point nine percent duel win rate."
     },
     {
       "id": "takeaway",
-      "text": "Takeaway one flags an immediate fix: OXY won one of seven opening duels on East Site, so Sightline recommends rotating or trading.",
-      "spoken": "Takeaway one flags an immediate fix, uh, OXY won one of seven opening duels on East Site, so Sightline recommends rotating or trading."
+      "text": "Takeaway one highlights A Site: OXY won four of ten Operator duels there, so Sightline recommends varying timing or pairing utility before peeking.",
+      "spoken": "Takeaway one highlights A Site, uh, OXY won four of ten Operator duels there, so Sightline recommends varying timing or pairing utility before peeking."
     },
     {
       "id": "quickscout",
-      "text": "One click on Quick Scout switches to G2 Esports on Haven and flips the briefing to Opponent-Scout.",
-      "spoken": "One click on Quick Scout switches to G two Esports on Haven and flips the briefing to Opponent-Scout."
+      "text": "One click on Quick Scout switches to G2 Esports on Haven and flips guidance to Opponent-Scout.",
+      "spoken": "One click on Quick Scout switches to G two Esports on Haven and flips guidance to Opponent-Scout."
     },
     {
       "id": "shift",
-      "text": "The Shift tab orders four tournament stages chronologically, using two-proportion gating to separate persistent habits from small-sample noise.",
-      "spoken": "The Shift tab orders four tournament stages chronologically, um, using two-proportion gating to separate persistent habits from small-sample noise."
+      "text": "The Shift tab orders four tournament stages chronologically, surfacing recurring setups with percentage-point deltas and two-proportion significance gating.",
+      "spoken": "The Shift tab orders four tournament stages chronologically, um, surfacing recurring setups with percentage-point deltas and two-proportion significance gating."
     },
     {
       "id": "setups",
-      "text": "Next, FlyQuest Red on Haven from Game Changers North America: spatial clustering groups repeated setups with round frequency and win rate."
+      "text": "Next, FlyQuest Red on Haven from Game Changers North America. Remote controller smokes are explicitly disclosed as cast positions where GRID omits landing coordinates."
     },
     {
       "id": "operator",
-      "text": "The Operator tab profiles fifty seven sniper duels, buy-trigger economy thresholds, and wall-occluded sightline cones across each active anchor.",
-      "spoken": "The Operator tab profiles fifty seven sniper duels, uh, buy-trigger economy thresholds, and wall-occluded sightline cones across each active anchor."
+      "text": "The Operator tab profiles sixty four symmetric sniper duels, verified A, B, and C site zones, and wall-occluded sightline cones across each active anchor.",
+      "spoken": "The Operator tab profiles sixty four symmetric sniper duels, uh, verified A, B, and C site zones, and wall-occluded sightline cones across each active anchor."
     },
     {
       "id": "counter",
-      "text": "Drop a counter-smoke with Auto-Counter, and raycasting clips the cone against map walls: twenty five point two percent smoked, thirteen past duels denied."
+      "text": "Click Auto-Counter, and a floor-grid optimizer searches walkable positions to block A Site: twenty four point six percent smoked overall, labeled as a model estimate."
     },
     {
       "id": "report",
@@ -47,11 +47,11 @@
     },
     {
       "id": "data",
-      "text": "The hosted demo ships non-reconstructable aggregates across one hundred twenty profiles and thirteen maps, while full replay filters run locally."
+      "text": "The hosted demo serves non-reconstructable aggregates across one hundred twenty profiles and thirteen maps, while uploads are tagged unverified imported data."
     },
     {
       "id": "tools",
-      "text": "Built in WebStorm using the JetBrains Air plugin and Junie Lite across three verified tasks, including the self-scout helper and seventy nine tests."
+      "text": "Built in WebStorm using the JetBrains Air plugin and Junie Lite across five verified tasks, including the smoke optimizer and ninety two passing tests."
     },
     {
       "id": "closing",
