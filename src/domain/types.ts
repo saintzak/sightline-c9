@@ -238,6 +238,41 @@ export interface CounterPin {
   deployTimeSec: number;
 }
 
+export type StageHoldoutBacktestResult =
+  | {
+      status: "insufficient-data";
+      side: Side | "all";
+      stageCount: number;
+      trainEvents: string[];
+      holdoutEvent: string | null;
+      trainDuels: number;
+      holdoutDuels: number;
+      reason: string;
+    }
+  | {
+      status: "evaluated";
+      side: Side | "all";
+      trainEvents: string[];
+      holdoutEvent: string;
+      trainDuels: number;
+      holdoutDuels: number;
+      smokeRadius: number;
+      smokeDurationSec: number;
+      pinCount: 1 | 2;
+      optimizedPins: CounterPin[];
+      baselinePin: CounterPin;
+      optimizedCorridorOccludedPct: number;
+      baselineCorridorOccludedPct: number;
+      corridorDeltaPct: number;
+      holdoutRaysHit: number;
+      holdoutRaysTotal: number;
+      holdoutRayCoveragePct: number | null;
+      baselineRaysHit: number;
+      baselineRayCoveragePct: number | null;
+      holdoutWindowMatchPct: number | null;
+      baselineWindowMatchPct: number | null;
+    };
+
 export interface AnchorCounterImpact {
   anchorId: string;
   zone: string;
