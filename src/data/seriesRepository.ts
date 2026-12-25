@@ -3,6 +3,7 @@ import path from "node:path";
 import type { SeriesTelemetry, TacticalMapBlueprint } from "@/domain/types";
 import { CURATED_SERIES_LIST } from "@/data/datasets/tournamentTelemetry";
 import { getMapBlueprint } from "@/domain/maps/blueprints";
+import { relabelLoadedSeries } from "@/domain/maps/siteLetters";
 import {
   isAggregateProfile,
   type LoadedSeries,
@@ -28,6 +29,11 @@ interface CatalogFile {
 
 type FileEntry = SeriesCatalogEntry & { file: string };
 
+/** Never expose local raw replay caches on a hosted Vercel deployment. */
+function isHostedDeploy(): boolean {
+  return Boolean(process.env.VERCEL);
+}
+
 function gridDir(): string {
   return path.resolve(process.env.SIGHTLINE_DATA_DIR ?? ".grid-cache");
 }
@@ -45,6 +51,7 @@ function readJson<T>(file: string): T | null {
 }
 
 function readCatalog(dir: string, source: SeriesSource): FileEntry[] {
+  if (source === "grid" && isHostedDeploy()) return [];
   const file = path.join(dir, "catalog.json");
   if (!existsSync(file)) return [];
   const parsed = readJson<CatalogFile>(file);
@@ -108,7 +115,9 @@ export function loadSeriesBundle(seriesId: string): SeriesBundle | null {
   if (gridEntry) {
     const series = readJson<SeriesTelemetry>(path.join(gridDir(), "profiles", path.basename(gridEntry.file)));
     const blueprint = readLearnedMap(gridDir(), gridEntry.mapId);
-    if (series && blueprint) return { kind: "series", entry: withoutFile(gridEntry), series, blueprint };
+    if (series && blueprint) {
+      return relabelLoadedSeries({ kind: "series", entry: withoutFile(gridEntry), series, blueprint });
+    }
   }
 
   const aggEntry = readCatalog(aggregateDir(), "aggregate").find((e) => e.seriesId === seriesId);
@@ -116,7 +125,7 @@ export function loadSeriesBundle(seriesId: string): SeriesBundle | null {
     const profile = readJson<unknown>(path.join(aggregateDir(), "profiles", path.basename(aggEntry.file)));
     const blueprint = readLearnedMap(aggregateDir(), aggEntry.mapId);
     if (isAggregateProfile(profile) && blueprint) {
-      return { kind: "snapshot", entry: withoutFile(aggEntry), profile, blueprint };
+      return relabelLoadedSeries({ kind: "snapshot", entry: withoutFile(aggEntry), profile, blueprint });
     }
   }
 

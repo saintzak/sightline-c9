@@ -387,8 +387,8 @@ export function clusterPlantSites(plants: Vec2[], eps = 0.07, minShare = 0.05): 
 }
 
 /**
- * Names sites by compass direction from the map's walkable centroid. GRID does not say which
- * site is "A" or "B", so Sightline never guesses letters.
+ * Names sites by compass direction from the map's walkable centroid when ingesting raw data.
+ * Verified A/B/C site letters are applied at load time by `src/domain/maps/siteLetters.ts`.
  */
 export function compassLabel(point: Vec2, center: Vec2): string {
   const dx = point.x - center.x;
