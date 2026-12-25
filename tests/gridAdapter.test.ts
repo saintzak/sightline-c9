@@ -82,6 +82,71 @@ describe("GRID Esports telemetry adapter", () => {
     expect(result.errors[0]).toMatch(/^Line 2 \(timestampSec\):/);
   });
 
+  it("rejects utility and Operator events without round metadata", () => {
+    const utilityCast = JSON.stringify({
+      eventType: "utility_cast",
+      roundNumber: 3,
+      timestampSec: 12,
+      agent: "Omen",
+      role: "Controller",
+      ability: "Dark Cover",
+      category: "smoke",
+      origin: { x: 0.2, y: 0.3 },
+      target: { x: 0.4, y: 0.5 },
+      zone: "A Main",
+    });
+    const operatorDuel = JSON.stringify({
+      eventType: "operator_duel",
+      roundNumber: 4,
+      timestampSec: 14,
+      player: "SniperOne",
+      agent: "Jett",
+      anchor: { x: 0.3, y: 0.4 },
+      aimAngleDeg: 90,
+      zone: "A Main",
+    });
+
+    const cases: Array<[string, string]> = [
+      ["Line 1", utilityCast],
+      ["Line 1", operatorDuel],
+    ];
+    for (const [line, payload] of cases) {
+      const result = parseGridJsonlTelemetry(payload);
+      expect(result.ok).toBe(false);
+      if (result.ok) continue;
+      expect(result.errors[0]).toContain(line);
+      expect(result.errors[0]).toContain("round_meta");
+    }
+  });
+
+  it("defaults omitted firstContact and repositioned flags to false", () => {
+    const roundMeta = JSON.stringify({
+      eventType: "round_meta",
+      roundNumber: 1,
+      side: "attack",
+      economy: "pistol",
+      teamCredits: 800,
+      won: true,
+    });
+    const operatorDuel = JSON.stringify({
+      eventType: "operator_duel",
+      roundNumber: 1,
+      timestampSec: 14,
+      player: "SniperOne",
+      agent: "Jett",
+      anchor: { x: 0.3, y: 0.4 },
+      aimAngleDeg: 90,
+      zone: "A Main",
+    });
+
+    const result = parseGridJsonlTelemetry(`${roundMeta}\n${operatorDuel}`);
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.series.rounds[0]?.operatorDuels[0]?.firstContact).toBe(false);
+    expect(result.series.rounds[0]?.operatorDuels[0]?.repositioned).toBe(false);
+  });
+
   it("normalizes GRID Series State GraphQL snapshots cleanly", () => {
     const result = parseGridSeriesStateSnapshot({
       id: "2899100",
@@ -102,5 +167,22 @@ describe("GRID Esports telemetry adapter", () => {
     if (!result.ok) return;
     expect(result.series.mapId).toBe("haven");
     expect(result.series.rounds).toHaveLength(2);
+  });
+
+  it("rejects an unknown map name instead of defaulting to Ascent", () => {
+    const result = parseGridSeriesStateSnapshot({
+      id: "unknown-map-series",
+      teams: [{ name: "Team A" }, { name: "Team B" }],
+      games: [
+        {
+          map: { name: "Unknown Map" },
+          segments: [{ sequenceNumber: 1 }],
+        },
+      ],
+    });
+
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.errors[0]).toContain("map.name");
   });
 });

@@ -282,7 +282,24 @@ export function selfScoutAnchorAdvice(player: string, kills: number, duelCount: 
   return `Coin-flip duel (${kills} of ${duelCount}): vary timing or ask for utility before peeking.`;
 }
 
-function selectTakeawayAnchor(anchors: OperatorAnchorProfile[]): OperatorAnchorProfile | undefined {
+export function opponentAnchorAdvice(
+  player: string,
+  zone: string,
+  kills: number,
+  duelCount: number,
+  winPct: number,
+  targetSec: number
+): string {
+  if (winPct <= 35) {
+    return `Challenge ${zone} (${player}): loses this angle (${kills} of ${duelCount}), apply pressure or trade it.`;
+  }
+  if (winPct >= 55) {
+    return `Deny ${zone} (${player}) before ${formatRoundClock(targetSec)}: strong hold (${kills} of ${duelCount}).`;
+  }
+  return `Contest ${zone} (${player}) with utility before ${formatRoundClock(targetSec)}: even matchup (${kills} of ${duelCount}).`;
+}
+
+export function selectTakeawayAnchor(anchors: OperatorAnchorProfile[]): OperatorAnchorProfile | undefined {
   if (anchors.length === 0) return undefined;
   const expectedImpact = (a: OperatorAnchorProfile) =>
     a.duelCount * ((anchorKills(a) + 1) / (a.duelCount + 2));
@@ -345,7 +362,7 @@ export function generateCoachBriefing(
       keyTakeaways.push(
         isSelfScout
           ? `Opponents can expect ${primaryAnchor.primaryPlayer} at ${primaryAnchor.zone} around ${formatRoundClock(primaryAnchor.medianPeekSec)}: ${duelDetail}. ${selfScoutAnchorAdvice(primaryAnchor.primaryPlayer, kills, primaryAnchor.duelCount, primaryAnchor.firstKillWinPct)}`
-          : `Deny ${primaryAnchor.zone} (${primaryAnchor.primaryPlayer}) before ${formatRoundClock(targetSec)}: ${duelDetail}.`
+          : `${opponentAnchorAdvice(primaryAnchor.primaryPlayer, primaryAnchor.zone, kills, primaryAnchor.duelCount, primaryAnchor.firstKillWinPct, targetSec)} (${primaryAnchor.duelCount} of ${duels} Op duels)`
       );
     }
 
@@ -455,7 +472,7 @@ export function generateCoachBriefing(
       `Op corridors smoked: ${pct(counterSim.totalCorridorOccludedPct)} (smoke only, weighted by ${simDuels} duels). Projected Op duel win rate ${pct(counterSim.baselineFirstKillPct)} -> ${pct(counterSim.projectedFirstKillPct)} over the same ${simDuels} duels (model estimate).`
     );
   } else {
-    const topAnchor = operatorProfile.anchors[0];
+    const topAnchor = selectTakeawayAnchor(operatorProfile.anchors);
     if (topAnchor) {
       const targetSec = Math.max(2, topAnchor.medianPeekSec - 3);
       counterBullets.push(

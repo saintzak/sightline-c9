@@ -12,7 +12,20 @@ const Vec2Schema = z.object({
   y: z.number().min(0).max(1),
 });
 
-const MapIdSchema = z.enum(["ascent", "haven", "split", "bind", "lotus"]);
+const MapIdSchema = z.enum([
+  "ascent",
+  "haven",
+  "split",
+  "bind",
+  "lotus",
+  "abyss",
+  "breeze",
+  "corrode",
+  "fracture",
+  "icebox",
+  "pearl",
+  "sunset",
+]);
 const SideSchema = z.enum(["attack", "defense"]);
 const EconomySchema = z.enum(["pistol", "eco", "force", "full_buy"]);
 const RoleSchema = z.enum(["Controller", "Duelist", "Initiator", "Sentinel"]);
@@ -58,9 +71,9 @@ const OperatorDuelLineSchema = z.object({
   aimAngleDeg: z.number().min(0).max(360),
   fovDeg: z.number().min(10).max(120).default(32),
   zone: z.string().min(1),
-  firstContact: z.boolean().default(true),
+  firstContact: z.boolean().default(false),
   killSecured: z.boolean().default(false),
-  repositioned: z.boolean().default(true),
+  repositioned: z.boolean().default(false),
 });
 
 const JsonlEventSchema = z.discriminatedUnion("eventType", [
@@ -97,7 +110,7 @@ export function parseGridJsonlTelemetry(jsonlPayload: string): GridParseResult {
   let tournament = "Custom GRID Telemetry Import";
   let circuit: SeriesTelemetry["circuit"] = "Custom GRID";
   let teamName = "Scouted Team";
-  let opponentName = "Cloud9";
+  let opponentName = "Opponent B";
   let mapId: MapId = "ascent";
 
   let utilCounter = 0;
@@ -146,8 +159,14 @@ export function parseGridJsonlTelemetry(jsonlPayload: string): GridParseResult {
         operatorDuels: existing?.operatorDuels ?? [],
       });
     } else if (event.eventType === "utility_cast") {
+      const round = roundsMap.get(event.roundNumber);
+      if (!round) {
+        errors.push(
+          `Line ${i + 1} (round_meta): missing round_meta for round ${event.roundNumber}.`
+        );
+        continue;
+      }
       utilCounter += 1;
-      const round = ensureRound(roundsMap, event.roundNumber);
       const cast: UtilityEvent = {
         id: `${seriesId}-u${utilCounter}`,
         roundNumber: event.roundNumber,
@@ -163,8 +182,14 @@ export function parseGridJsonlTelemetry(jsonlPayload: string): GridParseResult {
       };
       round.utilityEvents.push(cast);
     } else if (event.eventType === "operator_duel") {
+      const round = roundsMap.get(event.roundNumber);
+      if (!round) {
+        errors.push(
+          `Line ${i + 1} (round_meta): missing round_meta for round ${event.roundNumber}.`
+        );
+        continue;
+      }
       opCounter += 1;
-      const round = ensureRound(roundsMap, event.roundNumber);
       round.operatorBought = true;
       const duel: OperatorDuel = {
         id: `${seriesId}-op${opCounter}`,
@@ -200,7 +225,7 @@ export function parseGridJsonlTelemetry(jsonlPayload: string): GridParseResult {
       gridSeriesRef: `grid:jsonl:${seriesId}`,
       tournament,
       circuit,
-      patch: "10.04",
+      patch: "unknown",
       date: new Date().toISOString().slice(0, 10),
       teamName,
       opponentName,
@@ -208,26 +233,6 @@ export function parseGridJsonlTelemetry(jsonlPayload: string): GridParseResult {
       rounds,
     },
   };
-}
-
-function ensureRound(
-  map: Map<number, RoundTelemetry>,
-  roundNumber: number
-): RoundTelemetry {
-  const existing = map.get(roundNumber);
-  if (existing) return existing;
-  const created: RoundTelemetry = {
-    roundNumber,
-    side: roundNumber <= 12 ? "defense" : "attack",
-    economy: "full_buy",
-    teamCredits: 20000,
-    won: false,
-    operatorBought: false,
-    utilityEvents: [],
-    operatorDuels: [],
-  };
-  map.set(roundNumber, created);
-  return created;
 }
 
 const GridSeriesStateSchema = z.object({
@@ -282,7 +287,13 @@ export function parseGridSeriesStateSnapshot(payload: unknown): GridParseResult 
 
   const rawMap = game.map.name.toLowerCase();
   const mapParse = MapIdSchema.safeParse(rawMap);
-  const mapId: MapId = mapParse.success ? mapParse.data : "ascent";
+  if (!mapParse.success) {
+    return {
+      ok: false,
+      errors: [`map.name: Unknown VALORANT map name "${game.map.name}".`],
+    };
+  }
+  const mapId: MapId = mapParse.data;
 
   const rounds: RoundTelemetry[] = game.segments.map((seg) => ({
     roundNumber: seg.sequenceNumber,
@@ -303,10 +314,10 @@ export function parseGridSeriesStateSnapshot(payload: unknown): GridParseResult 
       gridSeriesRef: `grid:series:${data.id}`,
       tournament: data.tournamentName ?? "GRID Series State Import",
       circuit: "Custom GRID",
-      patch: "10.04",
+      patch: "unknown",
       date: new Date().toISOString().slice(0, 10),
       teamName: data.teams[0]?.name ?? "Scouted Team",
-      opponentName: data.teams[1]?.name ?? "Cloud9",
+      opponentName: data.teams[1]?.name ?? "Opponent B",
       mapId,
       rounds,
     },
