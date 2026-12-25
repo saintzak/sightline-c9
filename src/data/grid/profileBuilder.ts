@@ -147,7 +147,8 @@ function buildOperatorDuels(
   const duels: OperatorDuel[] = [];
   const firstKillAt = round.kills.reduce((min, k) => Math.min(min, k.atMs), Number.POSITIVE_INFINITY);
   round.kills.forEach((kill, i) => {
-    const holderIsActor = holders.has(kill.actorId) && kill.weapon === "operator";
+    // Symmetric Operator-holder engagement: count every kill or death involving a round-start Op holder.
+    const holderIsActor = holders.has(kill.actorId);
     const holderIsTarget = holders.has(kill.targetId);
     if (!holderIsActor && !holderIsTarget) return;
     const holderId = holderIsActor ? kill.actorId : kill.targetId;

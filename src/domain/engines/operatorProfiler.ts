@@ -150,7 +150,13 @@ export function buildOperatorProfile(
     const meanFovDeg = Number((fovSum / count).toFixed(1));
 
     peekTimes.sort((a, b) => a - b);
-    const medianPeekSec = peekTimes[Math.floor(peekTimes.length / 2)] ?? 15;
+    const mid = Math.floor(peekTimes.length / 2);
+    const medianPeekSec =
+      peekTimes.length === 0
+        ? 15
+        : peekTimes.length % 2 === 1
+          ? peekTimes[mid]!
+          : Number(((peekTimes[mid - 1]! + peekTimes[mid]!) / 2).toFixed(1));
 
     let primaryPlayer = zoneDuels[0]?.player ?? "Unknown";
     let topPlayerCount = 0;
@@ -162,6 +168,7 @@ export function buildOperatorProfile(
     }
 
     const firstContactPct = Number(((firstContacts / count) * 100).toFixed(1));
+    // Symmetric Operator-holder duel win rate (kills / total engagements involving a round-start Op holder).
     const firstKillWinPct = Number(((kills / count) * 100).toFixed(1));
     const repositionRatePct = Number(((repositions / count) * 100).toFixed(1));
 
