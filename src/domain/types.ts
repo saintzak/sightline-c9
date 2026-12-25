@@ -71,11 +71,11 @@ export interface UtilityEvent {
 }
 
 export interface DuelAngleBin {
-  /** Center angle in degrees (quantized to 15-degree bins [0..345]). */
+  /** Center angle in degrees (quantized to 30-degree sectors [0..330]). */
   angleDeg: number;
-  /** Number of duels in this angular bin. */
+  /** Number of duels in this angular sector (minimum 3). */
   count: number;
-  /** Median normalized holder-to-opponent distance in this bin [0..1]. */
+  /** Median normalized holder-to-opponent distance in this sector [0..1], rounded to 0.01. */
   medianDist: number;
 }
 
@@ -194,10 +194,12 @@ export interface OperatorAnchorProfile {
   duelCount: number;
   firstContactPct: number;
   firstKillWinPct: number;
-  medianPeekSec: number;
-  /** 25th-percentile duel clock in seconds (early contact benchmark). */
+  medianPeekSec: number | null;
+  /** 25th-percentile duel clock in seconds (early contact benchmark; requires >= 4 duels). */
   p25PeekSec?: number;
-  /** Quantized 15-degree angular bins of historical duel sightlines from this anchor. */
+  /** 75th-percentile duel clock in seconds (late contact benchmark; requires >= 4 duels). */
+  p75PeekSec?: number;
+  /** Quantized 30-degree angular sectors (count >= 3) of historical duel sightlines from this anchor. */
   duelAngleBins?: DuelAngleBin[];
   repositionRatePct: number;
   threatScore: number;
@@ -236,6 +238,43 @@ export interface CounterPin {
   deployTimeSec: number;
 }
 
+export type StageHoldoutBacktestResult =
+  | {
+      status: "insufficient-data";
+      side: Side | "all";
+      stageCount: number;
+      trainEvents: string[];
+      holdoutEvent: string | null;
+      trainDuels: number;
+      holdoutDuels: number;
+      reason: string;
+    }
+  | {
+      status: "evaluated";
+      side: Side | "all";
+      trainEvents: string[];
+      holdoutEvent: string;
+      trainDuels: number;
+      holdoutDuels: number;
+      smokeRadius: number;
+      smokeDurationSec: number;
+      pinCount: 1 | 2;
+      optimizedPins: CounterPin[];
+      baselinePin: CounterPin;
+      baselinePins?: CounterPin[];
+      skippedLaterEvents?: string[];
+      optimizedCorridorOccludedPct: number;
+      baselineCorridorOccludedPct: number;
+      corridorDeltaPct: number;
+      holdoutRaysHit: number;
+      holdoutRaysTotal: number;
+      holdoutRayCoveragePct: number | null;
+      baselineRaysHit: number;
+      baselineRayCoveragePct: number | null;
+      holdoutWindowMatchPct: number | null;
+      baselineWindowMatchPct: number | null;
+    };
+
 export interface AnchorCounterImpact {
   anchorId: string;
   zone: string;
@@ -245,9 +284,14 @@ export interface AnchorCounterImpact {
   flashDisruptionPct: number;
   reconCoveragePct: number;
   combinedMitigationPct: number;
-  medianPeekSec: number;
-  recommendedDeploySec: number;
+  medianPeekSec: number | null;
+  recommendedDeploySec: number | null;
   duelsDenied: number;
+  duelRaysHit: number;
+  duelRaysTotal: number;
+  smokeWindowFraction: number | null;
+  smokeDurationSec: number;
+  estimatedWindowDuels: number | null;
   counteredPolygon: Vec2[];
 }
 
@@ -255,6 +299,9 @@ export interface CounterSimResult {
   pins: CounterPin[];
   totalCorridorOccludedPct: number;
   historicalEngagementsDenied: number;
+  duelRaysHitTotal: number;
+  duelRaysEvaluatedTotal: number;
+  smokeDurationSec: number;
   baselineFirstKillPct: number;
   projectedFirstKillPct: number;
   estimatedFirstKillDropPct: number;
@@ -288,7 +335,7 @@ export interface ScoutAnalysisResult {
   operatorProfile: OperatorProfileSummary;
   /** Set when the result comes from a committed aggregate snapshot instead of per-cast data. */
   snapshot?: boolean;
-  /** Snapshot slice withheld because it has too few rounds to publish. */
+  /** Snapshot slice withheld because it, or a slice it would reveal, has too few rounds to publish. */
   suppressed?: boolean;
 }
 

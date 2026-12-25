@@ -14,8 +14,11 @@ import type {
   Vec2,
 } from "@/domain/types";
 import { findNearestCallout } from "@/domain/maps/blueprints";
-import { hasSiteLetterMap } from "@/domain/maps/siteLetters";
 import { buildVisualWallLoops } from "@/domain/maps/wallLoops";
+import {
+  rayCircleIntersection,
+  raySegmentIntersection,
+} from "@/domain/engines/sightlineRaycast";
 import {
   layoutLabels,
   type LabelInput,
@@ -73,16 +76,17 @@ const PIN_RADIUS_BY_KIND: Record<CounterPinKind, number> = {
 type ColorStop = [number, number, number, number, number];
 
 const HEATMAP_STOPS: ColorStop[] = [
-  [0.0, 0, 125, 235, 0],
-  [0.02, 0, 125, 235, 0],
-  [0.18, 0, 175, 255, 72],
-  [0.42, 0, 212, 185, 112],
-  [0.64, 250, 204, 21, 138],
-  [0.82, 249, 115, 22, 178],
-  [1.0, 244, 63, 94, 210],
+  [0.0, 30, 64, 110, 0],
+  [0.02, 30, 64, 110, 0],
+  [0.18, 32, 70, 118, 150],
+  [0.42, 38, 102, 160, 178],
+  [0.64, 62, 141, 199, 196],
+  [0.82, 120, 184, 226, 208],
+  [1.0, 191, 224, 245, 220],
 ];
 
-// Precomputed 256-entry perceptual LUT with saturated cyan -> teal -> gold -> orange -> rose stops.
+// Precomputed 256-entry sequential LUT: one blue hue, dark to light, so density never shares a color with
+// the rose Operator lines or the emerald smoke cuts drawn on top of it.
 const HEATMAP_LUT = (() => {
   const lut = new Uint8ClampedArray(256 * 4);
   for (let i = 0; i < 256; i += 1) {
@@ -386,14 +390,14 @@ export function TacticalCanvas({
           ctx.closePath();
           ctx.fillStyle =
             zone.kind === "site"
-              ? "rgba(0, 174, 239, 0.065)"
+              ? "rgba(208, 214, 224, 0.05)"
               : "rgba(148, 163, 184, 0.045)";
           ctx.fill();
           ctx.save();
           ctx.setLineDash([4, 4]);
           ctx.strokeStyle =
             zone.kind === "site"
-              ? "rgba(0, 174, 239, 0.34)"
+              ? "rgba(208, 214, 224, 0.4)"
               : "rgba(148, 163, 184, 0.22)";
           ctx.lineWidth = 1.2;
           ctx.stroke();
@@ -437,6 +441,7 @@ export function TacticalCanvas({
           const isDimmed = selectedAnchorId !== null && !isSelected;
           const impact = impactById.get(anchor.id);
           const hasOcclusion = (impact?.smokeOccludedPct ?? 0) > 1;
+          const hasBins = Boolean(anchor.duelAngleBins && anchor.duelAngleBins.length > 0);
 
           const basePoly = anchor.sightline.baselinePolygon;
           if (basePoly.length >= 3) {
@@ -452,12 +457,14 @@ export function TacticalCanvas({
                 ? "rgba(16, 185, 129, 0.07)"
                 : "rgba(16, 185, 129, 0.18)";
               ctx.fill();
-              ctx.save();
-              ctx.setLineDash([4, 3]);
-              ctx.strokeStyle = "rgba(16, 185, 129, 0.55)";
-              ctx.lineWidth = 1;
-              ctx.stroke();
-              ctx.restore();
+              if (!hasBins) {
+                ctx.save();
+                ctx.setLineDash([4, 3]);
+                ctx.strokeStyle = "rgba(16, 185, 129, 0.55)";
+                ctx.lineWidth = 1;
+                ctx.stroke();
+                ctx.restore();
+              }
             } else {
               const grad = ctx.createRadialGradient(
                 toPx(anchor.anchor.x),
@@ -467,8 +474,20 @@ export function TacticalCanvas({
                 toPx(anchor.anchor.y),
                 size * 0.44
               );
-              const coneFillTop = layers.heatmap && heatmapBitmap ? 0.14 : 0.34;
-              const coneFillDim = layers.heatmap && heatmapBitmap ? 0.06 : 0.12;
+              const coneFillTop = hasBins
+                ? layers.heatmap && heatmapBitmap
+                  ? 0.1
+                  : 0.2
+                : layers.heatmap && heatmapBitmap
+                  ? 0.14
+                  : 0.34;
+              const coneFillDim = hasBins
+                ? layers.heatmap && heatmapBitmap
+                  ? 0.05
+                  : 0.08
+                : layers.heatmap && heatmapBitmap
+                  ? 0.06
+                  : 0.12;
               grad.addColorStop(
                 0,
                 isDimmed
@@ -477,15 +496,17 @@ export function TacticalCanvas({
               );
               grad.addColorStop(
                 1,
-                isDimmed ? "rgba(245, 158, 11, 0.01)" : "rgba(245, 158, 11, 0.04)"
+                isDimmed ? "rgba(244, 63, 94, 0.01)" : "rgba(244, 63, 94, 0.03)"
               );
               ctx.fillStyle = grad;
               ctx.fill();
-              ctx.strokeStyle = isSelected
-                ? "rgba(245, 158, 11, 0.95)"
-                : "rgba(244, 63, 94, 0.64)";
-              ctx.lineWidth = isSelected ? 1.8 : 1.1;
-              ctx.stroke();
+              if (isSelected || !hasBins) {
+                ctx.strokeStyle = isSelected
+                  ? "rgba(244, 63, 94, 0.7)"
+                  : "rgba(244, 63, 94, 0.28)";
+                ctx.lineWidth = 1;
+                ctx.stroke();
+              }
             }
           }
 
@@ -497,12 +518,115 @@ export function TacticalCanvas({
             });
             ctx.closePath();
             ctx.fillStyle = isDimmed
-              ? "rgba(244, 63, 94, 0.1)"
-              : "rgba(244, 63, 94, 0.34)";
+              ? "rgba(244, 63, 94, 0.06)"
+              : hasBins
+                ? "rgba(244, 63, 94, 0.14)"
+                : "rgba(244, 63, 94, 0.3)";
             ctx.fill();
-            ctx.strokeStyle = "rgba(244, 63, 94, 0.85)";
-            ctx.lineWidth = 1.4;
+            if (!hasBins) {
+              ctx.strokeStyle = "rgba(244, 63, 94, 0.7)";
+              ctx.lineWidth = 1.2;
+              ctx.stroke();
+            }
+          }
+
+          // Render real 30-degree n>=3 duel rays (rose open -> emerald cut at smoke rim).
+          const smokePins = counterPins.filter((pin) => pin.kind === "smoke");
+          for (const bin of anchor.duelAngleBins ?? []) {
+            if (
+              !Number.isFinite(bin.angleDeg) ||
+              !Number.isFinite(bin.count) ||
+              bin.count <= 0 ||
+              !Number.isFinite(bin.medianDist) ||
+              bin.medianDist <= 0
+            ) {
+              continue;
+            }
+            const angleRad = (bin.angleDeg * Math.PI) / 180;
+            const dir = { x: Math.cos(angleRad), y: Math.sin(angleRad) };
+            let wallDist = Number.POSITIVE_INFINITY;
+            for (const wall of blueprint.wallSegments) {
+              const hit = raySegmentIntersection(anchor.anchor, dir, wall);
+              if (hit !== null && hit > 1e-4 && hit < wallDist) {
+                wallDist = hit;
+              }
+            }
+            let smokeDist = Number.POSITIVE_INFINITY;
+            for (const pin of smokePins) {
+              const hit = rayCircleIntersection(
+                anchor.anchor,
+                dir,
+                { x: pin.x, y: pin.y },
+                pin.radius
+              );
+              if (hit !== null && hit < smokeDist) {
+                smokeDist = hit;
+              }
+            }
+            const rayEndDist = Math.min(bin.medianDist, wallDist);
+            if (!Number.isFinite(rayEndDist) || rayEndDist <= 0) continue;
+
+            const isCut = smokeDist <= bin.medianDist && smokeDist < wallDist;
+            const width =
+              Math.min(4, 1.8 + Math.log2(bin.count) * 0.85) +
+              (isSelected ? 0.6 : 0);
+            const ax = toPx(anchor.anchor.x);
+            const ay = toPx(anchor.anchor.y);
+            const ex = toPx(anchor.anchor.x + dir.x * rayEndDist);
+            const ey = toPx(anchor.anchor.y + dir.y * rayEndDist);
+
+            ctx.save();
+            ctx.globalAlpha = isDimmed ? 0.35 : 1;
+            ctx.lineCap = "round";
+
+            ctx.beginPath();
+            ctx.moveTo(ax, ay);
+            ctx.lineTo(ex, ey);
+            ctx.strokeStyle = "rgba(11, 13, 18, 0.8)";
+            ctx.lineWidth = width + 3;
             ctx.stroke();
+
+            if (!isCut) {
+              ctx.beginPath();
+              ctx.moveTo(ax, ay);
+              ctx.lineTo(ex, ey);
+              ctx.strokeStyle = "#f43f5e";
+              ctx.lineWidth = width;
+              ctx.stroke();
+
+              ctx.beginPath();
+              ctx.arc(ex, ey, 2.5, 0, Math.PI * 2);
+              ctx.fillStyle = "#f43f5e";
+              ctx.fill();
+            } else {
+              const hx = toPx(anchor.anchor.x + dir.x * smokeDist);
+              const hy = toPx(anchor.anchor.y + dir.y * smokeDist);
+
+              ctx.beginPath();
+              ctx.moveTo(ax, ay);
+              ctx.lineTo(hx, hy);
+              ctx.strokeStyle = "#f43f5e";
+              ctx.lineWidth = width;
+              ctx.stroke();
+
+              ctx.beginPath();
+              ctx.setLineDash([4, 3]);
+              ctx.moveTo(hx, hy);
+              ctx.lineTo(ex, ey);
+              ctx.strokeStyle = "#34d399";
+              ctx.lineWidth = width;
+              ctx.stroke();
+              ctx.setLineDash([]);
+
+              ctx.beginPath();
+              ctx.arc(hx, hy, 3.5, 0, Math.PI * 2);
+              ctx.fillStyle = "#10b981";
+              ctx.fill();
+              ctx.strokeStyle = "#ffffff";
+              ctx.lineWidth = 1.2;
+              ctx.stroke();
+            }
+            ctx.restore();
           }
         }
       }
@@ -584,11 +708,16 @@ export function TacticalCanvas({
           ctx.translate(ax, ay);
           ctx.rotate(Math.PI / 4);
           const d = isSelected ? 7 : 5.5;
-          ctx.fillStyle = isSelected ? "#f59e0b" : "#f43f5e";
+          ctx.fillStyle = "#f43f5e";
           ctx.fillRect(-d, -d, d * 2, d * 2);
           ctx.strokeStyle = "#ffffff";
           ctx.lineWidth = 1.4;
           ctx.strokeRect(-d, -d, d * 2, d * 2);
+          if (isSelected) {
+            ctx.strokeStyle = "#00aeef";
+            ctx.lineWidth = 2;
+            ctx.strokeRect(-d - 3, -d - 3, d * 2 + 6, d * 2 + 6);
+          }
           ctx.restore();
         }
       }
@@ -671,19 +800,17 @@ export function TacticalCanvas({
             y: toPx(callout.y),
             color:
               kind === "site"
-                ? "rgba(0, 174, 239, 0.72)"
+                ? "rgba(208, 214, 224, 0.62)"
                 : kind === "spawn"
                   ? "rgba(148, 163, 184, 0.48)"
                   : "rgba(148, 163, 184, 0.35)",
             textColor:
-              kind === "site" ? "#38bdf8" : kind === "spawn" ? "#d0d6e0" : "#a6b0c0",
+              kind === "site" ? "#edf1f7" : kind === "spawn" ? "#d0d6e0" : "#a6b0c0",
           });
         });
       }
 
       if (layers.operatorCones) {
-        const multiPlayer =
-          new Set(operatorAnchors.map((a) => a.primaryPlayer)).size > 1;
         for (const anchor of operatorAnchors) {
           const ax = toPx(anchor.anchor.x);
           const ay = toPx(anchor.anchor.y);
@@ -693,10 +820,8 @@ export function TacticalCanvas({
           const kills = Math.round(
             (anchor.firstKillWinPct / 100) * anchor.duelCount
           );
-          const opTag = `${kills}/${anchor.duelCount} Op`;
-          const badgeText = multiPlayer
-            ? `${anchor.primaryPlayer} · ${opTag}`
-            : opTag;
+          const record = `${kills}/${anchor.duelCount}`;
+          const badgeText = isSelected ? `${anchor.primaryPlayer} ${record}` : record;
 
           labelInputs.push({
             id: `anchor-${anchor.id}`,
@@ -704,7 +829,7 @@ export function TacticalCanvas({
             kind: isSelected ? "selected_anchor" : "anchor",
             x: ax,
             y: ay,
-            color: isSelected ? "#f59e0b" : "rgba(244, 63, 94, 0.78)",
+            color: isSelected ? "#00aeef" : "rgba(244, 63, 94, 0.78)",
             textColor: "#f8fafc",
             opacity: anchor.duelCount < 3 ? 0.65 : 1,
           });
@@ -731,7 +856,7 @@ export function TacticalCanvas({
                 : "#67e8f9";
           labelInputs.push({
             id: `pin-${pin.id}`,
-            text: pin.kind.toUpperCase(),
+            text: `${pin.kind[0]!.toUpperCase()}${pin.kind.slice(1)}`,
             kind: "pin",
             x: px,
             y: py,
@@ -745,21 +870,14 @@ export function TacticalCanvas({
         kind === "site"
           ? `700 11px ${resolvedFonts.display}`
           : kind === "selected_anchor" || kind === "anchor" || kind === "pin"
-            ? `600 9.5px ${resolvedFonts.mono}`
-            : `500 9.5px ${resolvedFonts.mono}`;
+            ? `600 10.5px ${resolvedFonts.mono}`
+            : `500 10px ${resolvedFonts.mono}`;
 
       const reservedHudRects: LabelRect[] = [
         // Top-left mode pill
         { x: 6, y: 6, width: Math.min(size * 0.68, 260), height: 34 },
-        // Bottom-left coordinate telemetry pill
-        { x: 6, y: Math.max(6, size - 40), width: Math.min(size * 0.56, 265), height: 34 },
-        // Bottom-right legend pill
-        {
-          x: Math.max(6, size - (isSnapshot ? 205 : 275)),
-          y: Math.max(6, size - 40),
-          width: isSnapshot ? 200 : 270,
-          height: 34,
-        },
+        // Bottom-left map / hovered zone pill
+        { x: 6, y: Math.max(6, size - 40), width: 150, height: 34 },
       ];
 
       const placedLabels = layoutLabels(
@@ -931,16 +1049,14 @@ export function TacticalCanvas({
     hoverCoordRef.current = pt;
     if (pt && hudTextRef.current) {
       const callout = findNearestCallout(blueprint, pt);
-      hudTextRef.current.textContent = `X ${pt.x.toFixed(3)} · Y ${pt.y.toFixed(3)} · ${callout}`;
+      hudTextRef.current.textContent = callout;
     }
     if (toolMode !== "inspect") {
       scheduleOverlayRedraw();
     }
   };
 
-  const defaultHudLabel = visualWalls
-    ? `${blueprint.name.toUpperCase()} · ${hasSiteLetterMap(blueprint.id) ? "SITE ZONES" : "COMPASS ZONES"} (GRID)`
-    : `${blueprint.name.toUpperCase()} · SCHEMATIC BLUEPRINT`;
+  const defaultHudLabel = visualWalls ? blueprint.name : `${blueprint.name} (schematic)`;
 
   const handlePointerLeave = () => {
     hoverCoordRef.current = null;
@@ -987,7 +1103,7 @@ export function TacticalCanvas({
     <div
       ref={containerRef}
       data-testid="tactical-canvas-wrap"
-      className="relative flex aspect-square max-h-[500px] w-full items-center justify-center overflow-hidden rounded-md border border-[#20242e] bg-[#0b0d12] xl:max-h-[510px]"
+      className="relative flex aspect-square max-h-[540px] w-full items-center justify-center overflow-hidden rounded-md border border-[#20242e] bg-[#0b0d12] xl:max-h-[520px]"
     >
       <canvas
         ref={canvasRef}
@@ -1006,57 +1122,69 @@ export function TacticalCanvas({
       />
 
       {/* Top-left Mode Status Pill */}
-      <div className="pointer-events-none absolute left-3 top-3 rounded border border-[#20242e] bg-[#0a0b0e]/90 px-2.5 py-1 font-mono text-[10px] font-medium text-[#c5cdd9]">
+      <div className="pointer-events-none absolute left-3 top-3 rounded border border-[#20242e] bg-[#0a0b0e]/90 px-2.5 py-1 text-[11px] font-medium text-[#d0d6e0]">
         {toolMode === "inspect"
-          ? "Inspect · Click Op marker"
-          : `${toolMode.charAt(0).toUpperCase() + toolMode.slice(1)} tool · Click map · Shift+click pin to remove`}
+          ? "Click an Operator marker for detail"
+          : `Click the map to place a ${toolMode}. Shift+click a pin to remove it.`}
       </div>
 
       {/* Bottom-left Coordinate Telemetry Pill */}
-      <div className="pointer-events-none absolute bottom-3 left-3 rounded border border-[#20242e] bg-[#0a0b0e]/90 px-2.5 py-1 font-mono text-[10px] text-[#9aa3b2]">
+      <div className="pointer-events-none absolute bottom-3 left-3 rounded border border-[#20242e] bg-[#0a0b0e]/90 px-2.5 py-1 text-[11px] text-[#d0d6e0]">
         <span ref={hudTextRef}>
           {defaultHudLabel}
         </span>
       </div>
 
-      {/* Bottom-right Mode-Aware Legend */}
-      <div
-        data-testid="canvas-legend"
-        className="pointer-events-none absolute bottom-3 right-3 hidden items-center gap-3 rounded border border-[#20242e] bg-[#0a0b0e]/90 px-2.5 py-1 font-mono text-[10px] text-[#9aa3b2] sm:flex"
+    </div>
+  );
+}
+
+/** Legend row under the map. Lives outside the canvas so it never covers the floor plan. */
+export function MapLegend({ isSnapshot }: { isSnapshot: boolean }) {
+  return (
+    <div
+      data-testid="canvas-legend"
+      className="flex flex-wrap items-center gap-x-4 gap-y-1 px-1 text-[11px] text-[#9aa3b2]"
+    >
+      <span
+        className="flex items-center gap-1.5"
+        title="Placed and remote abilities count where the caster stood, because GRID does not publish landing points."
       >
-        {isSnapshot ? (
-          <span
-            className="flex items-center gap-1.5"
-            title="Remote and placed abilities (Dark Cover, Sky Smoke, Guided Salvo, Spycam, Trapwire) are pinned to cast position because GRID omits landing or placement coordinates."
-          >
-            <span className="h-2 w-10 rounded-full bg-gradient-to-r from-[#00c6ff] via-[#facc15] to-[#f43f5e]" />
-            REL. DENSITY (CAST*)
+        Fewer casts
+        <span className="h-2 w-14 rounded-sm bg-gradient-to-r from-[#204676] via-[#3e8dc7] to-[#bfe0f5]" />
+        more
+      </span>
+      <span className="flex items-center gap-1.5">
+        <span className="h-2 w-2 rotate-45 border border-white bg-[#f43f5e]" />
+        Operator, duels won/fought
+      </span>
+      <span
+        className="flex items-center gap-1.5"
+        title="Direction of at least 3 real duels, grouped in 30-degree sectors. Thicker means more duels."
+      >
+        <span className="h-0.5 w-4 bg-[#f43f5e]" />
+        Duel line (3+ duels)
+      </span>
+      <span className="flex items-center gap-1.5">
+        <span className="w-4 border-t-2 border-dashed border-[#34d399]" />
+        Cut by smoke
+      </span>
+      {isSnapshot ? null : (
+        <>
+          <span className="flex items-center gap-1.5">
+            <span className="h-2 w-2 rounded-full bg-[#00aeef]" />
+            Smoke
           </span>
-        ) : (
-          <>
-            <span className="flex items-center gap-1">
-              <span className="h-2 w-2 rounded-full bg-[#00aeef]" />
-              SMOKE
-            </span>
-            <span className="flex items-center gap-1">
-              <span className="h-2 w-2 rounded-full bg-[#22d3ee]" />
-              RECON
-            </span>
-            <span className="flex items-center gap-1">
-              <span className="h-2 w-2 rounded-full bg-[#f59e0b]" />
-              FLASH
-            </span>
-          </>
-        )}
-        <span className="flex items-center gap-1">
-          <span className="h-2 w-2 rotate-45 bg-[#f43f5e]" />
-          OP LINE
-        </span>
-        <span className="flex items-center gap-1">
-          <span className="h-2 w-2 rounded-full bg-[#10b981]" />
-          BLOCKED
-        </span>
-      </div>
+          <span className="flex items-center gap-1.5">
+            <span className="h-2 w-2 rounded-full bg-[#22d3ee]" />
+            Recon
+          </span>
+          <span className="flex items-center gap-1.5">
+            <span className="h-2 w-2 rounded-full bg-[#f59e0b]" />
+            Flash
+          </span>
+        </>
+      )}
     </div>
   );
 }

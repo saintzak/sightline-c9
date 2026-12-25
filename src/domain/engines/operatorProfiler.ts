@@ -10,6 +10,11 @@ import type {
 } from "@/domain/types";
 import { computeSightlineOcclusion } from "@/domain/engines/sightlineRaycast";
 
+export const ANGLE_BIN_DEG = 30;
+export const MIN_BIN_DUELS = 3;
+export const MIN_QUARTILE_DUELS = 4;
+const OPEN_BUCKET_MAX_CREDITS = 35000;
+
 const CREDIT_BUCKETS: Array<{ label: string; min: number; max: number }> = [
   { label: "<10k", min: 0, max: 9999 },
   { label: "10k-15k", min: 10000, max: 14999 },
@@ -17,6 +22,50 @@ const CREDIT_BUCKETS: Array<{ label: string; min: number; max: number }> = [
   { label: "19.5k-24k", min: 19500, max: 23999 },
   { label: "24k+", min: 24000, max: Number.POSITIVE_INFINITY },
 ];
+
+/** Lowest credit bucket where the Operator buy rate reaches 50% (n >= 2), else the highest rate seen. */
+export function findBuyTrigger(
+  economyCurve: EconomyBuyBucket[]
+): Pick<OperatorProfileSummary, "buyTriggerLabel" | "buyTriggerCredits"> {
+  const bucket =
+    economyCurve.find((b) => b.totalRounds >= 2 && b.buyRatePct >= 50) ??
+    [...economyCurve]
+      .filter((b) => b.totalRounds > 0)
+      .sort((a, b) => b.buyRatePct - a.buyRatePct)[0];
+  return bucket && bucket.opRounds > 0
+    ? { buyTriggerLabel: `${bucket.label} (${bucket.buyRatePct}% buy)`, buyTriggerCredits: bucket.minCredits }
+    : { buyTriggerLabel: "Insufficient sample", buyTriggerCredits: 19500 };
+}
+
+/** Joins every bucket that has rounds, but fewer than `minRounds`, with its smaller neighbour. */
+export function mergeSmallCreditBuckets(economyCurve: EconomyBuyBucket[], minRounds: number): EconomyBuyBucket[] {
+  const buckets = [...economyCurve];
+  for (;;) {
+    const small = buckets.findIndex((b) => b.totalRounds > 0 && b.totalRounds < minRounds);
+    if (small < 0 || buckets.length === 1) return buckets;
+    const below = buckets[small - 1];
+    const above = buckets[small + 1];
+    const first = below && (!above || below.totalRounds <= above.totalRounds) ? small - 1 : small;
+    const low = buckets[first]!;
+    const high = buckets[first + 1]!;
+    const totalRounds = low.totalRounds + high.totalRounds;
+    const opRounds = low.opRounds + high.opRounds;
+    buckets.splice(first, 2, {
+      label: creditLabel(low.minCredits, high.maxCredits),
+      minCredits: low.minCredits,
+      maxCredits: high.maxCredits,
+      totalRounds,
+      opRounds,
+      buyRatePct: Number(((opRounds / totalRounds) * 100).toFixed(1)),
+    });
+  }
+}
+
+function creditLabel(min: number, max: number): string {
+  const thousands = (credits: number) => `${credits / 1000}k`;
+  if (max >= OPEN_BUCKET_MAX_CREDITS) return min === 0 ? "any" : `${thousands(min)}+`;
+  return min === 0 ? `<${thousands(max + 1)}` : `${thousands(min)}-${thousands(max + 1)}`;
+}
 
 export function buildOperatorProfile(
   rounds: RoundTelemetry[],
@@ -41,26 +90,14 @@ export function buildOperatorProfile(
     return {
       label: bucket.label,
       minCredits: bucket.min,
-      maxCredits: bucket.max === Number.POSITIVE_INFINITY ? 35000 : bucket.max,
+      maxCredits: bucket.max === Number.POSITIVE_INFINITY ? OPEN_BUCKET_MAX_CREDITS : bucket.max,
       totalRounds: bucketRounds.length,
       opRounds: bucketOps,
       buyRatePct,
     };
   });
 
-  // Identify lowest credit threshold where Operator buy rate hits >= 50% (with n >= 2)
-  let buyTriggerLabel = "Insufficient sample";
-  let buyTriggerCredits = 19500;
-  const triggerBucket =
-    economyCurve.find((b) => b.totalRounds >= 2 && b.buyRatePct >= 50) ??
-    [...economyCurve]
-      .filter((b) => b.totalRounds > 0)
-      .sort((a, b) => b.buyRatePct - a.buyRatePct)[0];
-
-  if (triggerBucket && triggerBucket.opRounds > 0) {
-    buyTriggerLabel = `${triggerBucket.label} (${triggerBucket.buyRatePct}% buy)`;
-    buyTriggerCredits = triggerBucket.minCredits;
-  }
+  const { buyTriggerLabel, buyTriggerCredits } = findBuyTrigger(economyCurve);
 
   if (duels.length === 0) {
     return {
@@ -138,8 +175,11 @@ export function buildOperatorProfile(
       if (d.repositioned) repositions += 1;
       playerCounts.set(d.player, (playerCounts.get(d.player) ?? 0) + 1);
       agents.add(d.agent);
-      peekTimes.push(d.timestampSec);
-      const binDeg = (Math.round(d.aimAngleDeg / 15) * 15) % 360;
+      if (typeof d.timestampSec === "number" && Number.isFinite(d.timestampSec)) {
+        peekTimes.push(d.timestampSec);
+      }
+      const binDeg =
+        (((Math.round(d.aimAngleDeg / ANGLE_BIN_DEG) * ANGLE_BIN_DEG) % 360) + 360) % 360;
       const distVal =
         typeof d.duelDist === "number" && Number.isFinite(d.duelDist) && d.duelDist >= 0
           ? d.duelDist
@@ -161,18 +201,21 @@ export function buildOperatorProfile(
 
     peekTimes.sort((a, b) => a - b);
     const mid = Math.floor(peekTimes.length / 2);
-    const medianPeekSec =
+    const medianPeekSec: number | null =
       peekTimes.length === 0
-        ? 15
+        ? null
         : peekTimes.length % 2 === 1
           ? peekTimes[mid]!
           : Number(((peekTimes[mid - 1]! + peekTimes[mid]!) / 2).toFixed(1));
+    const hasQuartiles = peekTimes.length >= MIN_QUARTILE_DUELS;
     const p25Idx = Math.floor((peekTimes.length - 1) * 0.25);
-    const p25PeekSec =
-      peekTimes.length === 0 ? 15 : Number(peekTimes[p25Idx]!.toFixed(1));
+    const p75Idx = Math.floor((peekTimes.length - 1) * 0.75);
+    const p25PeekSec = hasQuartiles ? Number(peekTimes[p25Idx]!.toFixed(1)) : undefined;
+    const p75PeekSec = hasQuartiles ? Number(peekTimes[p75Idx]!.toFixed(1)) : undefined;
 
     const duelAngleBins: DuelAngleBin[] = [];
     for (const [angleDeg, dists] of angleBuckets.entries()) {
+      if (dists.length < MIN_BIN_DUELS) continue;
       dists.sort((a, b) => a - b);
       const dm = Math.floor(dists.length / 2);
       const medDist =
@@ -182,7 +225,7 @@ export function buildOperatorProfile(
       duelAngleBins.push({
         angleDeg,
         count: dists.length,
-        medianDist: Math.round(medDist * 1000) / 1000,
+        medianDist: Math.round(medDist * 100) / 100,
       });
     }
     duelAngleBins.sort((a, b) => b.count - a.count || a.angleDeg - b.angleDeg);
@@ -233,7 +276,8 @@ export function buildOperatorProfile(
       firstContactPct,
       firstKillWinPct,
       medianPeekSec,
-      p25PeekSec,
+      ...(p25PeekSec !== undefined ? { p25PeekSec } : {}),
+      ...(p75PeekSec !== undefined ? { p75PeekSec } : {}),
       duelAngleBins,
       repositionRatePct,
       threatScore,

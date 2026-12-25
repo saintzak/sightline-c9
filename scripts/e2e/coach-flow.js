@@ -37,10 +37,10 @@ async (page) => {
       `${vp.name}: default series should be grid:cloud9:haven, got "${initialId}"`
     );
 
-    const autoPin = page.getByTestId("auto-pin-button");
+    const autoPin = page.getByTestId("kpi-auto-counter");
     check(
       !(await autoPin.isDisabled()),
-      `${vp.name}: Auto-Pin should be enabled on initial Cloud9 Haven load`
+      `${vp.name}: Auto-Counter should be enabled on initial Cloud9 Haven load`
     );
 
     const takeaways = page.getByTestId("workbench-takeaways");
@@ -127,8 +127,8 @@ async (page) => {
       await shiftPanel.waitFor();
       const shiftText = (await shiftPanel.textContent()) || "";
       check(
-        shiftText.includes("Recurring Setups"),
-        `1440: G2 Haven Shift tab missing Recurring Setups`
+        shiftText.includes("Persistent Anti-Strat Targets"),
+        `1440: G2 Haven Shift tab missing Persistent Anti-Strat Targets`
       );
       await page.waitForTimeout(150);
       await page.screenshot({ path: `${out}/shift-1440.png`, fullPage: false });

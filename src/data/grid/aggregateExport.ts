@@ -1,4 +1,4 @@
-import type { ScoutAnalysisResult, SeriesTelemetry, TacticalMapBlueprint } from "@/domain/types";
+import type { EventSample, ScoutAnalysisResult, SeriesTelemetry, TacticalMapBlueprint } from "@/domain/types";
 import { DEFAULT_SCOUT_FILTER, runScoutAnalysis } from "@/domain/engines/scoutPipeline";
 import {
   AGGREGATE_THRESHOLDS,
@@ -10,6 +10,8 @@ import {
   type AggregateSnapshot,
   type SeriesCatalogEntry,
 } from "@/domain/seriesSources";
+import { findBuyTrigger, mergeSmallCreditBuckets } from "@/domain/engines/operatorProfiler";
+import { suppressComplementary, type CellSizes } from "@/data/grid/complementarySuppression";
 
 export {
   AGGREGATE_THRESHOLDS,
@@ -21,8 +23,9 @@ export {
 /**
  * Reduces a full per-cast profile to result snapshots (one per side x economy) that hold only
  * counts, rates, smoothed densities and summaries of groups above the thresholds in
- * AGGREGATE_THRESHOLDS. Nothing here identifies a single round, cast, kill or position, so the
- * output can be committed without redistributing the licensed GRID data (see CONTRACT.md).
+ * AGGREGATE_THRESHOLDS. Slices and density grids that would let a withheld one be computed by
+ * subtraction are withheld too, and mean positions are blurred against the same attack, so the
+ * output can be committed without redistributing the licensed GRID data (see CONTRACT.md). Returns null for a profile that is too small to publish.
  */
 export function buildAggregateProfile(
   series: SeriesTelemetry,
@@ -52,7 +55,7 @@ export function buildAggregateProfile(
   }
 
   // Period slices: one snapshot per side for each stage with enough rounds, all economies only.
-  const events = (allEvents ?? []).filter((e) => e.rounds >= AGGREGATE_THRESHOLDS.minSnapshotRounds);
+  const events = listStages(allEvents ?? [], series.rounds.length);
   for (const { name } of events) {
     for (const side of SNAPSHOT_SIDES) {
       const result = runScoutAnalysis(
@@ -66,20 +69,55 @@ export function buildAggregateProfile(
     }
   }
 
+  const sizes: CellSizes = (side, { economy, event }) => {
+    const rounds = series.rounds.filter(
+      (r) => r.side === side && (!economy || r.economy === economy) && (!event || r.event === event)
+    );
+    return { rounds: rounds.length, casts: rounds.reduce((sum, r) => sum + r.utilityEvents.length, 0) };
+  };
+  const suppressed = suppressComplementary(snapshots, events, sizes);
+  if (!suppressed) return null;
+
   return {
     kind: "sightline-aggregate",
-    version: 1,
+    version: 2,
     entry: { ...entry, source: "aggregate" },
     availableAgents,
     events,
-    snapshots,
+    snapshots: suppressed.snapshots,
   };
+}
+
+/**
+ * Stages large enough to name. Their round counts are public, so what they leave out of the total
+ * is public too: if that remainder is small, the smallest listed stage joins it.
+ */
+function listStages(stages: EventSample[], totalRounds: number): EventSample[] {
+  const min = AGGREGATE_THRESHOLDS.minSnapshotRounds;
+  const listed = stages.filter((e) => e.rounds >= min).sort((a, b) => b.rounds - a.rounds || a.name.localeCompare(b.name));
+  const unlisted = totalRounds - listed.reduce((sum, e) => sum + e.rounds, 0);
+  return unlisted > 0 && unlisted < min ? listed.slice(0, -1) : listed;
+}
+
+/** Uncertainty, in map widths, of the sum of the positions behind a published mean. */
+const POSITION_SUM_STEP = 0.1;
+
+/**
+ * n * mean - (n - 1) * mean is one exact position, and slices that differ by a single duel or cast
+ * are common. Rounding a mean over n positions to a grid of POSITION_SUM_STEP / n keeps large
+ * groups sharp (n = 12: within 0.005) while any subtraction stays off by up to half the step.
+ */
+export function blurMeanPosition({ x, y }: { x: number; y: number }, n: number): { x: number; y: number } {
+  const step = POSITION_SUM_STEP / n;
+  const snap = (v: number) => Number((Math.round(v / step) * step).toFixed(4));
+  return { x: snap(x), y: snap(y) };
 }
 
 function toSnapshot(result: ScoutAnalysisResult): AggregateSnapshot {
   const { values, ...heatmapMeta } = result.heatmap;
   const denseEnough = result.heatmap.sampleCount >= AGGREGATE_THRESHOLDS.minHeatmapSamples;
   const { anchors, ...operatorSummary } = result.operatorProfile;
+  const economyCurve = mergeSmallCreditBuckets(operatorSummary.economyCurve, AGGREGATE_THRESHOLDS.minCreditBucketRounds);
 
   return {
     matchedRounds: result.matchedRounds,
@@ -88,18 +126,33 @@ function toSnapshot(result: ScoutAnalysisResult): AggregateSnapshot {
     heatmap: {
       ...heatmapMeta,
       hotspots: denseEnough ? heatmapMeta.hotspots : [],
-      encodedValues: denseEnough ? encodeHeatmapValues(values, result.heatmap.maxDensity) : "",
+      encodedValues: denseEnough ? encodeHeatmapValues(values) : "",
     },
     signatureSetups: result.signatureSetups
       .filter((s) => s.roundCount >= AGGREGATE_THRESHOLDS.minSetupRounds)
-      .map((s) => ({ ...s, sampleEvents: [] })),
+      .map((s) => ({ ...s, centroid: blurMeanPosition(s.centroid, s.eventCount), sampleEvents: [] })),
     operatorProfile: {
       ...operatorSummary,
+      ...findBuyTrigger(economyCurve),
+      economyCurve,
       anchors: anchors
         .filter((a) => a.duelCount >= AGGREGATE_THRESHOLDS.minAnchorDuels)
         .map((a) => {
-          const copy: Partial<typeof a> = { ...a };
+          const copy: Partial<typeof a> = { ...a, anchor: blurMeanPosition(a.anchor, a.duelCount) };
           delete copy.sightline;
+          if (a.duelCount < AGGREGATE_THRESHOLDS.minQuartileDuels) {
+            delete copy.p25PeekSec;
+            delete copy.p75PeekSec;
+          }
+          if (Array.isArray(copy.duelAngleBins)) {
+            copy.duelAngleBins = copy.duelAngleBins
+              .filter((b) => b.count >= AGGREGATE_THRESHOLDS.minBinDuels)
+              .map((b) => ({
+                angleDeg: (((Math.round(b.angleDeg / 30) * 30) % 360) + 360) % 360,
+                count: b.count,
+                medianDist: Math.round(b.medianDist * 100) / 100,
+              }));
+          }
           return copy as Omit<typeof a, "sightline">;
         }),
     },
@@ -130,4 +183,30 @@ export function findEventRecordKeys(value: unknown, found = new Set<string>()): 
     }
   }
   return [...found].sort();
+}
+
+/** Defence in depth: counts any exported duelAngleBins entry with count below MIN_BIN_DUELS. */
+export function findLowCountBins(value: unknown): number {
+  let count = 0;
+  if (Array.isArray(value)) {
+    for (const item of value) count += findLowCountBins(item);
+  } else if (value && typeof value === "object") {
+    for (const [key, child] of Object.entries(value)) {
+      if (key === "duelAngleBins" && Array.isArray(child)) {
+        for (const bin of child) {
+          if (
+            bin &&
+            typeof bin === "object" &&
+            typeof (bin as { count?: unknown }).count === "number" &&
+            (bin as { count: number }).count < AGGREGATE_THRESHOLDS.minBinDuels
+          ) {
+            count += 1;
+          }
+        }
+      } else {
+        count += findLowCountBins(child);
+      }
+    }
+  }
+  return count;
 }

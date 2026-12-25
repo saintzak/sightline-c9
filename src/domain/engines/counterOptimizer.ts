@@ -108,9 +108,10 @@ export function findOptimalSmokePin(
       : DEFAULT_MAX_RANGE;
   const range = Math.max(0.05, Math.min(1.5, rangeValue));
   const peekTargetSec = anchor.p25PeekSec ?? anchor.medianPeekSec;
-  const deployTimeSec = Number.isFinite(peekTargetSec)
-    ? Math.max(2, Math.round(peekTargetSec) - 3)
-    : 2;
+  const deployTimeSec =
+    typeof peekTargetSec === "number" && Number.isFinite(peekTargetSec)
+      ? Math.max(2, Math.round(peekTargetSec) - 3)
+      : 2;
   const minimumAnchorDistance =
     mode === "crossing" ? radius + 0.01 : MIN_ANCHOR_DISTANCE;
 
