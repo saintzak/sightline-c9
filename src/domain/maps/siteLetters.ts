@@ -46,7 +46,7 @@ export function relabelSetupLabel(mapId: string, label: string): string {
   return mapped === head ? label : `${mapped}${label.slice(idx)}`;
 }
 
-function relabelBlueprint(mapId: string, bp: TacticalMapBlueprint): TacticalMapBlueprint {
+export function relabelBlueprint(mapId: string, bp: TacticalMapBlueprint): TacticalMapBlueprint {
   if (!hasSiteLetterMap(mapId)) return bp;
   return {
     ...bp,

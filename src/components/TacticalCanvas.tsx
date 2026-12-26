@@ -39,6 +39,8 @@ export type CanvasToolMode = "inspect" | CounterPinKind;
 export interface MapExportMeta {
   title: string;
   subtitle: string;
+  /** Where the numbers come from; printed on the image because it travels without the app. */
+  source: string;
 }
 
 interface TacticalCanvasProps {
@@ -1011,7 +1013,7 @@ export function TacticalCanvas({
       ctx.fillRect(0, headerH + outSize, out.width, footerH);
       ctx.fillStyle = "#6b7485";
       ctx.font = `500 13px ${resolvedFonts.mono}`;
-      ctx.fillText("sightline-c9.vercel.app  |  GRID team aggregates  |  MIT License", 28, headerH + outSize + 25);
+      ctx.fillText(`sightline-c9.vercel.app  |  ${meta.source}  |  MIT License`, 28, headerH + outSize + 25);
 
       return out.toDataURL("image/png");
     };

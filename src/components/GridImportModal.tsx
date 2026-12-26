@@ -3,10 +3,10 @@
 import { useState } from "react";
 import { Database, UploadSimple, WarningCircle, X } from "@phosphor-icons/react";
 import { SAMPLE_GRID_JSONL } from "@/data/gridAdapter";
-import type { SeriesTelemetry } from "@/domain/types";
+import type { SeriesTelemetry, TacticalMapBlueprint } from "@/domain/types";
 
 interface GridImportModalProps {
-  onImportSuccess: (series: SeriesTelemetry) => void;
+  onImportSuccess: (series: SeriesTelemetry, blueprint: TacticalMapBlueprint) => void;
   onClose: () => void;
 }
 
@@ -32,12 +32,13 @@ export function GridImportModal({
 
       const data = (await response.json()) as {
         series?: SeriesTelemetry;
+        blueprint?: TacticalMapBlueprint;
         details?: string[];
         truncated?: boolean;
         error?: string;
       };
 
-      if (!response.ok || !data.series) {
+      if (!response.ok || !data.series || !data.blueprint) {
         setErrors(
           data.details && data.details.length > 0
             ? data.details
@@ -47,7 +48,7 @@ export function GridImportModal({
         return;
       }
 
-      onImportSuccess(data.series);
+      onImportSuccess(data.series, data.blueprint);
       onClose();
     } catch {
       setErrors(["Network error while contacting /api/grid/import."]);

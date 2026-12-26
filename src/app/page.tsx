@@ -20,6 +20,8 @@ export default async function HomePage({ searchParams }: HomePageProps) {
   const hasRequested =
     Boolean(parsed.seriesId) && catalog.some((entry) => entry.seriesId === parsed.seriesId);
   const targetId = hasRequested ? parsed.seriesId! : pickDefaultSeriesId(catalog);
+  // A link to a profile this server does not have must not put its pins or filters on another team.
+  const isUnknownProfile = Boolean(parsed.seriesId) && !hasRequested;
   const bundle = targetId ? loadSeriesBundle(targetId) : null;
 
   const validEvent =
@@ -33,7 +35,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
       : null;
 
   const initialFilterOverrides: Partial<ScoutFilter> | undefined =
-    parsed.side || parsed.economy || validEvent
+    !isUnknownProfile && (parsed.side || parsed.economy || validEvent)
       ? {
           ...(parsed.side ? { side: parsed.side } : {}),
           ...(parsed.economy ? { economy: parsed.economy } : {}),
@@ -47,9 +49,10 @@ export default async function HomePage({ searchParams }: HomePageProps) {
       catalog={catalog}
       initialBundle={bundle}
       initialFilterOverrides={initialFilterOverrides}
-      initialTab={parsed.tab}
-      initialPins={parsed.pins}
-      initialVsSeriesId={validVsSeriesId}
+      initialTab={isUnknownProfile ? undefined : parsed.tab}
+      initialPins={isUnknownProfile ? undefined : parsed.pins}
+      initialVsSeriesId={isUnknownProfile ? null : validVsSeriesId}
+      initialNotice={isUnknownProfile ? "Linked profile not found" : null}
     />
   );
 }

@@ -8,7 +8,7 @@ On December 25, we delegated Task 5 inside WebStorm 2026.3's Air plugin (`Junie 
 
 Before updating Devpost, we ran an independent read-only AI review pass (`Claude Opus` via MCP `claude-brain`). Reading `counterOptimizer.ts` line by line exposed three real defects that passing unit tests had missed:
 
-1. **Degenerate placement:** `MIN_ANCHOR_DISTANCE` was `0.025` while the smoke radius was `0.068`. The optimizer solved the math problem literally by dropping the smoke directly onto the Operator anchor itself, collapsing every visibility ray to `0.004` and reporting a trivial `100%` occlusion.
+1. **Degenerate placement:** `MIN_ANCHOR_DISTANCE` was `0.025` while the smoke radius was `0.068`. The optimizer solved the math problem literally by hugging the Operator. Re-measured on commit `57cf394`, the smoke covered the chosen anchor itself on 19 of 108 defense profiles, which collapses every visibility ray to `0.004`. On FlyQuest Red it sat just past the edge (`0.071` away with a `0.068` radius) and still reported a trivial `100%` occlusion.
 2. **Late deploy timing:** `deployTimeSec = medianPeekSec - 3` arrives after roughly half of all duels already occurred. On FlyQuest Red Haven (`A SITE`, `edith`), `medianPeekSec` was `44s`, yet 25% of engagements happened by **`17.8s`**.
 3. **Contradictory verdict copy:** `simulateCounterStrats()` printed `"(smoke + flash + recon)"` even when flash and recon were `0%`, never noted when the `94%` cap bound, and compared uncapped smoke percentages against capped combined denial.
 
@@ -25,8 +25,8 @@ Junie Lite updated exactly four files (`counterOptimizer.ts` `+124/-10`, `counte
 ![Junie Lite inside WebStorm Air finishing Task 6 with 21 files and 102 tests passing](./docs/screenshots/junie-air-task6-result.jpg)
 
 On real FlyQuest Red Haven data (`A SITE`, `edith`, 15 duels):
-- **Before (Task 5):** Smoke dropped on anchor (`100%` trivial cone), deploy `T+41s` (late), verdict claimed `(smoke + flash + recon)`.
-- **After (Task 6, `630162f`):** Crossing smoke placed `0.078` units outside the diamond (`99.6%` anchor cone, `24.5%` single-smoke weighted corridors, `45.7%` with `2-Smoke Plan`), deploy **`T+15s` (`1:25`)** ahead of `p25` contact at `T+17.8s`, verdict says **`(smoke only, capped at 94%)`**.
+- **Before (Task 5):** Smoke `0.071` units from the anchor, against its edge (`100%` trivial cone), deploy `T+41s` (late), verdict claimed `(smoke + flash + recon)`.
+- **After (Task 6, `630162f`):** Crossing smoke `0.078` units from the anchor, now a rule instead of luck (`99.6%` anchor cone, `24.5%` single-smoke weighted corridors, `45.7%` with `2-Smoke Plan`), deploy **`T+15s` (`1:25`)** ahead of `p25` contact at `T+17.8s`, verdict says **`(smoke only, capped at 94%)`**.
 
 After Task 6, commit `c605c19` widened the duel bins from 15 to 30 degrees and dropped any bin with fewer than 3 duels, because most 15-degree bins held a single duel. The coverage figures above still hold on the new bins.
 
