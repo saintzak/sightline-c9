@@ -177,13 +177,14 @@ export function TacticalCanvas({
 
     syncFonts();
     let cancelled = false;
-    if (typeof document !== "undefined" && document.fonts?.ready) {
-      document.fonts.ready.then(() => {
-        if (!cancelled) syncFonts();
-      });
-    }
+    document.fonts?.ready.then(() => {
+      if (!cancelled) syncFonts();
+    });
+    // A font weight used only on the canvas starts loading after the first draw, so `ready` can be too early.
+    document.fonts?.addEventListener("loadingdone", syncFonts);
     return () => {
       cancelled = true;
+      document.fonts?.removeEventListener("loadingdone", syncFonts);
     };
   }, []);
 
