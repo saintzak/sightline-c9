@@ -10,7 +10,7 @@
     },
     {
       "id": "takeaway",
-      "text": "Takeaway one spotlights A Site: OXY went four for ten in Operator duels there, and the top bar puts Auto-Counter Op right where coaches need it."
+      "text": "Takeaway one spotlights A Site: OXY went four for ten in Operator duels there, and the top bar puts Auto-Counter right where coaches need it."
     },
     {
       "id": "quickscout",
@@ -18,7 +18,7 @@
     },
     {
       "id": "shift",
-      "text": "The Shift tab puts recurring setups across four tournament stages first, flagging habits that stayed steady across events as reliable anti-strat targets."
+      "text": "The Shift tab puts recurring setups first. It compares two tournament stages and flags the habits that repeat in both as anti-strat targets."
     },
     {
       "id": "setups",
@@ -30,11 +30,15 @@
     },
     {
       "id": "counter",
-      "text": "Hit Auto-Counter Op: crossing mode places the smoke outside the sniper marker for twenty four point five percent coverage before T plus fifteen seconds, and two-smoke plan reaches forty five point seven percent."
+      "text": "Hit Auto-Counter: the smoke lands outside the sniper marker, covers twenty four point five percent, and should be down by one twenty five on the clock. The two-smoke plan reaches forty five point seven percent."
+    },
+    {
+      "id": "backtest",
+      "text": "Does it hold up at the next event? We tested it. So far it does not beat a simple midpoint smoke, and Sightline says so on screen."
     },
     {
       "id": "matchprep",
-      "text": "Open Coach Briefing and switch to Match Prep Game Plan: pick Cloud9 versus G2 for three Attack calls, three Defense calls, Discord copy, and an annotated map PNG."
+      "text": "Open Coach Briefing and switch to Match Prep: pick Cloud9 versus G2 for up to six calls, Discord copy, and an annotated map image."
     },
     {
       "id": "share",
@@ -46,11 +50,12 @@
     },
     {
       "id": "tools",
-      "text": "In WebStorm Air, Junie Lite completed six verified sessions, including Task Six fixing an optimizer overlap bug with one hundred two passing tests across twenty one files."
+      "text": "In WebStorm Air, Junie Lite completed seven tasks. Task Six fixed an optimizer overlap bug, and Task Seven built the test that keeps us honest. Two hundred seventeen tests pass today."
     },
     {
       "id": "closing",
-      "text": "Sightline is open source under MIT. Real GRID aggregates, zero Riot artwork, zero login wall. Try it live at sightline-c9.vercel.app."
+      "text": "Sightline is open source under MIT. Real GRID aggregates, zero Riot artwork, zero login wall. Try it live at sightline-c9.vercel.app.",
+      "spoken": "Sightline is open source under MIT. Real GRID aggregates, zero Riot artwork, zero login wall. Try it live at sightline, dash, C nine, dot, Vercel, dot, app."
     }
   ]
 }
