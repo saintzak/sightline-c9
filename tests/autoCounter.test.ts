@@ -180,6 +180,30 @@ describe("smoke timing for the selected position", () => {
     expect(alone.smokeOccludedPct + alone.duelRaysHit).toBeGreaterThan(0);
   });
 
+  it.each([
+    ["grid:cloud9:ascent", "defense"],
+    ["grid:leviat-n-esports:haven", "defense"],
+    ["grid:3:ascent", "attack"],
+  ] as const)("keeps editing the same smoke while its time moves past the other one: %s %s", (id, side) => {
+    const { blueprint, anchors, main } = slice(id, side);
+    const shownFor = (pins: CounterPin[]) =>
+      smokeForTiming(
+        simulateCounterStrats(anchors, blueprint.wallSegments, pins).anchorImpacts.find(
+          (i) => i.anchorId === main.id
+        ),
+        pins
+      );
+    const plan = findAutoCounterPlan(anchors, blueprint, RADIUS);
+    expect(plan).toHaveLength(2);
+    const first = shownFor(plan)!;
+    // Both smokes cover this position; the one planned for it comes first on the board.
+    expect(first.id).toBe(plan[0]!.id);
+    for (const deployTimeSec of [2, 100]) {
+      const moved = plan.map((pin) => (pin.id === first.id ? { ...pin, deployTimeSec } : pin));
+      expect(shownFor(moved)).toEqual({ ...first, deployTimeSec });
+    }
+  });
+
   it("offers no smoke when several are placed and none covers the position", () => {
     const { blueprint, anchors, main } = slice("grid:cloud9:haven", "defense");
     const away = [smoke("a", 0.01, 0.01, 20), smoke("b", 0.99, 0.01, 40)];
