@@ -404,7 +404,7 @@ export function computeStageShift(
   }
   if (absent.length > 0) {
     summaryBullets.push(
-      `${absent[0]!.label} (${absent[0]!.roundCount}/${fromA.matchedRounds} rounds in ${fromEval.event.name}) was not seen >= 3 times in ${toEval.event.name} (${toA.matchedRounds} rounds).`
+      `${absent[0]!.label} (${absent[0]!.roundCount}/${fromA.matchedRounds} rounds in ${fromEval.event.name}) is not among the top setups in ${toEval.event.name} (${toA.matchedRounds} rounds).`
     );
   }
   const swapped = anchorChanges.find((a) => a.status === "player-changed");

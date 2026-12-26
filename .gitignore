@@ -46,6 +46,7 @@ artifacts/
 # Internal competition notes
 .competition/
 COMPETITION-RULES.md
+docs/hackathon/
 
 # AgentKit and Nimbalyst local files
 .agentkit/

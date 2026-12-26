@@ -49,16 +49,16 @@ Tinted fills use the role colour at 10 % with a 40 % border (`bg-[#00aeef]/10 bo
   "small sample" / "low n" flag; it is never hidden silently.
 - One name per metric everywhere: "Op Corridors Smoked" (smoke only, duel-weighted) and
   "Combined denial" (smoke + flash + recon on one anchor, capped at 94 %).
-- Times read as the round clock (`1:25`), never as `T+15s`, in the workbench.
+- Times read as the round clock (`1:25`) in the workbench. Reports and game plans may add the `T+15s` offset, but only next to the clock.
 - Holdout results claim a difference when duel lines and corridor share move the same way, or when
   lines tie and the corridor gap is 5 points or more, wins and losses alike; otherwise they read
   "No clear difference from the baseline".
-- Source is always visible: SIMULATED, GRID AGGREGATE or GRID DATA badge, and a source line in
+- Source is always visible: SIMULATED, IMPORTED, GRID AGG or GRID DATA badge, and a source line in
   the report.
 
 ## Layout
 
-- Desktop: compact single-row header over Quick Scout presets and a three-column workbench: flat filter/layer rail (`260px`), unified 4-column telemetry strip over the map canvas, and analytics sidebar (`360px`).
+- Desktop: compact single-row header over Quick Scout presets and a three-column workbench: flat filter/layer rail (`250px`), unified 4-column telemetry strip over the map canvas, and analytics sidebar (`360px`).
 - 1024-1279 px: map and takeaways left, filters under them, analysis right; the whole map fits the first screen.
 - Group with a heading and a hairline, not a box inside a box. The map legend sits under the canvas, never over it.
 - Under `lg` (1024 px): header wraps cleanly; center canvas stacks first, left filters second, sidebar third; zero horizontal scroll at `390 px`.

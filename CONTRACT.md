@@ -1,9 +1,9 @@
 # Contract: Sightline data layer
 
-Updated: 2026-12-26. Owner of code changes: Claude Code (Mode A, see COMPETITION-RULES.md).
+Updated: 2026-12-26. Who built what, and with which tools, is in `AI_SHOWCASE.md`.
 
 ## Purpose
-Serve scouting profiles to the workbench and the JSON API from three sources, best first:
+Serve scouting profiles to the workbench and the JSON API from three stored sources, best first. A fourth, `imported`, is a user upload that is validated, returned to that browser tab and never stored:
 1. `grid`: full per-cast profiles built locally by `npm run ingest` (gitignored `.grid-cache/`).
 2. `aggregate`: precomputed, non-reconstructable result snapshots built by `npm run export:aggregates` and committed under `src/data/aggregates/`. Used by the public demo.
 3. `simulated`: seeded demo telemetry on hand-drawn maps, always available.

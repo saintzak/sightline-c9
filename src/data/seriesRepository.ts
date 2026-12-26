@@ -1,10 +1,10 @@
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { z } from "zod";
-import type { SeriesTelemetry, TacticalMapBlueprint } from "@/domain/types";
+import type { MapId, SeriesTelemetry, TacticalMapBlueprint } from "@/domain/types";
 import { CURATED_SERIES_LIST } from "@/data/datasets/tournamentTelemetry";
-import { getMapBlueprint } from "@/domain/maps/blueprints";
-import { relabelLoadedSeries } from "@/domain/maps/siteLetters";
+import { getMapBlueprint, isHandDrawnMap } from "@/domain/maps/blueprints";
+import { relabelBlueprint, relabelLoadedSeries } from "@/domain/maps/siteLetters";
 import {
   isAggregateProfile,
   type LoadedSeries,
@@ -117,6 +117,17 @@ function withoutFile(entry: FileEntry): SeriesCatalogEntry {
 /** Profile and map files are looked up by basename only, never by a path taken from input. */
 function readLearnedMap(dir: string, mapId: string): TacticalMapBlueprint | null {
   return readJson<TacticalMapBlueprint>(path.join(dir, "maps", `${path.basename(mapId)}.json`), `map ${mapId}`);
+}
+
+/**
+ * Floor plan for an uploaded series. Learned maps come from GRID positions, so they follow the same
+ * license window as the aggregates; `null` means this server cannot draw the map.
+ */
+export function loadImportBlueprint(mapId: MapId): TacticalMapBlueprint | null {
+  if (isHandDrawnMap(mapId)) return getMapBlueprint(mapId);
+  if (!canServeAggregates()) return null;
+  const learned = readLearnedMap(aggregateDir(), mapId);
+  return learned && relabelBlueprint(mapId, learned);
 }
 
 function simulatedCatalog(): SeriesCatalogEntry[] {
