@@ -339,7 +339,9 @@ export function AnalyticsSidebar({
               </div>
               {heatmap.hotspots.length === 0 ? (
                 <p className="text-xs text-[#828b9c]">
-                  {analysis.suppressed ? "Not published for this slice." : "No density peaks in current slice."}
+                  {analysis.suppressed || (analysis.snapshot && !heatmap.values.some((v) => v > 0))
+                    ? "Heatmap not published: too few casts in this slice."
+                    : "No density peaks in current slice."}
                 </p>
               ) : (
                 <div className="divide-y divide-[#1c202a]">

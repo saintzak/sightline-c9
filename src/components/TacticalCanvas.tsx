@@ -196,7 +196,7 @@ export function TacticalCanvas({
 
   // Precompute 4x smoothed offscreen bitmap once per heatmap change instead of on every pointer move.
   const heatmapBitmap = useMemo(() => {
-    if (typeof document === "undefined" || heatmap.sampleCount === 0) return null;
+    if (typeof document === "undefined" || !heatmap.values.some((v) => v > 0)) return null;
     const rawCanvas = document.createElement("canvas");
     rawCanvas.width = heatmap.gridSize;
     rawCanvas.height = heatmap.gridSize;

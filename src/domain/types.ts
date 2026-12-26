@@ -150,7 +150,8 @@ export interface KdeHeatmapGrid {
   gridSize: number;
   bandwidth: number;
   values: number[];
-  maxDensity: number;
+  /** Peak height in overlapping casts; absent for snapshots, which do not publish it. */
+  maxDensity?: number;
   sampleCount: number;
   roundCount: number;
   hotspots: KdeHotspot[];

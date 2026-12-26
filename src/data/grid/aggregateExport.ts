@@ -2,8 +2,12 @@ import type { EventSample, ScoutAnalysisResult, SeriesTelemetry, TacticalMapBlue
 import { DEFAULT_SCOUT_FILTER, runScoutAnalysis } from "@/domain/engines/scoutPipeline";
 import {
   AGGREGATE_THRESHOLDS,
+  AGGREGATE_VERSION,
+  HEATMAP_STEPS,
   SNAPSHOT_ECONOMIES,
   SNAPSHOT_SIDES,
+  coarsenDensity,
+  decodeHeatmapValues,
   encodeHeatmapValues,
   snapshotKey,
   type AggregateProfile,
@@ -12,6 +16,7 @@ import {
 } from "@/domain/seriesSources";
 import { findBuyTrigger, mergeSmallCreditBuckets } from "@/domain/engines/operatorProfiler";
 import { suppressComplementary, type CellSizes } from "@/data/grid/complementarySuppression";
+import { recoverCasts, type RecoveredCast } from "@/data/grid/densityRecovery";
 
 export {
   AGGREGATE_THRESHOLDS,
@@ -24,8 +29,9 @@ export {
  * Reduces a full per-cast profile to result snapshots (one per side x economy) that hold only
  * counts, rates, smoothed densities and summaries of groups above the thresholds in
  * AGGREGATE_THRESHOLDS. Slices and density grids that would let a withheld one be computed by
- * subtraction are withheld too, and mean positions are blurred against the same attack, so the
- * output can be committed without redistributing the licensed GRID data (see CONTRACT.md). Returns null for a profile that is too small to publish.
+ * subtraction are withheld too, mean positions are blurred against the same attack, and a recovery
+ * attempt runs against the density grids (see CONTRACT.md for what was tested). Returns null for a
+ * profile that is too small to publish; throws when the recovery attempt pins down a cast.
  */
 export function buildAggregateProfile(
   series: SeriesTelemetry,
@@ -35,6 +41,8 @@ export function buildAggregateProfile(
   if (series.rounds.length < AGGREGATE_THRESHOLDS.minProfileRounds) return null;
 
   const snapshots: Record<string, AggregateSnapshot | null> = {};
+  /** True peak of every grid. Not published, but the recovery attempt below is given it. */
+  const peaks: Record<string, number | undefined> = {};
   let availableAgents: string[] = [];
   let allEvents: AggregateProfile["events"] = [];
   for (const side of SNAPSHOT_SIDES) {
@@ -49,6 +57,7 @@ export function buildAggregateProfile(
         availableAgents = result.availableAgents;
         allEvents = result.availableEvents;
       }
+      peaks[snapshotKey(side, economy)] = result.heatmap.maxDensity;
       snapshots[snapshotKey(side, economy)] =
         result.matchedRounds < AGGREGATE_THRESHOLDS.minSnapshotRounds ? null : toSnapshot(result);
     }
@@ -64,6 +73,7 @@ export function buildAggregateProfile(
         [],
         blueprint
       );
+      peaks[snapshotKey(side, "all", name)] = result.heatmap.maxDensity;
       snapshots[snapshotKey(side, "all", name)] =
         result.matchedRounds < AGGREGATE_THRESHOLDS.minSnapshotRounds ? null : toSnapshot(result);
     }
@@ -77,10 +87,12 @@ export function buildAggregateProfile(
   };
   const suppressed = suppressComplementary(snapshots, events, sizes);
   if (!suppressed) return null;
+  const recovered = findRecoverableCasts(suppressed.snapshots, peaks);
+  if (recovered.length > 0) throw new Error(`${entry.seriesId}: ${recovered.length} cast positions can be recovered from the density grids`);
 
   return {
     kind: "sightline-aggregate",
-    version: 2,
+    version: AGGREGATE_VERSION,
     entry: { ...entry, source: "aggregate" },
     availableAgents,
     events,
@@ -113,8 +125,49 @@ export function blurMeanPosition({ x, y }: { x: number; y: number }, n: number):
   return { x: snap(x), y: snap(y) };
 }
 
+/** Published clock times are rounded to this many seconds. */
+export const CLOCK_STEP_SEC = 2;
+
+/**
+ * A median or quartile is the time of one duel or cast, and two slices that differ by a few duels
+ * can tell which. Rounding leaves that time open within the step.
+ */
+export function coarsenClock(seconds: number): number {
+  return Math.round(seconds / CLOCK_STEP_SEC) * CLOCK_STEP_SEC;
+}
+
+/** Largest grid the recovery attempt is run on. It pins down fewer casts the more of them overlap. */
+export const RECOVERY_CHECK_MAX_CASTS = 200;
+/** A recovered position counts when the fit places it more tightly than this, in map widths. */
+export const RECOVERY_TOLERANCE = 0.01;
+
+/**
+ * Attacker's view of the density grids: every cast position that `recoverCasts` pins down from the
+ * published values. `peaks` optionally hands the attacker the unpublished peak heights.
+ */
+export function findRecoverableCasts(
+  snapshots: AggregateProfile["snapshots"],
+  peaks: Record<string, number | undefined> = {}
+): Array<RecoveredCast & { slice: string }> {
+  return Object.entries(snapshots).flatMap(([slice, snap]) => {
+    if (!snap?.heatmap.encodedValues || snap.heatmap.sampleCount > RECOVERY_CHECK_MAX_CASTS) return [];
+    const { gridSize, bandwidth, sampleCount, encodedValues } = snap.heatmap;
+    const peak = peaks[slice];
+    const { casts } = recoverCasts({
+      gridSize,
+      bandwidth,
+      sampleCount,
+      values: decodeHeatmapValues(encodedValues, gridSize * gridSize),
+      levels: HEATMAP_STEPS,
+      overlapFloor: AGGREGATE_THRESHOLDS.minHeatmapOverlap,
+      ...(peak ? { peak } : {}),
+    });
+    return casts.filter((c) => c.uncertainty < RECOVERY_TOLERANCE).map((c) => ({ ...c, slice }));
+  });
+}
+
 function toSnapshot(result: ScoutAnalysisResult): AggregateSnapshot {
-  const { values, ...heatmapMeta } = result.heatmap;
+  const { values, maxDensity = 0, ...heatmapMeta } = result.heatmap;
   const denseEnough = result.heatmap.sampleCount >= AGGREGATE_THRESHOLDS.minHeatmapSamples;
   const { anchors, ...operatorSummary } = result.operatorProfile;
   const economyCurve = mergeSmallCreditBuckets(operatorSummary.economyCurve, AGGREGATE_THRESHOLDS.minCreditBucketRounds);
@@ -125,12 +178,17 @@ function toSnapshot(result: ScoutAnalysisResult): AggregateSnapshot {
     matchedWinRatePct: result.matchedWinRatePct,
     heatmap: {
       ...heatmapMeta,
-      hotspots: denseEnough ? heatmapMeta.hotspots : [],
-      encodedValues: denseEnough ? encodeHeatmapValues(values) : "",
+      hotspots: denseEnough ? heatmapMeta.hotspots.map((h) => ({ ...h, intensity: Number(coarsenDensity(h.intensity).toFixed(3)) })) : [],
+      encodedValues: denseEnough ? encodeHeatmapValues(values, AGGREGATE_THRESHOLDS.minHeatmapOverlap / maxDensity) : "",
     },
     signatureSetups: result.signatureSetups
       .filter((s) => s.roundCount >= AGGREGATE_THRESHOLDS.minSetupRounds)
-      .map((s) => ({ ...s, centroid: blurMeanPosition(s.centroid, s.eventCount), sampleEvents: [] })),
+      .map((s) => ({
+        ...s,
+        centroid: blurMeanPosition(s.centroid, s.eventCount),
+        medianTimestampSec: coarsenClock(s.medianTimestampSec),
+        sampleEvents: [],
+      })),
     operatorProfile: {
       ...operatorSummary,
       ...findBuyTrigger(economyCurve),
@@ -138,7 +196,13 @@ function toSnapshot(result: ScoutAnalysisResult): AggregateSnapshot {
       anchors: anchors
         .filter((a) => a.duelCount >= AGGREGATE_THRESHOLDS.minAnchorDuels)
         .map((a) => {
-          const copy: Partial<typeof a> = { ...a, anchor: blurMeanPosition(a.anchor, a.duelCount) };
+          const copy: Partial<typeof a> = {
+            ...a,
+            anchor: blurMeanPosition(a.anchor, a.duelCount),
+            medianPeekSec: a.medianPeekSec === null ? null : coarsenClock(a.medianPeekSec),
+          };
+          if (copy.p25PeekSec !== undefined) copy.p25PeekSec = coarsenClock(copy.p25PeekSec);
+          if (copy.p75PeekSec !== undefined) copy.p75PeekSec = coarsenClock(copy.p75PeekSec);
           delete copy.sightline;
           if (a.duelCount < AGGREGATE_THRESHOLDS.minQuartileDuels) {
             delete copy.p25PeekSec;
