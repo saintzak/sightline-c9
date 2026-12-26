@@ -394,7 +394,7 @@ await scene("quickscout", 5800, async () => {
 
 // 5. Shift tab: setups that repeat across two compared stages
 await scene("shift", 7500, async () => {
-  await click(page.getByRole("button", { name: /^Shift/ }));
+  await click(page.getByRole("tab", { name: /^Shift/ }));
   const shiftPanel = page.getByTestId("stage-shift-panel");
   await shiftPanel.waitFor();
   await pause(250);
@@ -411,7 +411,7 @@ await scene("setups", 7200, async () => {
   await page.waitForFunction(
     () => document.querySelector("main")?.getAttribute("data-loaded-series") === "grid:flyquest-red:haven"
   );
-  await click(page.getByRole("button", { name: /^Setups/ }));
+  await click(page.getByRole("tab", { name: /^Setups/ }));
   await pause(250);
   const firstSetup = page.locator('[data-testid="setup-card"]').first();
   await click(firstSetup);
@@ -422,7 +422,7 @@ await scene("setups", 7200, async () => {
 
 // 7. Operator tab: sniper duel anchors & wall-occluded cones
 await scene("operator", 7500, async () => {
-  await click(page.getByRole("button", { name: /^Operator/ }));
+  await click(page.getByRole("tab", { name: /^Operator/ }));
   await pause(250);
   const firstAnchor = page.locator('[data-testid="anchor-card"]').first();
   await click(firstAnchor);
@@ -434,7 +434,7 @@ await scene("operator", 7500, async () => {
 // 8. Crossing Auto-Counter smoke + 2-Smoke Plan + controlled zoom
 await scene("counter", 8500, async () => {
   await setChapter("04", "CROSSING SMOKE & 2-SMOKE PLAN");
-  await click(page.getByRole("button", { name: /^Counter/ }).first());
+  await click(page.getByRole("tab", { name: /^Counter/ }));
   await click(page.getByRole("button", { name: /Auto-Counter Top Op/ }));
   await pause(1200);
   const canvasWrap = page.getByTestId("tactical-canvas-wrap");

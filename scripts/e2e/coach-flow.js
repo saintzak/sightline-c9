@@ -122,7 +122,7 @@ async (page) => {
       await page.waitForTimeout(150);
       await page.screenshot({ path: `${out}/g2-haven-default-1440.png`, fullPage: false });
 
-      await page.getByRole("button", { name: /^Shift/ }).click();
+      await page.getByRole("tab", { name: /^Shift/ }).click();
       const shiftPanel = page.getByTestId("stage-shift-panel");
       await shiftPanel.waitFor();
       const shiftText = (await shiftPanel.textContent()) || "";
@@ -148,7 +148,7 @@ async (page) => {
       await page.waitForFunction(
         () => document.querySelector("main")?.getAttribute("data-loaded-series") === "grid:flyquest-red:haven"
       );
-      await page.getByRole("button", { name: /^Setups/ }).click();
+      await page.getByRole("tab", { name: /^Setups/ }).click();
     } else {
       if (vp.name === "390") {
         await page.getByTestId("quick-scout-chip").filter({ hasText: "G2 · Haven" }).click();
@@ -254,7 +254,7 @@ async (page) => {
     if (vp.name === "1440") {
       await page.emulateMedia({ media: "print" });
       await page.screenshot({ path: `${out}/report-print.png`, fullPage: true });
-      await page.emulateMedia({ media: "screen" });
+      await page.emulateMedia({ media: null });
     }
     await page.getByRole("button", { name: "Close briefing dialog" }).click();
   }

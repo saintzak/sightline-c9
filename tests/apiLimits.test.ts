@@ -79,7 +79,7 @@ describe("request limits", () => {
   });
 
   it("accepts an import whose quotes double in size when escaped", async () => {
-    const line = '{"eventType":"round_meta","mapId":"ascent","roundNumber":1,"side":"attack","economy":"eco","teamCredits":1,"won":true}';
+    const line = '{"eventType":"round_meta","mapId":"ascent","roundNumber":1,"side":"attack","economy":"eco","teamCredits":1,"won":true,"operatorBought":false}';
     const payload = line + " ".repeat(10) + "\n".repeat(510_000 - line.length);
     expect((await postImport(post({ format: "jsonl", payload }))).status).toBe(200);
   });

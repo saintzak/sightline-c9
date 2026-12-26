@@ -14,6 +14,7 @@ import type {
   Vec2,
 } from "@/domain/types";
 import { findNearestCallout } from "@/domain/maps/blueprints";
+import { isStartArea } from "@/domain/maps/siteLetters";
 import { buildVisualWallLoops } from "@/domain/maps/wallLoops";
 import {
   rayCircleIntersection,
@@ -53,6 +54,8 @@ interface TacticalCanvasProps {
   layers: CanvasLayerVisibility;
   toolMode: CanvasToolMode;
   selectedSetup: SignatureSetupCluster | null;
+  /** Spot to ring in the selection colour, such as the setup or area a game plan call names. */
+  highlight?: MapHighlight | null;
   selectedAnchorId: string | null;
   isSnapshot?: boolean;
   exportRef?: MutableRefObject<((meta: MapExportMeta) => string | null) | null>;
@@ -115,9 +118,17 @@ const HEATMAP_LUT = (() => {
   return lut;
 })();
 
+export interface MapHighlight {
+  zone: string;
+  /** Left out when the zone is already marked, for example by a selected Operator diamond. */
+  point?: Vec2;
+}
+
+const HIGHLIGHT_RADIUS = 0.075;
+
 function classifyCalloutKind(name: string, emphasis?: "site" | "lane"): LabelKind {
   if (emphasis === "site") return "site";
-  if (/spawn/i.test(name)) return "spawn";
+  if (isStartArea(name)) return "spawn";
   if (/^mid\b/i.test(name)) return "mid";
   return "lane";
 }
@@ -141,6 +152,7 @@ export function TacticalCanvas({
   layers,
   toolMode,
   selectedSetup,
+  highlight = null,
   selectedAnchorId,
   isSnapshot = false,
   exportRef,
@@ -196,7 +208,7 @@ export function TacticalCanvas({
 
   // Precompute 4x smoothed offscreen bitmap once per heatmap change instead of on every pointer move.
   const heatmapBitmap = useMemo(() => {
-    if (typeof document === "undefined" || heatmap.sampleCount === 0) return null;
+    if (typeof document === "undefined" || !heatmap.values.some((v) => v > 0)) return null;
     const rawCanvas = document.createElement("canvas");
     rawCanvas.width = heatmap.gridSize;
     rawCanvas.height = heatmap.gridSize;
@@ -725,6 +737,21 @@ export function TacticalCanvas({
         }
       }
 
+      // 7b. Selected spot: a ring in the selection colour, wide enough to read as an area
+      if (highlight?.point) {
+        const hx = toPx(highlight.point.x);
+        const hy = toPx(highlight.point.y);
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(hx, hy, toPx(HIGHLIGHT_RADIUS), 0, Math.PI * 2);
+        ctx.fillStyle = "rgba(0, 174, 239, 0.12)";
+        ctx.fill();
+        ctx.strokeStyle = "#00aeef";
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+        ctx.restore();
+      }
+
       // 8. Interactive Counter-Strat Pin Shapes (tags rendered in unified pass)
       if (layers.counterPins) {
         for (const pin of counterPins) {
@@ -795,6 +822,8 @@ export function TacticalCanvas({
       if (layers.blueprint) {
         blueprint.callouts.forEach((callout, idx) => {
           const kind = classifyCalloutKind(callout.name, callout.emphasis);
+          // The ring below carries this name, at a priority that crowded maps cannot drop.
+          if (highlight?.point && callout.name === highlight.zone && kind !== "site") return;
           labelInputs.push({
             id: `callout-${idx}-${callout.name}`,
             text: callout.name,
@@ -810,6 +839,19 @@ export function TacticalCanvas({
             textColor:
               kind === "site" ? "#edf1f7" : kind === "spawn" ? "#d0d6e0" : "#a6b0c0",
           });
+        });
+      }
+
+      const isSiteLabelled = blueprint.callouts.some((c) => c.name === highlight?.zone && c.emphasis === "site");
+      if (highlight?.point && !(layers.blueprint && isSiteLabelled)) {
+        labelInputs.push({
+          id: "highlight",
+          text: highlight.zone,
+          kind: "selected_anchor",
+          x: toPx(highlight.point.x),
+          y: toPx(highlight.point.y),
+          color: "#00aeef",
+          textColor: "#f8fafc",
         });
       }
 
@@ -960,6 +1002,7 @@ export function TacticalCanvas({
     counterSim,
     layers,
     selectedSetup,
+    highlight,
     selectedAnchorId,
     isSnapshot,
     resolvedFonts,
@@ -1106,6 +1149,7 @@ export function TacticalCanvas({
     <div
       ref={containerRef}
       data-testid="tactical-canvas-wrap"
+      data-highlight={highlight?.zone}
       className="relative flex aspect-square max-h-[540px] w-full items-center justify-center overflow-hidden rounded-md border border-[#20242e] bg-[#0b0d12] xl:max-h-[520px]"
     >
       <canvas

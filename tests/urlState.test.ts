@@ -86,4 +86,44 @@ describe("shareable workbench URL state", () => {
     expect(parsed.pins).toHaveLength(1);
     expect(parsed.vsSeriesId).toBe("grid:g2-esports:haven");
   });
+
+  it("round-trips the game plan view, and names our team only when the board shows the opponent", () => {
+    const base = { side: "defense", economy: "all", tab: "utility", pins: [], vsSeriesId: "grid:g2-esports:haven" } as const;
+    const plan = buildShareUrlSearch({
+      ...base,
+      pins: [],
+      seriesId: "grid:cloud9:haven",
+      ourSeriesId: "grid:cloud9:haven",
+      view: "prep",
+    });
+    expect(plan).toBe("p=grid%3Acloud9%3Ahaven&side=defense&vs=grid%3Ag2-esports%3Ahaven&view=prep");
+    expect(parseInitialWorkbenchParams(Object.fromEntries(new URLSearchParams(plan)))).toMatchObject({
+      vsSeriesId: "grid:g2-esports:haven",
+      ourSeriesId: undefined,
+      view: "prep",
+    });
+
+    const board = buildShareUrlSearch({
+      ...base,
+      pins: [],
+      seriesId: "grid:g2-esports:haven",
+      ourSeriesId: "grid:cloud9:haven",
+    });
+    expect(board).toContain("us=grid%3Acloud9%3Ahaven");
+    expect(board).not.toContain("view=");
+  });
+
+  it("writes no view without an opponent and ignores unknown views", () => {
+    const search = buildShareUrlSearch({
+      seriesId: "grid:cloud9:haven",
+      side: "defense",
+      economy: "all",
+      tab: "utility",
+      pins: [],
+      view: "prep",
+    });
+    expect(search).toBe("p=grid%3Acloud9%3Ahaven&side=defense");
+    expect(parseInitialWorkbenchParams({ view: "admin" }).view).toBeUndefined();
+    expect(parseInitialWorkbenchParams({}).view).toBeUndefined();
+  });
 });

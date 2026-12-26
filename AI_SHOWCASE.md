@@ -28,6 +28,8 @@ On real FlyQuest Red Haven data (`A SITE`, `edith`, 15 duels):
 - **Before (Task 5):** Smoke `0.071` units from the anchor, against its edge (`100%` trivial cone), deploy `T+41s` (late), verdict claimed `(smoke + flash + recon)`.
 - **After (Task 6, `630162f`):** Crossing smoke `0.078` units from the anchor, now a rule instead of luck (`99.6%` anchor cone, `24.5%` single-smoke weighted corridors, `45.7%` with `2-Smoke Plan`), deploy **`T+15s` (`1:25`)** ahead of `p25` contact at `T+17.8s`, verdict says **`(smoke only, capped at 94%)`**.
 
+The published files now round clock times to 2 seconds to protect the licensed data, so today's app shows this `p25` as `T+18s`; the deploy time is unchanged.
+
 After Task 6, commit `c605c19` widened the duel bins from 15 to 30 degrees and dropped any bin with fewer than 3 duels, because most 15-degree bins held a single duel. The coverage figures above still hold on the new bins.
 
 ---
@@ -59,7 +61,7 @@ As with Task 5, passing tests were not the end of it. The follow-up commit `994a
 | Rules first | `.junie/guidelines.md` | [`.junie/guidelines.md`](./.junie/guidelines.md) | 5 pure-TS architecture rules and 3-command check read before every delegation |
 | Task 1 (Nov 27) | Junie Lite in WebStorm Air | [screenshot](./docs/screenshots/junie-air-task1.jpg), `tests/sightlineRaycast.test.ts` | `+48` lines of raycast edge tests in 1m 10s |
 | Task 2 (Nov 27) | Junie Lite in WebStorm Air | [screenshot](./docs/screenshots/junie-air-task2.jpg), `tests/gridAdapter.test.ts` | `+40` lines of JSONL validation tests in 44s |
-| Task 3 (Dec 17) | Junie Lite in WebStorm Air | [screenshot](./docs/screenshots/junie-air-task3.jpg), commit `74d0151` | `selfScoutAnchorAdvice` (`+11/-1`) + 6 boundary tests (`+24`) in 1m 56s |
+| Task 3 (Dec 17) | Junie Lite in WebStorm Air | [screenshot](./docs/screenshots/junie-air-task3.jpg), commit `74d0151` | `selfScoutAnchorAdvice` (`+11/-1`) + one boundary test with six assertions (`+24`) in 1m 56s |
 | Task 4 (Dec 25) | Junie Lite in WebStorm Air | [screenshot](./docs/screenshots/junie-air-task4.jpg), commit `57cf394` | Strict 12-map + missing `round_meta` adapter, `opponentAnchorAdvice`, shared `selectTakeawayAnchor` (`+172/-37`) |
 | Task 5 (Dec 25) | Junie Lite in WebStorm Air | [screenshot](./docs/screenshots/junie-air-task5.jpg), commit `57cf394` | Initial `findOptimalSmokePin` (`+321`) and tests (`+139`) |
 | **Task 6 (Dec 25)** | **Junie Lite in WebStorm Air** | [prompt](./docs/screenshots/junie-air-task6-prompt.png), [result](./docs/screenshots/junie-air-task6-result.jpg), commit `630162f` | Fixed `< radius` bug, added `duelAngleBins` crossing mode, `findOptimalSmokePlan`, `p25` timing, and consistent verdict copy (`+258/-42`, `102` tests / `21` files) |
@@ -82,7 +84,7 @@ Earlier sessions are preserved below for audit traceability:
 
 | Area | Primary Tool | Evidence |
 |---|---|---|
-| Raycast & JSONL tests, win-rate advice, strict adapter, initial smoke optimizer, Task 6 crossing-smoke duel-bin optimizer + 2-smoke plan + verdict fix, Task 7 stage holdout backtest | **JetBrains WebStorm 2026.3 Air plugin + Junie Lite** (7 sessions) | `docs/screenshots/junie-air-task1..7*`, commits `74d0151`, `57cf394`, `630162f`, `2b07ca4` |
+| Raycast & JSONL tests, win-rate advice, strict adapter, initial smoke optimizer, Task 6 crossing-smoke duel-bin optimizer + 2-smoke plan + verdict fix, Task 7 stage holdout backtest | **JetBrains WebStorm 2026.3 Air plugin + Junie Lite** (7 tasks) | `docs/screenshots/junie-air-task1..7*`, commits `74d0151`, `57cf394`, `630162f`, `2b07ca4` |
 | Run configs, 4-rule inspection profile, HTTP Client tests (`local`/`prod`) | **JetBrains WebStorm 2026.3** | `.idea/`, `requests/` |
 | GRID replay ingest, aggregate exports (`p25PeekSec`, `duelAngleBins`), 13-map A/B/C verification, Match Prep planner, full-state shareable URLs, UI wiring, 30-degree duel bins, holdout baseline fixes, API limits, import checks, small-group disclosure checks, demo pipeline, adversarial code review | **Claude Code & Antigravity** | `src/data/grid/`, `src/domain/maps/`, `src/domain/engines/matchPrep.ts`, `src/domain/urlState.ts`, `src/components/`, `scripts/`, commits `923e5cd`, `ed9c1fb`, `30f9e5d`, `c605c19`, `994a671`, `750d72c` |
 

@@ -46,7 +46,13 @@ Tinted fills use the role colour at 10 % with a 40 % border (`bg-[#00aeef]/10 bo
 
 - Every rate shown to a coach carries its sample next to it (`k/N rounds`, `N duels`).
 - Under the report thresholds (20 rounds, 5 setup rounds, 10 duels) the value gets an amber
-  "small sample" / "low n" flag; it is never hidden silently.
+  "small sample" / "low n" flag; it is never hidden silently. "Low n" describes the total behind a
+  rate, never a small count: 0 of 92 rounds is a well-supported number.
+- A setup groups abilities that land together. Its round count means "at least one of these", so
+  names are joined with "/" and never with "+".
+- "Operator in hand" is the only name for that rate, because it includes saved Operators.
+- Learned maps say "ATK BARRIERS (AVG)" and "DEF BARRIERS (AVG)": GRID positions start when the
+  round goes live. Only hand-drawn schematics have a spawn label.
 - One name per metric everywhere: "Op Corridors Smoked" (smoke only, duel-weighted) and
   "Combined denial" (smoke + flash + recon on one anchor, capped at 94 %).
 - Times read as the round clock (`1:25`) in the workbench. Reports and game plans may add the `T+15s` offset, but only next to the clock.
@@ -69,14 +75,34 @@ Tinted fills use the role colour at 10 % with a 40 % border (`bg-[#00aeef]/10 bo
 
 - Side (segmented buttons), Economy, Period (tournament stage, shown only when a profile spans
   more than one), Agent and Utility.
-- A control that the current data source cannot honour stays visible but disabled (40 % opacity)
-  with a one-line mono note saying why. In the aggregate build Agent, Utility and clock are
-  disabled; a Period slice covers all economies, so Economy is disabled while a period is set.
+- Agent, Utility and the clock need per-event data. Aggregate profiles have none, so these controls
+  are hidden there. A Period slice covers all economies, so Economy stays visible but disabled (40 %
+  opacity) while a period is set.
+
+## Keyboard and screen readers
+
+- Dialogs use `useModalDialog`: focus moves in, stays in, and returns to the opening button. Escape
+  closes, and the page behind does not scroll. A click on the backdrop closes the report but not the
+  import dialog, where it would lose pasted text. Layer shortcuts look for `[role=dialog]`, so keep it.
+- Both tab sets use `tabs.ts`: one Tab stop, arrow keys, Home and End.
+- Toggles, chips and cards set `aria-pressed`. "Link copied" is announced, and shown in words on phones.
+- "Block the line" and "Smoke the position" steer Auto-Counter and the 2-Smoke Plan alike.
+
+## Links
+
+- `p`, `side`, `eco`, `event`, `tab` and `pins` describe the board. `vs` names the opponent and stays in
+  the address while a matchup is set. `us` names our team, only when the board shows the opponent.
+  `view=prep` opens the game plan and needs a valid `vs`; otherwise the board opens with a notice.
+- A matchup is separate from the profile on screen. Picking another team from the selector or Quick
+  Scout ends it; looking at a call on the map does not.
+- The selection colour marks one spot at a time: the selected setup, or the place a game plan call names.
 
 ## Report and print
 
 - The scouting report is a modal over the workbench and prints alone (`print-report`; page
   chrome has `no-print`). On paper it switches to dark text on white with light grey rules.
+- A printed game plan stands alone: both sources, match dates, the day it was made, the product name
+  and the site address. It fits one A4 page.
 - Plain text, no emoji; Markdown export mirrors the modal content.
 
 ## Motion

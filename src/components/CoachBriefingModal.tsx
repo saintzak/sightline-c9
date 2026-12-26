@@ -10,11 +10,17 @@ import {
   Printer,
   X,
 } from "@phosphor-icons/react";
+import { handleTabKeys, tabPanelProps, tabProps } from "@/components/tabs";
+import { useModalDialog } from "@/components/useModalDialog";
+import { SITE_HOST, SITE_NAME } from "@/domain/site";
 import type { CoachBriefingReport } from "@/domain/types";
 import type { SeriesCatalogEntry } from "@/domain/seriesSources";
 import type { MatchPrepCall, MatchPrepGamePlan } from "@/domain/engines/matchPrep";
 
-type ModalTab = "single" | "matchprep";
+/** Takes the focus after closing when no control opened the dialog, for example after a plan link. */
+export const BRIEFING_BUTTON_ID = "coach-briefing-btn";
+
+export type BriefingMode = "single" | "matchprep";
 
 interface CoachBriefingModalProps {
   report: CoachBriefingReport;
@@ -23,7 +29,8 @@ interface CoachBriefingModalProps {
   matchPrepPlan: MatchPrepGamePlan | null;
   isLoadingOpponent: boolean;
   opponentError: string | null;
-  initialMode?: ModalTab;
+  mode: BriefingMode;
+  onChangeMode: (mode: BriefingMode) => void;
   onSelectOpponent: (seriesId: string) => void;
   onRetryOpponent: () => void;
   onShowCallOnMap?: (call: MatchPrepCall) => void;
@@ -78,16 +85,17 @@ export function CoachBriefingModal({
   matchPrepPlan,
   isLoadingOpponent,
   opponentError,
-  initialMode = "single",
+  mode: requestedMode,
+  onChangeMode,
   onSelectOpponent,
   onRetryOpponent,
   onShowCallOnMap,
   onSaveMapPng,
   onClose,
 }: CoachBriefingModalProps) {
-  const [mode, setMode] = useState<ModalTab>(
-    initialMode === "matchprep" && matchupCandidates.length > 0 ? "matchprep" : "single"
-  );
+  const mode: BriefingMode =
+    requestedMode === "matchprep" && matchupCandidates.length > 0 ? "matchprep" : "single";
+  const dialogRef = useModalDialog(onClose, BRIEFING_BUTTON_ID);
   const [copied, setCopied] = useState<"none" | "md" | "discord" | "blocked">("none");
   // Without a plan, copy and download would hand over the single-team report under a Match prep heading.
   const isPlanMissing = mode === "matchprep" && !matchPrepPlan;
@@ -125,10 +133,15 @@ export function CoachBriefingModal({
 
   return (
     <div
+      ref={dialogRef}
       role="dialog"
       aria-modal="true"
       aria-label="Scouting report"
-      className="print-report fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
+      tabIndex={-1}
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+      className="print-report outline-none fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
     >
       <div className="flex max-h-[88dvh] w-full max-w-4xl flex-col overflow-hidden rounded-lg border border-[#2d3342] bg-[#111318] shadow-2xl">
         <div className="no-print relative border-b border-[#20242e] px-5 py-3 pr-14">
@@ -139,10 +152,16 @@ export function CoachBriefingModal({
               </h2>
               <p className="text-[11px] text-[#9aa3b2]">Every call shows its sample size</p>
             </div>
-            <div className="flex rounded border border-[#20242e] bg-[#0c0e13] p-0.5 text-xs">
+            <div
+              role="tablist"
+              aria-label="Report type"
+              onKeyDown={handleTabKeys}
+              className="flex rounded border border-[#20242e] bg-[#0c0e13] p-0.5 text-xs"
+            >
               <button
+                {...tabProps("briefing", "single", mode === "single")}
                 type="button"
-                onClick={() => setMode("single")}
+                onClick={() => onChangeMode("single")}
                 className={`rounded px-2.5 py-1 font-medium transition ${
                   mode === "single"
                     ? "bg-[#181b22] text-[#00aeef]"
@@ -152,11 +171,12 @@ export function CoachBriefingModal({
                 Team report
               </button>
               <button
+                {...tabProps("briefing", "matchprep", mode === "matchprep")}
                 type="button"
                 data-testid="tab-match-prep"
                 disabled={matchupCandidates.length === 0}
                 title={matchupCandidates.length === 0 ? "No other team on this map to prepare against" : undefined}
-                onClick={() => setMode("matchprep")}
+                onClick={() => onChangeMode("matchprep")}
                 className={`rounded px-2.5 py-1 font-medium transition disabled:cursor-not-allowed disabled:opacity-40 ${
                   mode === "matchprep"
                     ? "bg-[#181b22] text-[#00aeef]"
@@ -177,7 +197,12 @@ export function CoachBriefingModal({
           </button>
         </div>
 
-        <div className="flex-1 space-y-5 overflow-y-auto p-5">
+        {/* A Tab stop of its own, so the arrow keys can scroll a report without any control in it. */}
+        <div
+          {...tabPanelProps("briefing", mode)}
+          tabIndex={0}
+          className="flex-1 space-y-5 overflow-y-auto p-5 focus-visible:-outline-offset-2"
+        >
           {mode === "single" ? (
             <>
               <div className="rounded-md border border-[#20242e] bg-[#0c0e13] p-4">
@@ -253,6 +278,11 @@ export function CoachBriefingModal({
                       ? "Loading opponent telemetry..."
                       : matchPrepPlan?.sampleSummary ?? "No plan yet."}
                   </p>
+                  {matchPrepPlan && (
+                    <p data-testid="plan-source" className="mt-1 text-[11px] leading-relaxed text-[#9aa3b2]">
+                      Source: {matchPrepPlan.sourceSummary}. Generated {matchPrepPlan.generatedAt.slice(0, 10)}.
+                    </p>
+                  )}
                 </div>
                 <div className="no-print flex items-center gap-2">
                   <label htmlFor="matchprep-opponent" className="text-[11px] font-medium text-[#9aa3b2]">
@@ -319,6 +349,9 @@ export function CoachBriefingModal({
               )}
             </div>
           )}
+          <p className="hidden border-t border-[#20242e] pt-3 text-[11px] print:block">
+            Made with {SITE_NAME}, {SITE_HOST}
+          </p>
         </div>
 
         <div className="no-print flex flex-wrap items-center justify-end gap-2 border-t border-[#20242e] bg-[#0c0e13] px-5 py-3">

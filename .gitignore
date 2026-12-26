@@ -24,7 +24,8 @@ _local_submit/
 .idea/shelf/
 .idea/caches/
 .idea/dataSources.local.xml
-.idea/httpRequests/http-client.private.env.json
+.idea/httpRequests/
+http-client.private.env.json
 .idea/dictionaries/
 
 # OS & logs
@@ -52,5 +53,6 @@ docs/hackathon/
 .agentkit/
 .agents/
 .claude/
+.nimbalyst/
 nimbalyst-local/
 plans/

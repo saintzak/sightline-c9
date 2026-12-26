@@ -1,0 +1,1 @@
+A Sightline board: a team's Operator positions on a learned map, with a smoke placed across the sightline.

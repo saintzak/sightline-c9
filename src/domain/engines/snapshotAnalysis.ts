@@ -12,7 +12,7 @@ import {
   type LoadedSeries,
 } from "@/domain/seriesSources";
 import { computeKdeHeatmap } from "@/domain/engines/kdeHeatmap";
-import { buildOperatorProfile } from "@/domain/engines/operatorProfiler";
+import { buildOperatorProfile, findBuyTrigger } from "@/domain/engines/operatorProfiler";
 import { formatSetupLabels } from "@/domain/engines/setupCluster";
 import { computeSightlineOcclusion } from "@/domain/engines/sightlineRaycast";
 import { runScoutAnalysis } from "@/domain/engines/scoutPipeline";
@@ -84,6 +84,7 @@ export function analyzeSnapshot(
     signatureSetups: formatSetupLabels(snap.signatureSetups),
     operatorProfile: {
       ...snap.operatorProfile,
+      ...findBuyTrigger(snap.operatorProfile.economyCurve),
       anchors: snap.operatorProfile.anchors.map((a) => ({
         ...a,
         sightline: computeSightlineOcclusion(a.anchor, a.aimAngleDeg, a.fovDeg, blueprint.wallSegments, counterPins),

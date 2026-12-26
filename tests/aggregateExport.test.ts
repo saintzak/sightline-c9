@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   AGGREGATE_THRESHOLDS,
+  CLOCK_STEP_SEC,
   buildAggregateProfile,
   decodeHeatmapValues,
   encodeHeatmapValues,
@@ -13,6 +14,7 @@ import { analyzeSnapshot } from "@/domain/engines/snapshotAnalysis";
 import { runScoutAnalysis, DEFAULT_SCOUT_FILTER } from "@/domain/engines/scoutPipeline";
 import { CURATED_SERIES_LIST } from "@/data/datasets/tournamentTelemetry";
 import { getMapBlueprint } from "@/domain/maps/blueprints";
+import { HEATMAP_STEPS, coarsenDensity } from "@/domain/seriesSources";
 import type { SeriesCatalogEntry } from "@/data/seriesRepository";
 import type { SeriesTelemetry } from "@/domain/types";
 
@@ -60,7 +62,7 @@ function collectKeys(value: unknown, keys = new Set<string>()): Set<string> {
   return keys;
 }
 
-describe("aggregate export (non-reconstructable snapshots)", () => {
+describe("aggregate export (result snapshots)", () => {
   const profile = buildAggregateProfile(series, blueprint, entry);
 
   it("skips profiles below the minimum round count", () => {
@@ -126,18 +128,32 @@ describe("aggregate export (non-reconstructable snapshots)", () => {
     expect(all.heatmap.encodedValues).toBe("");
   });
 
-  it("round-trips the density grid within one quantization step", () => {
+  it("round-trips the density grid within half a published step", () => {
     const values = [0, 0.1, 0.25, 0.5, 0.73, 1];
     const decoded = decodeHeatmapValues(encodeHeatmapValues(values), values.length);
-    decoded.forEach((v, i) => expect(Math.abs(v - values[i]!)).toBeLessThanOrEqual(0.5 / 255 + 1e-9));
+    decoded.forEach((v, i) => expect(Math.abs(v - values[i]!)).toBeLessThanOrEqual(0.5 / HEATMAP_STEPS + 1e-9));
     expect(decodeHeatmapValues("", 4)).toEqual([0, 0, 0, 0]);
     expect(decodeHeatmapValues("AA==", 4)).toEqual([0, 0, 0, 0]);
   });
 
-  it("uses the full byte range for a dense slice", () => {
+  it("uses all 16 levels for a dense slice and does not publish the peak height", () => {
     const grid = profile!.snapshots[snapshotKey("all", "all")]!.heatmap;
-    expect(grid.maxDensity).toBeGreaterThan(2);
-    expect(Math.max(...Buffer.from(grid.encodedValues, "base64"))).toBe(255);
+    expect(grid).not.toHaveProperty("maxDensity");
+    expect(Math.max(...Buffer.from(grid.encodedValues, "base64"))).toBe(HEATMAP_STEPS);
+    for (const spot of grid.hotspots) expect(coarsenDensity(spot.intensity)).toBeCloseTo(spot.intensity, 2);
+  });
+
+  it("publishes cells where fewer than 3 casts overlap as empty", () => {
+    expect([...Buffer.from(encodeHeatmapValues([0.05, 0.29, 0.31, 1], 0.3), "base64")]).toEqual([0, 0, 5, HEATMAP_STEPS]);
+  });
+
+  it("rounds every published clock time", () => {
+    const times = Object.values(profile!.snapshots).flatMap((snap) => [
+      ...(snap?.signatureSetups ?? []).map((s) => s.medianTimestampSec),
+      ...(snap?.operatorProfile.anchors ?? []).flatMap((a) => [a.medianPeekSec, a.p25PeekSec, a.p75PeekSec]),
+    ]).filter((t): t is number => typeof t === "number");
+    expect(times.length).toBeGreaterThan(0);
+    for (const t of times) expect(t % CLOCK_STEP_SEC).toBe(0);
   });
 });
 
@@ -178,7 +194,9 @@ describe("analyzeSnapshot", () => {
     expect(snap.heatmap.sampleCount).toBe(full.heatmap.sampleCount);
     expect(snap.heatmap.values).toHaveLength(full.heatmap.values.length);
     const maxErr = Math.max(...snap.heatmap.values.map((v, i) => Math.abs(v - full.heatmap.values[i]!)));
-    expect(maxErr).toBeLessThanOrEqual(full.heatmap.maxDensity / 255 + 1e-9);
+    // Half a step of rounding, or an emptied cell where fewer than 3 casts overlap.
+    const emptied = AGGREGATE_THRESHOLDS.minHeatmapOverlap / full.heatmap.maxDensity!;
+    expect(maxErr).toBeLessThanOrEqual(Math.max(0.5 / HEATMAP_STEPS, emptied) + 1e-9);
     expect(snap.signatureSetups.map((s) => s.label)).toEqual(
       full.signatureSetups.filter((s) => s.roundCount >= AGGREGATE_THRESHOLDS.minSetupRounds).map((s) => s.label)
     );
