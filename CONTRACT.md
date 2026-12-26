@@ -75,7 +75,7 @@ TacticalMapBlueprint built from occupancy cells with at least 3 position samples
 | POST | /api/scout | ScoutRequestSchema | ScoutAnalysisResult | 400, 404 `{ error }`; 400 with `events` when the profile has no stage named `event` (all three analysis routes). Snapshot profiles honour `side`, `economy` and `event` (an `event` other than `all` combined with an economy other than `all` returns a suppressed result); `phase`, `agent`, `utilityCategory`, `maxClockSec` are ignored and the response sets `snapshot: true` |
 | POST | /api/counter-sim | CounterSimRequestSchema | CounterSimResult | 400, 404 `{ error }` |
 | GET | /api/grid/import | none | `{ catalog }` | 500 `{ error }` |
-| POST | /api/grid/import | `{ format: "jsonl" or "series_state", payload }` | `{ parsedLines, series }` | 400 `{ error, details, truncated? }` with at most 50 details |
+| POST | /api/grid/import | `{ format: "jsonl" or "series_state", payload }` | `{ parsedLines, series, blueprint }` | 400 `{ error, details, truncated? }` with at most 50 details; 413 `{ error }` when the body or payload is too large |
 | POST | /api/briefing | BriefingRequestSchema (same body) | CoachBriefingReport (includes `keyTakeaways` & cross-stage `stageShift` context) | 400, 404 `{ error }` |
 
 Precedence when the same `seriesId` exists in several sources: grid, then aggregate, then simulated.

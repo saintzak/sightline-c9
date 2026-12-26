@@ -35,6 +35,8 @@ import {
   resolveFeaturedProfiles,
   type FeaturedProfilePreset,
 } from "@/domain/featuredProfiles";
+import { describeBoardMeta } from "@/domain/boardMeta";
+import { FOOTER_LINKS, RIOT_NOTICE, SITE_TAGLINE } from "@/domain/site";
 import { findNearestCallout, getMapBlueprint } from "@/domain/maps/blueprints";
 import { DEFAULT_SCOUT_FILTER } from "@/domain/engines/scoutPipeline";
 import { findAutoCounterPin, findAutoCounterPlan } from "@/domain/engines/autoCounter";
@@ -358,6 +360,15 @@ export function SightlineWorkbench({
     window.history.replaceState(null, "", `?${shareQuery}`);
   }, [shareQuery, shownSeriesId, isImported]);
 
+  // The server names the board a link opens; keep the tab title right after the coach changes it.
+  useEffect(() => {
+    document.title = describeBoardMeta(catalog, {
+      shownId: shownSeriesId,
+      matchup: linkedMatchup,
+      side: filter.side,
+    }).title;
+  }, [catalog, shownSeriesId, linkedMatchup, filter.side]);
+
   const matchPrepPlan = useMemo(() => {
     const ourBundle = bundles[ourSeriesId];
     const oppBundle = effectiveOpponentId ? bundles[effectiveOpponentId] : undefined;
@@ -664,11 +675,15 @@ export function SightlineWorkbench({
                   VAL / GC
                 </span>
               </div>
-              <p className="hidden text-[11px] text-[#9aa3b2] sm:block">
-                VALORANT Scouting
+              <p className="hidden text-[11px] leading-tight text-[#9aa3b2] sm:block lg:w-48 xl:w-auto">
+                {SITE_TAGLINE}
               </p>
             </div>
           </div>
+
+          <p className="-mt-1 w-full text-[11px] leading-tight text-[#9aa3b2] min-[440px]:order-1 sm:hidden">
+            {SITE_TAGLINE}
+          </p>
 
           {/* Series Selector */}
           <div className="order-last flex w-full min-w-0 flex-wrap items-center justify-center gap-x-2 gap-y-1 lg:order-none lg:w-auto lg:flex-1 lg:flex-nowrap lg:px-2">
@@ -909,7 +924,7 @@ export function SightlineWorkbench({
                 className="w-full appearance-none rounded border border-[#20242e] bg-[#0c0e13] py-1.5 pl-2.5 pr-7 text-xs text-[#edf1f7] focus:border-[#00aeef] focus:outline-none disabled:cursor-not-allowed disabled:opacity-40"
               >
                 <option value="all">All Economies</option>
-                <option value="full_buy">Full Buy (19.5k+)</option>
+                <option value="full_buy">Full Buy (19k+)</option>
                 <option value="force">Force / Half Buy</option>
                 <option value="eco">Eco / Save</option>
                 <option value="pistol">Pistol Rounds</option>
@@ -1424,14 +1439,23 @@ export function SightlineWorkbench({
 
       {/* Compliance & Engineering Footer */}
       <footer className="no-print border-t border-[#20242e] bg-[#0a0b0e] px-4 py-3 text-[11px] text-[#828b9c]">
-        <div className="mx-auto flex max-w-[1600px] flex-col justify-between gap-2 sm:flex-row sm:items-center">
-          <div>
-            Sightline · MIT License
+        <div className="mx-auto max-w-[1600px] space-y-2">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+            <span>Sightline · MIT License</span>
+            {FOOTER_LINKS.map((link) => (
+              <a
+                key={link.href}
+                href={link.href}
+                target="_blank"
+                rel="noreferrer"
+                className="py-1 text-[#d0d6e0] underline decoration-[#2d3342] underline-offset-4 transition hover:text-[#edf1f7] hover:decoration-[#00aeef]"
+              >
+                {link.label}
+              </a>
+            ))}
           </div>
-          <div>
-            Not endorsed by Riot Games. Learned map contours from GRID
-            positions, never Riot artwork.
-          </div>
+          <p data-testid="riot-notice">{RIOT_NOTICE}</p>
+          <p>Map contours are learned from GRID positions, never Riot artwork.</p>
         </div>
       </footer>
 

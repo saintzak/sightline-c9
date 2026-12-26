@@ -75,9 +75,9 @@ Tinted fills use the role colour at 10 % with a 40 % border (`bg-[#00aeef]/10 bo
 
 - Side (segmented buttons), Economy, Period (tournament stage, shown only when a profile spans
   more than one), Agent and Utility.
-- A control that the current data source cannot honour stays visible but disabled (40 % opacity)
-  with a one-line mono note saying why. In the aggregate build Agent, Utility and clock are
-  disabled; a Period slice covers all economies, so Economy is disabled while a period is set.
+- Agent, Utility and the clock need per-event data. Aggregate profiles have none, so these controls
+  are hidden there. A Period slice covers all economies, so Economy stays visible but disabled (40 %
+  opacity) while a period is set.
 
 ## Links
 
