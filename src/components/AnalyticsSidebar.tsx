@@ -26,7 +26,8 @@ import {
   selectTakeawayAnchor,
 } from "@/domain/engines/counterStrat";
 import { isSmokeOnPosition } from "@/domain/engines/autoCounter";
-import { describeHoldoutComparison } from "@/domain/engines/counterBacktest";
+import { describeHoldoutComparison, describeHoldoutTiming } from "@/domain/engines/counterBacktest";
+import { MAX_LABEL_ABILITIES } from "@/domain/engines/setupCluster";
 import { casterPinnedAbilitiesIn } from "@/domain/abilityLanding";
 
 export type SidebarTab = "utility" | "operator" | "counter" | "shift";
@@ -172,6 +173,8 @@ export function AnalyticsSidebar({
     holdoutBacktest?.status === "evaluated"
       ? describeHoldoutComparison(holdoutBacktest)
       : null;
+  const holdoutTiming =
+    holdoutBacktest?.status === "evaluated" ? describeHoldoutTiming(holdoutBacktest) : null;
   const hasCasterPinnedSetups =
     isRealData &&
     signatureSetups.some((setup) => casterPinnedAbilitiesIn(setup.abilities).length > 0);
@@ -258,7 +261,7 @@ export function AnalyticsSidebar({
             <div className="flex items-center justify-between">
               <h2
                 className="text-xs font-semibold uppercase tracking-wider text-[#9aa3b2]"
-                title="Repeated multi-ability combinations grouped via spatio-temporal DBSCAN clustering"
+                title="Abilities that land close together at about the same time, grouped with spatio-temporal DBSCAN clustering. A round counts when at least one of them was used."
               >
                 Repeated Setups
               </h2>
@@ -277,7 +280,7 @@ export function AnalyticsSidebar({
               <div className="space-y-2.5">
                 {signatureSetups.map((setup) => {
                   const isSelected = selectedSetupId === setup.id;
-                  const labelIsShortened = /\+\d+$/.test(setup.label.replace(/ \([^)]*\)$/, ""));
+                  const labelIsShortened = setup.abilities.length > MAX_LABEL_ABILITIES;
                   return (
                     <button
                       key={setup.id}
@@ -303,6 +306,7 @@ export function AnalyticsSidebar({
                         className="mt-1 text-[11px] text-[#9aa3b2]"
                         title={`Median cast ${setup.medianTimestampSec}s into the round`}
                       >
+                        {setup.abilities.length > 1 ? "at least one of these in " : ""}
                         {setup.roundCount} of {analysis.matchedRounds} rounds · around{" "}
                         {formatRoundClock(setup.medianTimestampSec)} · {setup.winRatePct}%{" "}
                         {isSelfScout ? "team" : "opponent"} wins
@@ -752,7 +756,7 @@ export function AnalyticsSidebar({
 
                   <p className="text-xs text-[#d0d6e0]">
                     {windowOverlap !== null
-                      ? `Estimated ${Math.round(windowOverlap * 100)}% of peeks (${windowAnchor.duelCount} duels) fall inside the ${SMOKE_DURATION_SEC}s smoke.`
+                      ? `Timing only: an estimated ${Math.round(windowOverlap * 100)}% of peeks (${windowAnchor.duelCount} duels) come while the ${SMOKE_DURATION_SEC}s smoke is up.`
                       : `Too few duels (${windowAnchor.duelCount}) to estimate how many peeks the smoke covers.`}
                   </p>
 
@@ -876,9 +880,7 @@ export function AnalyticsSidebar({
                     {holdoutBacktest.trainDuels} duels), tested on{" "}
                     {shortEventName(holdoutBacktest.holdoutEvent)} (
                     {holdoutBacktest.holdoutDuels} duels).
-                    {holdoutBacktest.holdoutWindowMatchPct !== null
-                      ? ` ${holdoutBacktest.holdoutWindowMatchPct}% of peeks fell inside the smoke.`
-                      : ""}
+                    {holdoutTiming ? ` ${holdoutTiming}` : ""}
                     {holdoutBacktest.skippedLaterEvents &&
                     holdoutBacktest.skippedLaterEvents.length > 0
                       ? ` Skipped, under 5 published duels: ${holdoutBacktest.skippedLaterEvents
@@ -1026,7 +1028,7 @@ export function AnalyticsSidebar({
                   </h3>
                   {stageShift.persistentSetups.length === 0 ? (
                     <p className="rounded border border-[#20242e] bg-[#0c0e13] p-2.5 text-xs text-[#9aa3b2]">
-                      No identical utility setup met the cluster matching criteria across both stages.
+                      No utility setup matched across both stages.
                     </p>
                   ) : (
                     stageShift.persistentSetups.slice(0, 4).map((item, idx) => {
@@ -1034,12 +1036,22 @@ export function AnalyticsSidebar({
                       const arrow = deltaPp > 0 ? "+" : "";
                       return (
                         <div
-                          key={`${item.toLabel}-${idx}`}
+                          key={`${item.label}-${idx}`}
                           className="rounded border border-[#20242e] bg-[#0c0e13] p-2.5 text-xs"
                         >
                           <div className="flex items-center justify-between gap-2">
-                            <span className="font-semibold text-[#edf1f7]">{item.toLabel}</span>
+                            <span className="font-semibold text-[#edf1f7]">{item.label}</span>
                           </div>
+                          {[
+                            { event: stageShift.fromEvent, extra: item.fromOnlyAbilities },
+                            { event: stageShift.toEvent, extra: item.toOnlyAbilities },
+                          ].map(({ event, extra }) =>
+                            extra.length > 0 ? (
+                              <p key={event} className="mt-0.5 text-[11px] text-[#9aa3b2]">
+                                The {event} count also includes {extra.join(", ")}.
+                              </p>
+                            ) : null
+                          )}
                           <div className="mt-1 flex flex-wrap items-center justify-between gap-2 font-mono text-[11px] text-[#9aa3b2]">
                             <span>
                               {item.fromRoundCount}/{stageShift.fromRounds} rds →{" "}
@@ -1068,7 +1080,7 @@ export function AnalyticsSidebar({
                     <tbody className="divide-y divide-[#1c202a]">
                       {[
                         { label: "Win Rate", data: stageShift.winRate, unit: " rds" },
-                        { label: "Op in Hand", data: stageShift.opBuyRate, unit: " rds" },
+                        { label: "Op in hand", data: stageShift.opBuyRate, unit: " rds" },
                         { label: "Op Win %", data: stageShift.opFirstKillRate, unit: " duels" },
                       ].map((row) => (
                         <tr key={row.label}>
@@ -1095,7 +1107,8 @@ export function AnalyticsSidebar({
                   </table>
                 </div>
                 <p className="text-[11px] text-[#828b9c]">
-                  Rounds cluster by map, so treat borderline stage deltas as directional.
+                  Stage numbers cover all economies. Rounds cluster by map, so treat borderline stage
+                  deltas as directional.
                 </p>
 
                 {/* New vs Below-Threshold Setups */}

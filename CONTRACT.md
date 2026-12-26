@@ -65,7 +65,7 @@ The exporter withholds the set of extra slices that costs the fewest rounds, nev
 Still possible: small counts and results by subtraction, for example that one more duel was won in a zone on attack, together with its time to within 2 seconds. Not covered: combining two teams' profiles from the same match, or combining the files with match data from elsewhere.
 
 ### Learned maps `src/data/aggregates/maps/<mapId>.json`
-TacticalMapBlueprint built from occupancy cells with at least 3 position samples across all ingested games (morphological closing applied). It is a coarse floor plan, not a position record.
+TacticalMapBlueprint built from occupancy cells with at least 3 position samples across all ingested games (morphological closing applied). It is a coarse floor plan, not a position record. The files keep the callout names `ATK SPAWN` and `DEF SPAWN`; on load `siteLetters.ts` renames them to `ATK BARRIERS (AVG)` and `DEF BARRIERS (AVG)`, because the position is the average when the round goes live.
 
 ## Interface
 | Method / command | Path / name | Input | Output | Errors |

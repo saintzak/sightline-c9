@@ -295,6 +295,7 @@ export function SightlineWorkbench({
       mapName: blueprint.name,
       scope: describeScope(filter, analysis),
       event: filter.event,
+      economy: filter.economy,
       focus: shownBundle.entry.focus,
       stageShift,
     });
@@ -328,8 +329,8 @@ export function SightlineWorkbench({
       typeof window !== "undefined" && !isImported
         ? `${window.location.origin}${window.location.pathname}?${shareQuery}`
         : undefined;
-    return buildMatchPrepPlan(shownBundle, oppBundle, counterPins, shareUrl);
-  }, [shownBundle, effectiveOpponentId, bundles, counterPins, shareQuery, isImported]);
+    return buildMatchPrepPlan(shownBundle, oppBundle, shareUrl);
+  }, [shownBundle, effectiveOpponentId, bundles, shareQuery, isImported]);
 
   // Round timeline animation loop
   useEffect(() => {

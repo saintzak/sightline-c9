@@ -46,7 +46,13 @@ Tinted fills use the role colour at 10 % with a 40 % border (`bg-[#00aeef]/10 bo
 
 - Every rate shown to a coach carries its sample next to it (`k/N rounds`, `N duels`).
 - Under the report thresholds (20 rounds, 5 setup rounds, 10 duels) the value gets an amber
-  "small sample" / "low n" flag; it is never hidden silently.
+  "small sample" / "low n" flag; it is never hidden silently. "Low n" describes the total behind a
+  rate, never a small count: 0 of 92 rounds is a well-supported number.
+- A setup groups abilities that land together. Its round count means "at least one of these", so
+  names are joined with "/" and never with "+".
+- "Operator in hand" is the only name for that rate, because it includes saved Operators.
+- Learned maps say "ATK BARRIERS (AVG)" and "DEF BARRIERS (AVG)": GRID positions start when the
+  round goes live. Only hand-drawn schematics have a spawn label.
 - One name per metric everywhere: "Op Corridors Smoked" (smoke only, duel-weighted) and
   "Combined denial" (smoke + flash + recon on one anchor, capped at 94 %).
 - Times read as the round clock (`1:25`) in the workbench. Reports and game plans may add the `T+15s` offset, but only next to the clock.

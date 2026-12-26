@@ -14,6 +14,7 @@ import type {
   Vec2,
 } from "@/domain/types";
 import { findNearestCallout } from "@/domain/maps/blueprints";
+import { isStartArea } from "@/domain/maps/siteLetters";
 import { buildVisualWallLoops } from "@/domain/maps/wallLoops";
 import {
   rayCircleIntersection,
@@ -117,7 +118,7 @@ const HEATMAP_LUT = (() => {
 
 function classifyCalloutKind(name: string, emphasis?: "site" | "lane"): LabelKind {
   if (emphasis === "site") return "site";
-  if (/spawn/i.test(name)) return "spawn";
+  if (isStartArea(name)) return "spawn";
   if (/^mid\b/i.test(name)) return "mid";
   return "lane";
 }

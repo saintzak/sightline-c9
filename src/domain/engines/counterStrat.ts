@@ -19,6 +19,8 @@ import {
   raySegmentIntersection,
 } from "@/domain/engines/sightlineRaycast";
 import { casterPinnedAbilitiesIn } from "@/domain/abilityLanding";
+import { describeOperatorEconomy, summarizeOperatorEconomy } from "@/domain/engines/operatorProfiler";
+import { describeStageCount, setupUsePhrase } from "@/domain/engines/setupCluster";
 
 export const SMOKE_DURATION_SEC = 18;
 
@@ -205,6 +207,21 @@ function evaluateReconCoverage(
   return Number(maxCoverage.toFixed(1));
 }
 
+function earliestCoveringSmokeSec(
+  anchor: OperatorAnchorProfile,
+  walls: WallSegment[],
+  smokePins: CounterPin[]
+): number | null {
+  const covering =
+    smokePins.length === 1
+      ? smokePins
+      : smokePins.filter(
+          (pin) =>
+            computeSightlineOcclusion(anchor.anchor, anchor.aimAngleDeg, anchor.fovDeg, walls, [pin]).occludedPct > 0
+        );
+  return covering.length > 0 ? Math.min(...covering.map((pin) => pin.deployTimeSec)) : null;
+}
+
 export function simulateCounterStrats(
   anchors: OperatorAnchorProfile[],
   walls: WallSegment[],
@@ -275,7 +292,11 @@ export function simulateCounterStrats(
       typeof peekTargetSec === "number" && Number.isFinite(peekTargetSec)
         ? Math.max(2, Math.round(peekTargetSec) - 3)
         : null;
-    const windowDeploySec = duelRays.earliestHitDeploySec ?? recommendedDeploySec;
+    // The window share always belongs to the smoke on the board, or to the advice when none covers this hold.
+    const windowDeploySec =
+      duelRays.earliestHitDeploySec ??
+      (smokeOccludedPct > 0 ? earliestCoveringSmokeSec(anchor, walls, smokePins) : null) ??
+      recommendedDeploySec;
     const smokeWindowFraction =
       windowDeploySec !== null
         ? estimateSmokeWindowFraction(
@@ -323,6 +344,7 @@ export function simulateCounterStrats(
       duelsDenied,
       duelRaysHit: duelRays.hit,
       duelRaysTotal: duelRays.total,
+      windowDeploySec,
       smokeWindowFraction,
       smokeDurationSec: SMOKE_DURATION_SEC,
       estimatedWindowDuels,
@@ -379,12 +401,15 @@ export function simulateCounterStrats(
       ? `cuts ${topImpact.duelRaysHit}/${topImpact.duelRaysTotal} mapped duel lines (30-deg bins, n>=3)`
       : "corridor coverage only (no 30-deg duel line with n>=3)";
   const windowNote =
-    topImpact && topImpact.smokeWindowFraction !== null
-      ? ` (~${Math.round(topImpact.smokeWindowFraction * 100)}% of duels in ${SMOKE_DURATION_SEC}s smoke window)`
+    topImpact &&
+    topImpact.smokeOccludedPct > 0 &&
+    topImpact.smokeWindowFraction !== null &&
+    topImpact.windowDeploySec !== null
+      ? ` A smoke at T+${topImpact.windowDeploySec}s (clock ${formatRoundClock(topImpact.windowDeploySec)}) is up for ~${Math.round(topImpact.smokeWindowFraction * 100)}% of these duels (${SMOKE_DURATION_SEC}s window).`
       : "";
   const deployNote =
     topImpact && topImpact.recommendedDeploySec !== null
-      ? ` Deploy counter-utility by T+${topImpact.recommendedDeploySec}s (clock ${formatRoundClock(topImpact.recommendedDeploySec)}) before ${peekBasis}${windowNote}.`
+      ? ` Deploy counter-utility by T+${topImpact.recommendedDeploySec}s (clock ${formatRoundClock(topImpact.recommendedDeploySec)}) before ${peekBasis}.${windowNote}`
       : "";
   const tacticalVerdict =
     topImpact && topImpact.combinedMitigationPct >= 25
@@ -452,6 +477,8 @@ export interface BriefingContext {
   scope: string;
   /** Period filter in force; when set it replaces the profile's full list of stages in the report. */
   event: string;
+  /** Economy filter in force. Stage comparisons always cover all economies, so a report on one tier says so. */
+  economy?: EconomyTier | "all";
   /** Team role in catalog ("cloud9" switches copy to self-scout framing). */
   focus?: "cloud9" | "opponent" | "demo";
   /** Optional cross-stage comparison computed by periodDrift.ts. */
@@ -477,11 +504,18 @@ function anchorKills(anchor: OperatorAnchorProfile): number {
   );
 }
 
+/** One reading of an Operator hold, shared by every report so two sections cannot give opposite advice. */
+export function holdStance(winPct: number): "challenge" | "contest" | "deny" {
+  if (winPct <= 35) return "challenge";
+  return winPct >= 55 ? "deny" : "contest";
+}
+
 export function selfScoutAnchorAdvice(player: string, kills: number, duelCount: number, winPct: number): string {
-  if (winPct <= 35) {
+  const stance = holdStance(winPct);
+  if (stance === "challenge") {
     return `${player} loses this angle (${kills} of ${duelCount}): rotate off it or pair with support to trade.`;
   }
-  if (winPct >= 55) {
+  if (stance === "deny") {
     return "Keep anti-smoke support or an off-angle ready.";
   }
   return `Coin-flip duel (${kills} of ${duelCount}): vary timing or ask for utility before peeking.`;
@@ -496,19 +530,20 @@ export function opponentAnchorAdvice(
   targetSec: number | null
 ): string {
   const beforeClause = targetSec !== null ? ` before ${formatRoundClock(targetSec)}` : "";
+  const stance = holdStance(winPct);
   if (duelCount < 5) {
-    if (winPct <= 35) {
+    if (stance === "challenge") {
       return `Challenge ${zone} (${player}): early read (${kills} of ${duelCount}, small sample), apply pressure or trade it.`;
     }
-    if (winPct >= 55) {
+    if (stance === "deny") {
       return `Deny ${zone} (${player})${beforeClause}: early read (${kills} of ${duelCount}, small sample).`;
     }
     return `Contest ${zone} (${player}) with utility${beforeClause}: early read (${kills} of ${duelCount}, small sample).`;
   }
-  if (winPct <= 35) {
+  if (stance === "challenge") {
     return `Challenge ${zone} (${player}): loses this angle (${kills} of ${duelCount}), apply pressure or trade it.`;
   }
-  if (winPct >= 55) {
+  if (stance === "deny") {
     if (duelCount < 10) {
       return `Deny ${zone} (${player})${beforeClause}: favorable hold (${kills} of ${duelCount}, moderate sample).`;
     }
@@ -546,6 +581,7 @@ export function generateCoachBriefing(
   const duels = operatorProfile.totalDuels;
   const isSelfScout = context.focus === "cloud9";
   const stageShift = context.stageShift ?? null;
+  const stageScope = context.economy && context.economy !== "all" ? ", all economies" : "";
 
   const warnings: string[] = [];
   if (analysis.suppressed) {
@@ -597,35 +633,32 @@ export function generateCoachBriefing(
     if (primarySetup && primarySetup.roundCount >= REPORT_THRESHOLDS.lowSetupRounds && keyTakeaways.length < 3) {
       keyTakeaways.push(
         isSelfScout
-          ? `Your ${primarySetup.label} setup repeats in ${pct(primarySetup.frequencyPct)} of rounds (${primarySetup.roundCount}/${matchedRounds} rounds, ${pct(primarySetup.winRatePct)} win rate): easy to anti-strat, add a timing variation.`
-          : `Prep against ${primarySetup.label}: repeats in ${pct(primarySetup.frequencyPct)} of rounds (${primarySetup.roundCount}/${matchedRounds} rounds, ${pct(primarySetup.winRatePct)} win rate) around ${formatRoundClock(primarySetup.medianTimestampSec)}.`
+          ? `Your ${primarySetup.label}: ${setupUsePhrase(primarySetup.abilities)} ${pct(primarySetup.frequencyPct)} of rounds (${primarySetup.roundCount}/${matchedRounds} rounds, ${pct(primarySetup.winRatePct)} win rate). Easy to anti-strat, add a timing variation.`
+          : `Prep against ${primarySetup.label}: ${setupUsePhrase(primarySetup.abilities)} ${pct(primarySetup.frequencyPct)} of rounds (${primarySetup.roundCount}/${matchedRounds} rounds, ${pct(primarySetup.winRatePct)} win rate) around ${formatRoundClock(primarySetup.medianTimestampSec)}.`
       );
     }
 
-    const buyTrigger = operatorProfile.economyCurve.find(
-      (b) => b.minCredits === operatorProfile.buyTriggerCredits && b.opRounds >= 5
-    );
-    if (buyTrigger && keyTakeaways.length < 3) {
+    const economy = summarizeOperatorEconomy(operatorProfile.economyCurve);
+    const economyRounds = (economy.reachesHalf ?? economy.highest)?.opRounds ?? 0;
+    if (economyRounds >= 5 && keyTakeaways.length < 3) {
       keyTakeaways.push(
-        isSelfScout
-          ? `Your Operator enters play at ${buyTrigger.label} team credits: ${pct(buyTrigger.buyRatePct)} Op-in-hand rate (${buyTrigger.opRounds}/${buyTrigger.totalRounds} rounds).`
-          : `Operator enters play at ${buyTrigger.label} team credits: ${pct(buyTrigger.buyRatePct)} Op-in-hand rate (${buyTrigger.opRounds}/${buyTrigger.totalRounds} rounds).`
+        `${isSelfScout ? "Your" : "Their"} Op-in-hand rate ${describeOperatorEconomy(operatorProfile.economyCurve)}.`
       );
     }
 
     if (stageShift?.status === "compared" && keyTakeaways.length < 3) {
       if (stageShift.opBuyRate.notable) {
         keyTakeaways.push(
-          `Stage shift (${stageShift.fromEvent} -> ${stageShift.toEvent}): Op buy rate moved ${pct(stageShift.opBuyRate.fromPct)} (${stageShift.opBuyRate.fromCount}/${stageShift.opBuyRate.fromTotal} rounds) -> ${pct(stageShift.opBuyRate.toPct)} (${stageShift.opBuyRate.toCount}/${stageShift.opBuyRate.toTotal} rounds).`
+          `Stage shift (${stageShift.fromEvent} -> ${stageShift.toEvent}${stageScope}): rounds with an Operator in hand moved ${pct(stageShift.opBuyRate.fromPct)} (${stageShift.opBuyRate.fromCount}/${stageShift.opBuyRate.fromTotal} rounds) -> ${pct(stageShift.opBuyRate.toPct)} (${stageShift.opBuyRate.toCount}/${stageShift.opBuyRate.toTotal} rounds).`
         );
       } else if (stageShift.winRate.notable) {
         keyTakeaways.push(
-          `Stage shift (${stageShift.fromEvent} -> ${stageShift.toEvent}): round win rate moved ${pct(stageShift.winRate.fromPct)} (${stageShift.winRate.fromCount}/${stageShift.winRate.fromTotal} rounds) -> ${pct(stageShift.winRate.toPct)} (${stageShift.winRate.toCount}/${stageShift.winRate.toTotal} rounds).`
+          `Stage shift (${stageShift.fromEvent} -> ${stageShift.toEvent}${stageScope}): round win rate moved ${pct(stageShift.winRate.fromPct)} (${stageShift.winRate.fromCount}/${stageShift.winRate.fromTotal} rounds) -> ${pct(stageShift.winRate.toPct)} (${stageShift.winRate.toCount}/${stageShift.winRate.toTotal} rounds).`
         );
       } else if (stageShift.persistentSetups.length > 0) {
         const topPersist = stageShift.persistentSetups[0]!;
         keyTakeaways.push(
-          `Cross-stage habit (${stageShift.fromEvent} -> ${stageShift.toEvent}): ${topPersist.toLabel} persisted at ${pct(topPersist.fromFrequencyPct)} (${topPersist.fromRoundCount}/${stageShift.fromRounds} rounds) and ${pct(topPersist.toFrequencyPct)} (${topPersist.toRoundCount}/${stageShift.toRounds} rounds).`
+          `Cross-stage habit (${stageShift.fromEvent} -> ${stageShift.toEvent}${stageScope}): ${topPersist.label} persisted at ${pct(topPersist.fromFrequencyPct)} (${describeStageCount(topPersist, "from", stageShift.fromRounds)}) and ${pct(topPersist.toFrequencyPct)} (${describeStageCount(topPersist, "to", stageShift.toRounds)}).`
         );
       }
     }
@@ -650,13 +683,13 @@ export function generateCoachBriefing(
     const pinned = source !== "simulated" && source !== "imported" ? casterPinnedAbilitiesIn(setup.abilities) : [];
     const castNote = pinned.length > 0 ? ` [cast position: ${pinned.join(", ")}]` : "";
     utilityBullets.push(
-      `${setup.label}${lowN}: used in ${pct(setup.frequencyPct)} of rounds (${setup.roundCount}/${matchedRounds} rounds), median clock ${formatRoundClock(setup.medianTimestampSec)} (T+${setup.medianTimestampSec}s), ${setup.abilities.join(", ")}${castNote}. ${seriesMeta.teamName} won ${pct(setup.winRatePct)} of those ${setup.roundCount} rounds.`
+      `${setup.label}${lowN}: ${setupUsePhrase(setup.abilities)} ${pct(setup.frequencyPct)} of rounds (${setup.roundCount}/${matchedRounds} rounds), median clock ${formatRoundClock(setup.medianTimestampSec)} (T+${setup.medianTimestampSec}s), ${setup.abilities.join(", ")}${castNote}. ${seriesMeta.teamName} won ${pct(setup.winRatePct)} of those ${setup.roundCount} rounds.`
     );
   }
   if (stageShift?.status === "compared" && stageShift.persistentSetups.length > 0) {
     const topPersist = stageShift.persistentSetups[0]!;
     utilityBullets.push(
-      `Recurring setup (${stageShift.fromEvent} -> ${stageShift.toEvent}): ${topPersist.toLabel} appeared in ${pct(topPersist.fromFrequencyPct)} (${topPersist.fromRoundCount}/${stageShift.fromRounds} rounds) vs ${pct(topPersist.toFrequencyPct)} (${topPersist.toRoundCount}/${stageShift.toRounds} rounds).`
+      `Recurring setup (${stageShift.fromEvent} -> ${stageShift.toEvent}${stageScope}): ${topPersist.label} appeared in ${pct(topPersist.fromFrequencyPct)} (${describeStageCount(topPersist, "from", stageShift.fromRounds)}) vs ${pct(topPersist.toFrequencyPct)} (${describeStageCount(topPersist, "to", stageShift.toRounds)}).`
     );
   }
   if (utilityBullets.length === 0) {
@@ -666,18 +699,14 @@ export function generateCoachBriefing(
   const operatorBullets: string[] = [];
   if (duels === 0) {
     operatorBullets.push(
-      `No Operator duels recorded. Operator bought in ${operatorProfile.opBuyRounds} of ${operatorProfile.totalRounds} rounds.`
+      `No Operator duels recorded. Operator in hand in ${operatorProfile.opBuyRounds} of ${operatorProfile.totalRounds} rounds.`
     );
   } else {
     operatorBullets.push(
-      `Operator bought in ${pct(operatorProfile.opBuyRatePct)} of rounds (${operatorProfile.opBuyRounds}/${operatorProfile.totalRounds} rounds). Op duel win rate ${pct(operatorProfile.overallFirstKillPct)} over ${duels} duels.`
+      `Operator in hand in ${pct(operatorProfile.opBuyRatePct)} of rounds (${operatorProfile.opBuyRounds}/${operatorProfile.totalRounds} rounds). Op duel win rate ${pct(operatorProfile.overallFirstKillPct)} over ${duels} duels.`
     );
-    const trigger = operatorProfile.economyCurve.find((b) => b.minCredits === operatorProfile.buyTriggerCredits && b.opRounds > 0);
-    if (trigger) {
-      operatorBullets.push(
-        `Buy trigger: ${trigger.label} team credits, Operator in ${pct(trigger.buyRatePct)} of those rounds (${trigger.opRounds}/${trigger.totalRounds} rounds).`
-      );
-    }
+    const economyText = describeOperatorEconomy(operatorProfile.economyCurve);
+    if (economyText) operatorBullets.push(`Op-in-hand rate ${economyText}.`);
     operatorBullets.push(
       `After first contact the sniper repositions in ${pct(operatorProfile.repositionRatePct)} of ${duels} duels.`
     );
@@ -724,17 +753,35 @@ export function generateCoachBriefing(
         targetSec !== null
           ? ` before clock ${formatRoundClock(targetSec)} (T+${targetSec}s)`
           : "";
+      const kills = anchorKills(topAnchor);
+      const { highest } = summarizeOperatorEconomy(operatorProfile.economyCurve);
+      const whenArmed = highest
+        ? ` Applies when ${seriesMeta.teamName} has an Operator in hand, most often at ${highest.label} team credits (${highest.opRounds}/${highest.totalRounds} rounds).`
+        : "";
+      const selfScoutRisk =
+        holdStance(topAnchor.firstKillWinPct) === "challenge"
+          ? `Expect opponents to challenge ${topAnchor.zone}: ${topAnchor.primaryPlayer} won ${kills} of ${topAnchor.duelCount} Op duels there.`
+          : `Expect opponents to smoke ${topAnchor.zone}${clockPhrase} (${topAnchor.duelCount} duels).`;
       counterBullets.push(
-        isSelfScout
-          ? `Expect opponents to smoke ${topAnchor.zone}${clockPhrase} when ${seriesMeta.teamName} reaches ${operatorProfile.buyTriggerCredits.toLocaleString("en-US")}+ team credits (${topAnchor.duelCount} duels).`
-          : `Deny ${topAnchor.zone}${clockPhrase} when ${seriesMeta.teamName} can afford the Operator (${operatorProfile.buyTriggerCredits.toLocaleString("en-US")}+ team credits, ${topAnchor.duelCount} duels).`
+        `${
+          isSelfScout
+            ? selfScoutRisk
+            : opponentAnchorAdvice(
+                topAnchor.primaryPlayer,
+                topAnchor.zone,
+                kills,
+                topAnchor.duelCount,
+                topAnchor.firstKillWinPct,
+                targetSec
+              )
+        }${whenArmed}`
       );
     }
     const topSetup = signatureSetups[0];
     if (topSetup) {
       counterBullets.push(
         isSelfScout
-          ? `Your ${topSetup.label} setup repeats around ${formatRoundClock(topSetup.medianTimestampSec)} (${topSetup.roundCount}/${matchedRounds} rounds); vary timing or site assignment to reduce opponent counter-prep.`
+          ? `Your ${topSetup.label} repeats around ${formatRoundClock(topSetup.medianTimestampSec)} (${topSetup.roundCount}/${matchedRounds} rounds); vary timing or site assignment to reduce opponent counter-prep.`
           : `Bait or delay ${topSetup.label} around ${formatRoundClock(topSetup.medianTimestampSec)} before committing site-hit utility (${topSetup.roundCount}/${matchedRounds} rounds).`
       );
     }
