@@ -26,7 +26,7 @@
     },
     {
       "id": "operator",
-      "text": "On the Operator tab, coaches see symmetric duel win rates, Op in Hand credit bands, and early contact timings drawn from every round-start Operator holder."
+      "text": "On the Operator tab, coaches see symmetric duel win rates, Op in Hand credit bands, and the median peek time at each position."
     },
     {
       "id": "counter",
@@ -50,7 +50,7 @@
     },
     {
       "id": "tools",
-      "text": "In WebStorm Air, Junie Lite completed seven tasks. Task Six fixed an optimizer overlap bug, and Task Seven built the test that keeps us honest. Two hundred seventeen tests pass today."
+      "text": "In WebStorm Air, Junie Lite completed eight tasks. Task Six fixed an optimizer overlap bug, and Task Seven built the test that keeps us honest. Two hundred sixty eight tests pass today."
     },
     {
       "id": "closing",

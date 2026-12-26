@@ -521,7 +521,7 @@ await scene("thin", 6500, async () => {
   await click(page.getByRole("button", { name: "Close briefing dialog" }));
 });
 
-// 13. JetBrains WebStorm 2026.3, Air plugin and Junie Lite: Task 7 prompt and result
+// 13. JetBrains WebStorm 2026.3, Air plugin and Junie Lite: Task 7 and Task 8 results
 const shot = (name) => {
   const mime = name.endsWith(".png") ? "image/png" : "image/jpeg";
   return `data:${mime};base64,${readFileSync(join("docs/screenshots", name)).toString("base64")}`;
@@ -529,29 +529,29 @@ const shot = (name) => {
 await setChapter("", "");
 await scene("tools", 9000, () =>
   card([
-    line("JETBRAINS WEBSTORM 2026.3  |  AIR PLUGIN + JUNIE LITE  |  7 TASKS", 18, "#38bdf8", 700, { mono: true, tracking: "0.1em" }),
+    line("JETBRAINS WEBSTORM 2026.3  |  AIR PLUGIN + JUNIE LITE  |  8 TASKS", 18, "#38bdf8", 700, { mono: true, tracking: "0.1em" }),
     {
       row: [
         {
           col: [
-            line("Task 7 prompt: test the smoke on a later stage", 22, "#edf1f7", 700),
-            {
-              src: shot("junie-air-task7-prompt.jpg"),
-              width: 850,
-              imgStyle: "height:620px;object-fit:cover;object-position:100% 50%",
-            },
-            line("Plan on earlier stages, score on the next, compare with a midpoint smoke", 16, "#9aa3b2", 500, { mono: true }),
-          ],
-        },
-        {
-          col: [
-            line("Task 7 result: 110 tests passing at 2b07ca4", 22, "#34d399", 700),
+            line("Task 7: test the smoke on a later stage", 22, "#edf1f7", 700),
             {
               src: shot("junie-air-task7-result.jpg"),
               width: 850,
               imgStyle: "height:620px;object-fit:cover;object-position:100% 50%",
             },
-            line("3 files, +628 lines. The project has 217 tests today", 16, "#34d399", 600, { mono: true }),
+            line("3 files, +628 lines, commit 2b07ca4", 16, "#9aa3b2", 500, { mono: true }),
+          ],
+        },
+        {
+          col: [
+            line("Task 8: setup to map and back on a phone", 22, "#34d399", 700),
+            {
+              src: shot("junie-air-task8-result.jpg"),
+              width: 850,
+              imgStyle: "height:620px;object-fit:cover;object-position:100% 50%",
+            },
+            line("3 files, +180 lines, commit 21b9fde. 268 tests pass today", 16, "#34d399", 600, { mono: true }),
           ],
         },
       ],
