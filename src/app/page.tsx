@@ -1,5 +1,6 @@
 import { SightlineWorkbench } from "@/components/SightlineWorkbench";
 import { listSeriesCatalog, loadSeriesBundle } from "@/data/seriesRepository";
+import { resolveLinkedMatchup } from "@/domain/engines/matchPrep";
 import { pickDefaultSeriesId } from "@/domain/featuredProfiles";
 import { listEventNames } from "@/domain/seriesSources";
 import { parseInitialWorkbenchParams } from "@/domain/urlState";
@@ -29,12 +30,14 @@ export default async function HomePage({ searchParams }: HomePageProps) {
 
   const isUnknownStage = Boolean(parsed.event) && !isUnknownProfile && !validEvent;
 
-  const validVsSeriesId =
-    parsed.vsSeriesId &&
-    parsed.vsSeriesId !== targetId &&
-    catalog.some((entry) => entry.seriesId === parsed.vsSeriesId)
-      ? parsed.vsSeriesId
-      : null;
+  const matchup = isUnknownProfile
+    ? null
+    : resolveLinkedMatchup(catalog, {
+        shownId: targetId,
+        ourSeriesId: parsed.ourSeriesId,
+        vsSeriesId: parsed.vsSeriesId,
+      });
+  const isUnknownPlan = parsed.view === "prep" && !isUnknownProfile && !matchup;
 
   const initialFilterOverrides: Partial<ScoutFilter> | undefined =
     !isUnknownProfile && (parsed.side || parsed.economy || validEvent)
@@ -53,13 +56,16 @@ export default async function HomePage({ searchParams }: HomePageProps) {
       initialFilterOverrides={initialFilterOverrides}
       initialTab={isUnknownProfile ? undefined : parsed.tab}
       initialPins={isUnknownProfile ? undefined : parsed.pins}
-      initialVsSeriesId={isUnknownProfile ? null : validVsSeriesId}
+      initialMatchup={matchup}
+      initialView={matchup ? parsed.view : undefined}
       initialNotice={
         isUnknownProfile
           ? "Linked profile not found"
           : isUnknownStage
             ? "Linked stage not found, showing all"
-            : null
+            : isUnknownPlan
+              ? "Linked game plan not found, showing the board"
+              : null
       }
     />
   );

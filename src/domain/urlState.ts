@@ -2,6 +2,9 @@ import type { CounterPin, CounterPinKind, EconomyTier, Side } from "@/domain/typ
 
 export type WorkbenchTab = "utility" | "operator" | "counter" | "shift";
 
+/** Dialog a link opens on top of the board. `prep` is the Match Prep plan and needs an opponent. */
+export type WorkbenchView = "prep";
+
 export const PIN_RADIUS_BY_KIND: Record<CounterPinKind, number> = {
   smoke: 0.068,
   flash: 0.045,
@@ -85,6 +88,9 @@ export interface ShareUrlState {
   tab: WorkbenchTab;
   pins: CounterPin[];
   vsSeriesId?: string | null;
+  /** Team being prepared, only when the board shows the opponent instead. */
+  ourSeriesId?: string | null;
+  view?: WorkbenchView;
 }
 
 /** Builds the canonical query string (without leading '?') representing full workbench state. */
@@ -107,6 +113,8 @@ export function buildShareUrlSearch(state: ShareUrlState): string {
   }
   if (state.vsSeriesId) {
     params.set("vs", state.vsSeriesId);
+    if (state.ourSeriesId && state.ourSeriesId !== state.seriesId) params.set("us", state.ourSeriesId);
+    if (state.view) params.set("view", state.view);
   }
   return params.toString();
 }
@@ -119,6 +127,8 @@ export interface ParsedWorkbenchParams {
   tab?: WorkbenchTab;
   pins: CounterPin[];
   vsSeriesId?: string;
+  ourSeriesId?: string;
+  view?: WorkbenchView;
 }
 
 function firstParam(val: string | string[] | undefined): string | undefined {
@@ -136,6 +146,7 @@ export function parseInitialWorkbenchParams(
   const rawTab = firstParam(params.tab);
   const rawPins = firstParam(params.pins);
   const rawVs = firstParam(params.vs);
+  const rawUs = firstParam(params.us);
 
   return {
     seriesId: seriesId && seriesId.trim().length > 0 ? seriesId.trim() : undefined,
@@ -146,5 +157,7 @@ export function parseInitialWorkbenchParams(
     tab: rawTab && VALID_TABS.has(rawTab) ? (rawTab as WorkbenchTab) : undefined,
     pins: decodePinsParam(rawPins),
     vsSeriesId: rawVs && rawVs.trim().length > 0 ? rawVs.trim() : undefined,
+    ourSeriesId: rawUs && rawUs.trim().length > 0 ? rawUs.trim() : undefined,
+    view: firstParam(params.view) === "prep" ? "prep" : undefined,
   };
 }

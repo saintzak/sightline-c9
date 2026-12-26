@@ -79,10 +79,21 @@ Tinted fills use the role colour at 10 % with a 40 % border (`bg-[#00aeef]/10 bo
   with a one-line mono note saying why. In the aggregate build Agent, Utility and clock are
   disabled; a Period slice covers all economies, so Economy is disabled while a period is set.
 
+## Links
+
+- `p`, `side`, `eco`, `event`, `tab` and `pins` describe the board. `vs` names the opponent and stays in
+  the address while a matchup is set. `us` names our team, only when the board shows the opponent.
+  `view=prep` opens the game plan and needs a valid `vs`; otherwise the board opens with a notice.
+- A matchup is separate from the profile on screen. Picking another team from the selector or Quick
+  Scout ends it; looking at a call on the map does not.
+- The selection colour marks one spot at a time: the selected setup, or the place a game plan call names.
+
 ## Report and print
 
 - The scouting report is a modal over the workbench and prints alone (`print-report`; page
   chrome has `no-print`). On paper it switches to dark text on white with light grey rules.
+- A printed game plan stands alone: both sources, match dates, the day it was made, the product name
+  and the site address. It fits one A4 page.
 - Plain text, no emoji; Markdown export mirrors the modal content.
 
 ## Motion

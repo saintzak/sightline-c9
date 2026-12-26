@@ -44,9 +44,10 @@ import { runStageHoldoutBacktest } from "@/domain/engines/counterBacktest";
 import {
   buildMatchPrepPlan,
   findMatchupCandidates,
+  type Matchup,
   type MatchPrepCall,
 } from "@/domain/engines/matchPrep";
-import { buildShareUrlSearch, PIN_RADIUS_BY_KIND } from "@/domain/urlState";
+import { buildShareUrlSearch, PIN_RADIUS_BY_KIND, type WorkbenchView } from "@/domain/urlState";
 import {
   REPORT_THRESHOLDS,
   describeScope,
@@ -59,6 +60,7 @@ import {
   TacticalCanvas,
   type CanvasLayerVisibility,
   type CanvasToolMode,
+  type MapHighlight,
   type MapExportMeta,
 } from "@/components/TacticalCanvas";
 import { RoundTimelineBar } from "@/components/RoundTimelineBar";
@@ -66,7 +68,7 @@ import {
   AnalyticsSidebar,
   type SidebarTab,
 } from "@/components/AnalyticsSidebar";
-import { CoachBriefingModal } from "@/components/CoachBriefingModal";
+import { CoachBriefingModal, type BriefingMode } from "@/components/CoachBriefingModal";
 import { GridImportModal } from "@/components/GridImportModal";
 
 interface SightlineWorkbenchProps {
@@ -75,7 +77,8 @@ interface SightlineWorkbenchProps {
   initialFilterOverrides?: Partial<ScoutFilter>;
   initialTab?: SidebarTab;
   initialPins?: CounterPin[];
-  initialVsSeriesId?: string | null;
+  initialMatchup?: Matchup | null;
+  initialView?: WorkbenchView;
   initialNotice?: string | null;
 }
 
@@ -117,7 +120,8 @@ export function SightlineWorkbench({
   initialFilterOverrides,
   initialTab,
   initialPins,
-  initialVsSeriesId = null,
+  initialMatchup = null,
+  initialView,
   initialNotice = null,
 }: SightlineWorkbenchProps) {
   const [catalog, setCatalog] = useState<SeriesCatalogEntry[]>(initialCatalog);
@@ -149,22 +153,27 @@ export function SightlineWorkbench({
   const [activeTab, setActiveTab] = useState<SidebarTab>(
     () => initialTab ?? (initialPins && initialPins.length > 0 ? "counter" : "utility")
   );
-  const [selectedSetupId, setSelectedSetupId] = useState<string | null>(null);
+  // Setup ids are positions in one slice, so a selection only counts in the slice it was made in.
+  const [setupSelection, setSetupSelection] = useState<{ id: string; slice: string } | null>(null);
   const [selectedAnchorId, setSelectedAnchorId] = useState<string | null>(null);
   // Anchor a Match Prep call asked to smoke; the pin is placed once that profile is on screen.
   const [pendingSmokeAnchorId, setPendingSmokeAnchorId] = useState<string | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
-  const [showBriefing, setShowBriefing] = useState(false);
-  const [briefingInitialMode, setBriefingInitialMode] = useState<"single" | "matchprep">("single");
+  const [showBriefing, setShowBriefing] = useState(initialView === "prep");
+  const [briefingMode, setBriefingMode] = useState<BriefingMode>(
+    initialView === "prep" ? "matchprep" : "single"
+  );
   const [showImport, setShowImport] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
-  const [opponentId, setOpponentId] = useState<string | null>(initialVsSeriesId);
+  // Who is preparing against whom. It stays put while the board shows either of the two teams.
+  const [matchup, setMatchup] = useState<Matchup | null>(initialMatchup);
+  const [shownCall, setShownCall] = useState<MatchPrepCall | null>(null);
   const [opponentError, setOpponentError] = useState<{ seriesId: string; message: string } | null>(null);
   // What the coach had on the board before picking another team, put back if that team fails to load.
   const boardBeforeSwitch = useRef<{
     pins: CounterPin[];
     filter: ScoutFilter;
-    opponentId: string | null;
+    matchup: Matchup | null;
   } | null>(null);
   const canvasExportRef = useRef<((meta: MapExportMeta) => string | null) | null>(null);
 
@@ -178,40 +187,45 @@ export function SightlineWorkbench({
   const isLoadingSeries = activeSeriesId !== shownSeriesId;
   const featuredPresets = useMemo(() => resolveFeaturedProfiles(catalog), [catalog]);
 
-  const matchupCandidates = useMemo(
-    () => (shownBundle ? findMatchupCandidates(catalog, shownBundle.entry) : []),
-    [catalog, shownBundle]
-  );
+  const ourSeriesId = matchup?.ours ?? shownSeriesId;
+  const matchupCandidates = useMemo(() => {
+    const ourEntry = catalog.find((entry) => entry.seriesId === ourSeriesId);
+    return ourEntry ? findMatchupCandidates(catalog, ourEntry) : [];
+  }, [catalog, ourSeriesId]);
 
   const effectiveOpponentId = useMemo(() => {
-    if (opponentId && matchupCandidates.some((c) => c.seriesId === opponentId)) {
-      return opponentId;
+    if (matchup && matchupCandidates.some((c) => c.seriesId === matchup.theirs)) {
+      return matchup.theirs;
     }
     return matchupCandidates[0]?.seriesId ?? null;
-  }, [opponentId, matchupCandidates]);
+  }, [matchup, matchupCandidates]);
+
+  // A plan needs both teams, and the board may be showing only one of them.
+  const missingPlanTeamId =
+    [ourSeriesId, effectiveOpponentId].find((id) => id && !bundles[id]) ?? null;
 
   useEffect(() => {
-    if (!showBriefing || !effectiveOpponentId || bundles[effectiveOpponentId]) return;
-    if (opponentError?.seriesId === effectiveOpponentId) return;
-    const fail = (message: string) => setOpponentError({ seriesId: effectiveOpponentId, message });
+    if (!showBriefing || !missingPlanTeamId) return;
+    if (opponentError?.seriesId === missingPlanTeamId) return;
+    const fail = (message: string) => setOpponentError({ seriesId: missingPlanTeamId, message });
     const controller = new AbortController();
-    fetch(`/api/series/${encodeURIComponent(effectiveOpponentId)}`, {
+    fetch(`/api/series/${encodeURIComponent(missingPlanTeamId)}`, {
       signal: controller.signal,
     })
       .then(async (res) => {
         if (controller.signal.aborted) return;
         if (!res.ok) {
-          fail(loadFailureMessage("this opponent", res.status));
+          fail(loadFailureMessage("this team", res.status));
           return;
         }
         const bundle = (await res.json()) as LoadedSeries;
         setBundles((prev) => ({ ...prev, [bundle.entry.seriesId]: bundle }));
       })
       .catch(() => {
-        if (!controller.signal.aborted) fail("Could not load this opponent. Check your connection.");
+        if (!controller.signal.aborted) fail("Could not load this team. Check your connection.");
       });
     return () => controller.abort();
-  }, [showBriefing, effectiveOpponentId, bundles, opponentError]);
+  }, [showBriefing, missingPlanTeamId, opponentError]);
 
   const blueprint = useMemo(
     () => shownBundle?.blueprint ?? getMapBlueprint("ascent"),
@@ -261,7 +275,7 @@ export function SightlineWorkbench({
         if (boardBeforeSwitch.current) {
           setCounterPins(boardBeforeSwitch.current.pins);
           setFilter(boardBeforeSwitch.current.filter);
-          setOpponentId(boardBeforeSwitch.current.opponentId);
+          setMatchup(boardBeforeSwitch.current.matchup);
           boardBeforeSwitch.current = null;
         }
         setLoadError(err instanceof Error ? err.message : "Could not load profile.");
@@ -280,6 +294,11 @@ export function SightlineWorkbench({
       counterPins
     );
   }, [analysis, blueprint.wallSegments, counterPins]);
+
+  const setupSlice = [
+    shownSeriesId, filter.side, filter.economy, filter.event ?? "all", filter.phase, filter.agent, filter.utilityCategory,
+  ].join("|");
+  const selectedSetupId = setupSelection?.slice === setupSlice ? setupSelection.id : null;
 
   const selectedSetup = useMemo(
     () =>
@@ -301,6 +320,22 @@ export function SightlineWorkbench({
     });
   }, [analysis, counterSim, shownBundle, blueprint.name, filter, stageShift]);
 
+  const activeCall =
+    shownCall && shownCall.targetSeriesId === shownSeriesId && shownCall.targetSide === filter.side ? shownCall : null;
+
+  const highlight = useMemo<MapHighlight | null>(() => {
+    if (selectedSetup) return { zone: selectedSetup.zone, point: selectedSetup.centroid };
+    return activeCall?.targetZone ? { zone: activeCall.targetZone, point: activeCall.targetPoint } : null;
+  }, [selectedSetup, activeCall]);
+
+  // Uploads live in this browser tab only, so a matchup with one is left out of links.
+  const linkedMatchup =
+    matchup &&
+    !catalog.some((e) => e.source === "imported" && (e.seriesId === matchup.ours || e.seriesId === matchup.theirs))
+      ? matchup
+      : null;
+  const isPlanOpen = showBriefing && briefingMode === "matchprep";
+
   const shareQuery = useMemo(
     () =>
       buildShareUrlSearch({
@@ -310,9 +345,11 @@ export function SightlineWorkbench({
         event: filter.event,
         tab: activeTab,
         pins: counterPins,
-        vsSeriesId: showBriefing ? effectiveOpponentId : null,
+        vsSeriesId: linkedMatchup?.theirs,
+        ourSeriesId: linkedMatchup?.ours,
+        view: isPlanOpen ? "prep" : undefined,
       }),
-    [shownSeriesId, filter.side, filter.economy, filter.event, isSnapshot, periodActive, activeTab, counterPins, showBriefing, effectiveOpponentId]
+    [shownSeriesId, filter.side, filter.economy, filter.event, isSnapshot, periodActive, activeTab, counterPins, linkedMatchup?.theirs, linkedMatchup?.ours, isPlanOpen]
   );
 
   // Sync full workbench state to the URL cleanly outside state updaters.
@@ -322,15 +359,15 @@ export function SightlineWorkbench({
   }, [shareQuery, shownSeriesId, isImported]);
 
   const matchPrepPlan = useMemo(() => {
-    if (!shownBundle || !effectiveOpponentId) return null;
-    const oppBundle = bundles[effectiveOpponentId];
-    if (!oppBundle) return null;
+    const ourBundle = bundles[ourSeriesId];
+    const oppBundle = effectiveOpponentId ? bundles[effectiveOpponentId] : undefined;
+    if (!ourBundle || !oppBundle) return null;
     const shareUrl =
-      typeof window !== "undefined" && !isImported
+      typeof window !== "undefined" && linkedMatchup
         ? `${window.location.origin}${window.location.pathname}?${shareQuery}`
         : undefined;
-    return buildMatchPrepPlan(shownBundle, oppBundle, shareUrl);
-  }, [shownBundle, effectiveOpponentId, bundles, shareQuery, isImported]);
+    return buildMatchPrepPlan(ourBundle, oppBundle, shareUrl);
+  }, [ourSeriesId, effectiveOpponentId, bundles, shareQuery, linkedMatchup]);
 
   // Round timeline animation loop
   useEffect(() => {
@@ -385,19 +422,24 @@ export function SightlineWorkbench({
     if (seriesId === shownSeriesId || bundles[seriesId]) {
       boardBeforeSwitch.current = null;
     } else if (!isLoadingSeries) {
-      boardBeforeSwitch.current = { pins: counterPins, filter, opponentId };
+      boardBeforeSwitch.current = { pins: counterPins, filter, matchup };
     }
     setIsPlaying(false);
     setLoadError(null);
     setActiveSeriesId(seriesId);
   };
 
+  const clearBoard = () => {
+    setCounterPins([]);
+    setSetupSelection(null);
+    setSelectedAnchorId(null);
+    setMatchup(null);
+    setShownCall(null);
+  };
+
   const handleSelectSeries = (seriesId: string) => {
     startSeriesSwitch(seriesId);
-    setCounterPins([]);
-    setSelectedSetupId(null);
-    setSelectedAnchorId(null);
-    setOpponentId(null);
+    clearBoard();
     setFilter((prev) => ({
       ...prev,
       agent: "all",
@@ -408,10 +450,7 @@ export function SightlineWorkbench({
 
   const handleQuickScout = (preset: FeaturedProfilePreset) => {
     startSeriesSwitch(preset.seriesId);
-    setCounterPins([]);
-    setSelectedSetupId(null);
-    setSelectedAnchorId(null);
-    setOpponentId(null);
+    clearBoard();
     setFilter({
       ...DEFAULT_SCOUT_FILTER,
       side: preset.side,
@@ -490,20 +529,34 @@ export function SightlineWorkbench({
     setActiveTab("counter");
   }, []);
 
+  /** Opens the plan and fixes who plays whom, so the pair survives a look at the other team's board. */
+  const openGamePlan = () => {
+    setOpponentError(null);
+    if (effectiveOpponentId) setMatchup({ ours: ourSeriesId, theirs: effectiveOpponentId });
+    setBriefingMode("matchprep");
+    setShowBriefing(true);
+  };
+
   const handleShowCallOnMap = useCallback(
     (call: MatchPrepCall) => {
       if (!call.targetSeriesId) return;
+      const side = call.targetSide ?? "defense";
       setLoadError(null);
       setActiveSeriesId(call.targetSeriesId);
       if (bundles[call.targetSeriesId]) {
         setShownSeriesId(call.targetSeriesId);
       }
       // Match Prep reads the default slice, so show that slice: other filters could hide the target.
-      setFilter({ ...DEFAULT_SCOUT_FILTER, side: call.targetSide ?? "defense" });
+      setFilter({ ...DEFAULT_SCOUT_FILTER, side });
       setCounterPins([]);
       setPendingSmokeAnchorId(call.placeSmoke ? call.targetAnchorId ?? null : null);
-      setSelectedSetupId(null);
+      setSetupSelection(
+        call.targetSetupId
+          ? { id: call.targetSetupId, slice: [call.targetSeriesId, side, "all", "all", "all", "all", "all"].join("|") }
+          : null
+      );
       setSelectedAnchorId(call.targetAnchorId ?? null);
+      setShownCall(call);
       setActiveTab(call.targetAnchorId ? "counter" : "utility");
       setShowBriefing(false);
     },
@@ -554,7 +607,8 @@ export function SightlineWorkbench({
   }, [analysis, blueprint]);
 
   const handleSelectSetup = (setup: SignatureSetupCluster | null) => {
-    setSelectedSetupId(setup?.id ?? null);
+    setSetupSelection(setup ? { id: setup.id, slice: setupSlice } : null);
+    setShownCall(null);
   };
 
   const handleImportSeries = (imported: SeriesTelemetry, importedBlueprint: TacticalMapBlueprint) => {
@@ -580,9 +634,7 @@ export function SightlineWorkbench({
     setCatalog((prev) => [entry, ...prev.filter((e) => e.seriesId !== imported.seriesId)]);
     setLoadError(null);
     setActiveSeriesId(imported.seriesId);
-    setCounterPins([]);
-    setSelectedSetupId(null);
-    setSelectedAnchorId(null);
+    clearBoard();
     setFilter(DEFAULT_SCOUT_FILTER);
   };
 
@@ -590,6 +642,9 @@ export function SightlineWorkbench({
     return null;
   }
   const meta = analysis.seriesMeta;
+  const teamNameOf = (seriesId: string | undefined) => catalog.find((e) => e.seriesId === seriesId)?.teamName;
+  const ourName = teamNameOf(matchup?.ours);
+  const theirName = teamNameOf(matchup?.theirs);
 
   return (
     <div className="flex min-h-[100dvh] flex-col bg-[#0a0b0e] print:min-h-0 print:bg-white">
@@ -688,8 +743,12 @@ export function SightlineWorkbench({
             <button
               type="button"
               onClick={() => {
-                setBriefingInitialMode("single");
+                if (matchup) {
+                  openGamePlan();
+                  return;
+                }
                 setOpponentError(null);
+                setBriefingMode("single");
                 setShowBriefing(true);
               }}
               className="flex items-center gap-1.5 whitespace-nowrap rounded bg-[#00aeef] px-3 py-1.5 text-xs font-semibold text-[#041019] transition hover:bg-[#38bdf8] active:scale-[0.98]"
@@ -1227,6 +1286,33 @@ export function SightlineWorkbench({
             </div>
           )}
 
+          {matchup && ourName && theirName && (
+            <div
+              data-testid="game-plan-bar"
+              className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 rounded-md border border-[#00aeef]/40 bg-[#00aeef]/10 px-3 py-2 text-xs"
+            >
+              <p className="min-w-0 text-[#d0d6e0]">
+                <span className="text-[#9aa3b2]">
+                  Game plan, {ourName} vs {theirName}
+                  {activeCall ? ": " : ""}
+                </span>
+                {activeCall && (
+                  <span data-testid="shown-call" className="font-semibold text-[#edf1f7]">
+                    {activeCall.title}
+                  </span>
+                )}
+              </p>
+              <button
+                type="button"
+                data-testid="back-to-plan-btn"
+                onClick={openGamePlan}
+                className="shrink-0 rounded border border-[#2d3342] bg-[#111318] px-2.5 py-1 font-medium text-[#edf1f7] transition hover:border-[#00aeef]"
+              >
+                {shownCall ? "Back to game plan" : "Open game plan"}
+              </button>
+            </div>
+          )}
+
           {/* 2D Spatial Canvas */}
           <TacticalCanvas
             blueprint={blueprint}
@@ -1238,6 +1324,7 @@ export function SightlineWorkbench({
             layers={layers}
             toolMode={toolMode}
             selectedSetup={selectedSetup}
+            highlight={highlight}
             selectedAnchorId={selectedAnchorId}
             isSnapshot={isSnapshot}
             exportRef={canvasExportRef}
@@ -1245,6 +1332,7 @@ export function SightlineWorkbench({
             onRemovePin={handleRemovePin}
             onSelectAnchor={(id) => {
               setSelectedAnchorId(id);
+              setShownCall(null);
               if (id) setActiveTab("operator");
             }}
           />
@@ -1354,16 +1442,17 @@ export function SightlineWorkbench({
           selectedOpponentId={effectiveOpponentId}
           matchPrepPlan={matchPrepPlan}
           isLoadingOpponent={Boolean(
-            effectiveOpponentId && !matchPrepPlan && opponentError?.seriesId !== effectiveOpponentId
+            effectiveOpponentId && missingPlanTeamId && opponentError?.seriesId !== missingPlanTeamId
           )}
           opponentError={
-            opponentError?.seriesId === effectiveOpponentId ? opponentError.message : null
+            opponentError?.seriesId === missingPlanTeamId ? opponentError.message : null
           }
           onRetryOpponent={() => setOpponentError(null)}
-          initialMode={briefingInitialMode}
+          mode={briefingMode}
+          onChangeMode={(mode) => (mode === "matchprep" ? openGamePlan() : setBriefingMode(mode))}
           onSelectOpponent={(id) => {
             setOpponentError(null);
-            setOpponentId(id);
+            setMatchup({ ours: ourSeriesId, theirs: id });
           }}
           onShowCallOnMap={handleShowCallOnMap}
           onSaveMapPng={handleSaveMapPng}

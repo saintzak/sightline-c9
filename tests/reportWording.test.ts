@@ -14,7 +14,7 @@ import {
   selectTakeawayAnchor,
   simulateCounterStrats,
 } from "@/domain/engines/counterStrat";
-import { buildMatchPrepPlan, findMatchupCandidates, type MatchPrepGamePlan } from "@/domain/engines/matchPrep";
+import { buildMatchPrepPlan, type MatchPrepGamePlan } from "@/domain/engines/matchPrep";
 import { describeOperatorEconomy } from "@/domain/engines/operatorProfiler";
 import { computeStageShift } from "@/domain/engines/periodDrift";
 import { DEFAULT_SCOUT_FILTER } from "@/domain/engines/scoutPipeline";
@@ -59,14 +59,12 @@ function briefing(bundle: LoadedSeries, slice: Partial<ScoutFilter>, pins: Count
 }
 
 let cachedPlans: MatchPrepGamePlan[] | null = null;
-/** Every plan the opponent list can offer on the two three-site demo maps. */
-function threeSitePlans(): MatchPrepGamePlan[] {
-  const catalog = profiles.map((p) => p.entry);
-  cachedPlans ??= profiles
-    .filter((ours) => ["haven", "lotus"].includes(ours.entry.mapId))
-    .flatMap((ours) =>
-      findMatchupCandidates(catalog, ours.entry).map((c) => buildMatchPrepPlan(ours, profile(c.seriesId)))
-    );
+/** One plan against every published team: the calls about an opponent do not depend on who plays them. */
+function plansAgainstEveryTeam(): MatchPrepGamePlan[] {
+  cachedPlans ??= profiles.flatMap((theirs) => {
+    const ours = profiles.find((p) => p.entry.mapId === theirs.entry.mapId && p !== theirs);
+    return ours ? [buildMatchPrepPlan(ours, theirs)] : [];
+  });
   return cachedPlans;
 }
 
@@ -142,7 +140,7 @@ describe("start areas on learned maps", () => {
   });
 
   it("keeps start areas out of the entry and map control calls", () => {
-    for (const plan of threeSitePlans()) {
+    for (const plan of plansAgainstEveryTeam()) {
       const calls = [...plan.attackCalls.filter((c) => c.tag === "MAP CONTROL"), ...plan.defenseCalls.filter((c) => /^STOP/.test(c.tag))];
       for (const call of calls) expect(call.title, plan.matchupTitle).not.toMatch(/spawn|barriers/i);
     }
@@ -278,7 +276,7 @@ describe("match prep call wording", () => {
   });
 
   it("does not repeat a zone in the map control call or call opening utility an execute", () => {
-    for (const plan of threeSitePlans()) {
+    for (const plan of plansAgainstEveryTeam()) {
       const control = plan.attackCalls.find((c) => c.tag === "MAP CONTROL");
       const others: (string | undefined)[] = plan.attackCalls.filter((c) => c !== control).map((c) => c.targetZone);
       if (control) expect(others, plan.matchupTitle).not.toContain(control.targetZone);
