@@ -10,11 +10,12 @@ import {
   Printer,
   X,
 } from "@phosphor-icons/react";
+import { SITE_HOST, SITE_NAME } from "@/domain/site";
 import type { CoachBriefingReport } from "@/domain/types";
 import type { SeriesCatalogEntry } from "@/domain/seriesSources";
 import type { MatchPrepCall, MatchPrepGamePlan } from "@/domain/engines/matchPrep";
 
-type ModalTab = "single" | "matchprep";
+export type BriefingMode = "single" | "matchprep";
 
 interface CoachBriefingModalProps {
   report: CoachBriefingReport;
@@ -23,7 +24,8 @@ interface CoachBriefingModalProps {
   matchPrepPlan: MatchPrepGamePlan | null;
   isLoadingOpponent: boolean;
   opponentError: string | null;
-  initialMode?: ModalTab;
+  mode: BriefingMode;
+  onChangeMode: (mode: BriefingMode) => void;
   onSelectOpponent: (seriesId: string) => void;
   onRetryOpponent: () => void;
   onShowCallOnMap?: (call: MatchPrepCall) => void;
@@ -78,16 +80,16 @@ export function CoachBriefingModal({
   matchPrepPlan,
   isLoadingOpponent,
   opponentError,
-  initialMode = "single",
+  mode: requestedMode,
+  onChangeMode,
   onSelectOpponent,
   onRetryOpponent,
   onShowCallOnMap,
   onSaveMapPng,
   onClose,
 }: CoachBriefingModalProps) {
-  const [mode, setMode] = useState<ModalTab>(
-    initialMode === "matchprep" && matchupCandidates.length > 0 ? "matchprep" : "single"
-  );
+  const mode: BriefingMode =
+    requestedMode === "matchprep" && matchupCandidates.length > 0 ? "matchprep" : "single";
   const [copied, setCopied] = useState<"none" | "md" | "discord" | "blocked">("none");
   // Without a plan, copy and download would hand over the single-team report under a Match prep heading.
   const isPlanMissing = mode === "matchprep" && !matchPrepPlan;
@@ -142,7 +144,7 @@ export function CoachBriefingModal({
             <div className="flex rounded border border-[#20242e] bg-[#0c0e13] p-0.5 text-xs">
               <button
                 type="button"
-                onClick={() => setMode("single")}
+                onClick={() => onChangeMode("single")}
                 className={`rounded px-2.5 py-1 font-medium transition ${
                   mode === "single"
                     ? "bg-[#181b22] text-[#00aeef]"
@@ -156,7 +158,7 @@ export function CoachBriefingModal({
                 data-testid="tab-match-prep"
                 disabled={matchupCandidates.length === 0}
                 title={matchupCandidates.length === 0 ? "No other team on this map to prepare against" : undefined}
-                onClick={() => setMode("matchprep")}
+                onClick={() => onChangeMode("matchprep")}
                 className={`rounded px-2.5 py-1 font-medium transition disabled:cursor-not-allowed disabled:opacity-40 ${
                   mode === "matchprep"
                     ? "bg-[#181b22] text-[#00aeef]"
@@ -253,6 +255,11 @@ export function CoachBriefingModal({
                       ? "Loading opponent telemetry..."
                       : matchPrepPlan?.sampleSummary ?? "No plan yet."}
                   </p>
+                  {matchPrepPlan && (
+                    <p data-testid="plan-source" className="mt-1 text-[11px] leading-relaxed text-[#9aa3b2]">
+                      Source: {matchPrepPlan.sourceSummary}. Generated {matchPrepPlan.generatedAt.slice(0, 10)}.
+                    </p>
+                  )}
                 </div>
                 <div className="no-print flex items-center gap-2">
                   <label htmlFor="matchprep-opponent" className="text-[11px] font-medium text-[#9aa3b2]">
@@ -319,6 +326,9 @@ export function CoachBriefingModal({
               )}
             </div>
           )}
+          <p className="hidden border-t border-[#20242e] pt-3 text-[11px] print:block">
+            Made with {SITE_NAME}, {SITE_HOST}
+          </p>
         </div>
 
         <div className="no-print flex flex-wrap items-center justify-end gap-2 border-t border-[#20242e] bg-[#0c0e13] px-5 py-3">

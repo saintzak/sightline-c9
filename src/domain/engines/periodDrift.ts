@@ -175,6 +175,7 @@ function matchSetupsAcrossStages(
       const match: PersistentSetupMatch = {
         label: toSetup.label,
         zone: toSetup.zone,
+        centroid: toSetup.centroid,
         abilities: shared,
         fromOnlyAbilities,
         toOnlyAbilities,

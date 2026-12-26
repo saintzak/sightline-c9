@@ -1,4 +1,4 @@
-import type { OperatorAnchorProfile, ScoutAnalysisResult, Side, StageShiftResult } from "@/domain/types";
+import type { OperatorAnchorProfile, ScoutAnalysisResult, Side, StageShiftResult, Vec2 } from "@/domain/types";
 import { SOURCE_LABELS, type LoadedSeries, type SeriesCatalogEntry } from "@/domain/seriesSources";
 import { DEFAULT_SCOUT_FILTER } from "@/domain/engines/scoutPipeline";
 import { analyzeLoadedSeries } from "@/domain/engines/snapshotAnalysis";
@@ -22,9 +22,14 @@ export interface MatchPrepCall {
   detail: string;
   evidence: string;
   timing?: string;
+  /** Profile the call can be shown on. A call about a whole side of the game has no place and leaves it out. */
   targetSeriesId?: string;
   targetAnchorId?: string;
+  /** Card in the target profile's default slice that holds the same setup. */
+  targetSetupId?: string;
   targetZone?: string;
+  /** Spot to mark on the map when the call is not about an Operator position. */
+  targetPoint?: Vec2;
   targetSide?: Side;
   /** The call tells the coach to smoke targetAnchorId, so the map view should place that smoke. */
   placeSmoke?: boolean;
@@ -38,6 +43,8 @@ export interface MatchPrepGamePlan {
   mapId: string;
   mapName: string;
   sampleSummary: string;
+  /** Both teams' source labels and match dates. */
+  sourceSummary: string;
   attackCalls: MatchPrepCall[];
   defenseCalls: MatchPrepCall[];
   warnings: string[];
@@ -46,6 +53,34 @@ export interface MatchPrepGamePlan {
 }
 
 const MAX_DISCORD_CHARS = 1800;
+
+/** The team being prepared and its opponent. Kept apart from the profile on screen. */
+export interface Matchup {
+  ours: string;
+  theirs: string;
+}
+
+/**
+ * Turns the ids of a shared link into a matchup. The opponent has to be one the picker would offer, and
+ * the board has to show one of the two teams; anything else is reported as broken instead of guessed.
+ */
+export function resolveLinkedMatchup(
+  catalog: SeriesCatalogEntry[],
+  link: { shownId: string | null; ourSeriesId?: string; vsSeriesId?: string }
+): Matchup | null {
+  const ours = catalog.find((entry) => entry.seriesId === (link.ourSeriesId ?? link.shownId));
+  const theirs = link.vsSeriesId;
+  if (!ours || !theirs || (link.shownId !== ours.seriesId && link.shownId !== theirs)) return null;
+  const isOffered = findMatchupCandidates(catalog, ours).some((entry) => entry.seriesId === theirs);
+  return isOffered ? { ours: ours.seriesId, theirs } : null;
+}
+
+/** First and last match behind a profile, or its single date when that is all it has. */
+export function matchDates(entry: SeriesCatalogEntry): string {
+  const range = /(\d{4}-\d{2}-\d{2}) → (\d{4}-\d{2}-\d{2})/.exec(entry.gridSeriesRef);
+  if (!range) return entry.date;
+  return range[1] === range[2] ? range[1]! : `${range[1]} to ${range[2]}`;
+}
 
 /**
  * Finds other same-map catalog entries suitable for head-to-head match preparation.
@@ -142,13 +177,18 @@ function buildAttackCalls(
   const persistent =
     oppDefShift.status === "compared" ? oppDefShift.persistentSetups[0] : undefined;
   if (oppDefShift.status === "compared" && persistent) {
+    const card = oppDef.signatureSetups.find(
+      (s) => s.zone === persistent.zone && persistent.abilities.every((a) => s.abilities.includes(a))
+    );
     calls.push({
       tag: "ANTI-STRAT",
       title: `Punish recurring ${persistent.zone} setup`,
       detail: `${persistent.label} repeated across ${oppDefShift.fromEvent} (${describeStageCount(persistent, "from", oppDefShift.fromRounds)}) and ${oppDefShift.toEvent} (${describeStageCount(persistent, "to", oppDefShift.toRounds)}). Bait early before committing site execute.`,
       evidence: `${persistent.fromFrequencyPct}% to ${persistent.toFrequencyPct}% across stages`,
       targetSeriesId: oppSeriesId,
+      ...(card ? { targetSetupId: card.id } : {}),
       targetZone: persistent.zone,
+      targetPoint: card?.centroid ?? persistent.centroid,
       targetSide: "defense",
     });
   } else if (oppDef.signatureSetups[0]) {
@@ -160,7 +200,9 @@ function buildAttackCalls(
       evidence: `${setup.roundCount}/${oppDef.matchedRounds} def rds`,
       timing: `T+${setup.medianTimestampSec}s (${formatRoundClock(setup.medianTimestampSec)})`,
       targetSeriesId: oppSeriesId,
+      targetSetupId: setup.id,
       targetZone: setup.zone,
+      targetPoint: setup.centroid,
       targetSide: "defense",
     });
   }
@@ -178,6 +220,7 @@ function buildAttackCalls(
       evidence: `${secondaryHotspot.eventCount}/${oppDef.heatmap.sampleCount} casts`,
       targetSeriesId: oppSeriesId,
       targetZone: secondaryHotspot.nearestCallout,
+      targetPoint: { x: secondaryHotspot.x, y: secondaryHotspot.y },
       targetSide: "defense",
     });
   }
@@ -234,7 +277,9 @@ function buildDefenseCalls(
       evidence: `${oppSetup.roundCount}/${oppAtk.matchedRounds} atk rds`,
       timing: `T+${oppSetup.medianTimestampSec}s (${formatRoundClock(oppSetup.medianTimestampSec)})`,
       targetSeriesId: oppSeriesId,
+      targetSetupId: oppSetup.id,
       targetZone: oppSetup.zone,
+      targetPoint: oppSetup.centroid,
       targetSide: "attack",
     });
   } else if (oppAtk.heatmap.hotspots.length > 0) {
@@ -248,6 +293,7 @@ function buildDefenseCalls(
       evidence: `${hs.eventCount}/${oppAtk.heatmap.sampleCount} casts`,
       targetSeriesId: oppSeriesId,
       targetZone: hs.nearestCallout,
+      targetPoint: { x: hs.x, y: hs.y },
       targetSide: "attack",
     });
   }
@@ -264,8 +310,6 @@ function buildDefenseCalls(
         title: `Track ${oppTeam} Operator rounds`,
         detail: `${oppTeam} holds an attack Operator in ${opBuyRatePct}% of rounds (${opBuyRounds}/${atkRounds} rds)${describePeakEconomy(oppAtk)}. Call jump-peeks and double-swings on those buys.`,
         evidence,
-        targetSeriesId: oppSeriesId,
-        targetSide: "attack",
       });
     } else {
       calls.push({
@@ -277,8 +321,6 @@ function buildDefenseCalls(
             : `${oppTeam} held an attack Operator in ${opBuyRounds} of ${atkRounds} rounds`
         }: prioritize anti-rifle crossfires and trade setups over Operator jump-peeks.`,
         evidence,
-        targetSeriesId: oppSeriesId,
-        targetSide: "attack",
       });
     }
   }
@@ -348,14 +390,17 @@ export function buildMatchPrepPlan(
   );
 
   const sourceSummary = [ourBundle.entry, oppBundle.entry]
-    .map((entry) => `${entry.teamName}: ${SOURCE_LABELS[entry.source]}`)
+    .map((entry) => `${entry.teamName}: ${SOURCE_LABELS[entry.source]}, matches ${matchDates(entry)}`)
     .join(" | ");
+  const generatedAt = new Date().toISOString();
+  const generatedOn = generatedAt.slice(0, 10);
   const callCount = (calls: MatchPrepCall[]) => `${calls.length} ${calls.length === 1 ? "call" : "calls"}`;
 
   const discordLines: string[] = [
     `**${matchupTitle}**`,
     `Samples: ${sampleSummary}`,
     `Source: ${sourceSummary}`,
+    `Generated: ${generatedOn}`,
     "",
     `**Attack Plan (${callCount(attackCalls)})**`,
     ...attackCalls.map(
@@ -383,6 +428,7 @@ export function buildMatchPrepPlan(
     "",
     `- **Samples:** ${sampleSummary}`,
     `- **Source:** ${sourceSummary}`,
+    `- **Generated:** ${generatedOn}`,
     "",
   ];
   for (const w of warnings) {
@@ -401,13 +447,14 @@ export function buildMatchPrepPlan(
   }
 
   return {
-    generatedAt: new Date().toISOString(),
+    generatedAt,
     matchupTitle,
     ourTeam,
     opponentTeam: oppTeam,
     mapId: ourBundle.entry.mapId,
     mapName,
     sampleSummary,
+    sourceSummary,
     attackCalls,
     defenseCalls,
     warnings,
