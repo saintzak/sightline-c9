@@ -13,6 +13,7 @@ import type {
 import type { LoadedSeries } from "@/domain/seriesSources";
 import { DEFAULT_SCOUT_FILTER } from "@/domain/engines/scoutPipeline";
 import { analyzeLoadedSeries } from "@/domain/engines/snapshotAnalysis";
+import { describeStageCount, formatSetupLabels } from "@/domain/engines/setupCluster";
 import { REPORT_THRESHOLDS } from "@/domain/engines/counterStrat";
 
 const SETUP_CLUSTER_MAX_DIST = 0.06;
@@ -117,6 +118,11 @@ function abilityJaccard(a: string[], b: string[]): number {
   return union === 0 ? 0 : inter / union;
 }
 
+function abilitiesMissingFrom(own: string[], other: string[]): string[] {
+  const known = new Set(other.map((s) => s.toLowerCase()));
+  return own.filter((ability) => !known.has(ability.toLowerCase()));
+}
+
 function toStageSetupSummary(s: SignatureSetupCluster): StageSetupSummary {
   return {
     label: s.label,
@@ -136,7 +142,7 @@ function matchSetupsAcrossStages(
   absent: StageSetupSummary[];
 } {
   const usedTo = new Set<number>();
-  const persistent: PersistentSetupMatch[] = [];
+  const matches: { setup: SignatureSetupCluster; match: PersistentSetupMatch }[] = [];
   const absent: StageSetupSummary[] = [];
 
   for (const fromSetup of fromSetups) {
@@ -163,11 +169,15 @@ function matchSetupsAcrossStages(
     if (bestIdx >= 0) {
       usedTo.add(bestIdx);
       const toSetup = toSetups[bestIdx]!;
-      persistent.push({
-        fromLabel: fromSetup.label,
-        toLabel: toSetup.label,
+      const fromOnlyAbilities = abilitiesMissingFrom(fromSetup.abilities, toSetup.abilities);
+      const toOnlyAbilities = abilitiesMissingFrom(toSetup.abilities, fromSetup.abilities);
+      const shared = abilitiesMissingFrom(toSetup.abilities, toOnlyAbilities);
+      const match: PersistentSetupMatch = {
+        label: toSetup.label,
         zone: toSetup.zone,
-        abilities: toSetup.abilities.length >= fromSetup.abilities.length ? toSetup.abilities : fromSetup.abilities,
+        abilities: shared,
+        fromOnlyAbilities,
+        toOnlyAbilities,
         fromFrequencyPct: fromSetup.frequencyPct,
         toFrequencyPct: toSetup.frequencyPct,
         fromRoundCount: fromSetup.roundCount,
@@ -175,7 +185,8 @@ function matchSetupsAcrossStages(
         fromWinRatePct: fromSetup.winRatePct,
         toWinRatePct: toSetup.winRatePct,
         frequencyDeltaPct: Number((toSetup.frequencyPct - fromSetup.frequencyPct).toFixed(1)),
-      });
+      };
+      matches.push({ setup: { ...toSetup, abilities: shared }, match });
     } else {
       absent.push(toStageSetupSummary(fromSetup));
     }
@@ -185,7 +196,9 @@ function matchSetupsAcrossStages(
     .filter((_, idx) => !usedTo.has(idx))
     .map(toStageSetupSummary);
 
-  persistent.sort((a, b) => b.toFrequencyPct - a.toFrequencyPct);
+  matches.sort((a, b) => b.match.toFrequencyPct - a.match.toFrequencyPct);
+  const labels = formatSetupLabels(matches.map((m) => m.setup)).map((s) => s.label);
+  const persistent = matches.map((m, idx) => ({ ...m.match, label: labels[idx]! }));
   return { persistent, added, absent };
 }
 
@@ -389,12 +402,12 @@ export function computeStageShift(
   if (persistent.length > 0) {
     const top = persistent[0]!;
     summaryBullets.push(
-      `${persistent.length} repeated setup(s) persisted from ${fromEval.event.name} into ${toEval.event.name}; ${top.toLabel} ran in ${top.fromFrequencyPct}% (${top.fromRoundCount}/${fromA.matchedRounds} rounds) -> ${top.toFrequencyPct}% (${top.toRoundCount}/${toA.matchedRounds} rounds).`
+      `${persistent.length} repeated setup(s) persisted from ${fromEval.event.name} into ${toEval.event.name}; ${top.label} went from ${top.fromFrequencyPct}% (${describeStageCount(top, "from", fromA.matchedRounds)}) to ${top.toFrequencyPct}% (${describeStageCount(top, "to", toA.matchedRounds)}).`
     );
   }
   if (opBuyRate.notable) {
     summaryBullets.push(
-      `Operator buy rate shifted from ${opBuyRate.fromPct}% (${opBuyRate.fromCount}/${opBuyRate.fromTotal} rounds) to ${opBuyRate.toPct}% (${opBuyRate.toCount}/${opBuyRate.toTotal} rounds).`
+      `Rounds with an Operator in hand shifted from ${opBuyRate.fromPct}% (${opBuyRate.fromCount}/${opBuyRate.fromTotal} rounds) to ${opBuyRate.toPct}% (${opBuyRate.toCount}/${opBuyRate.toTotal} rounds).`
     );
   }
   if (winRate.notable) {

@@ -34,7 +34,7 @@ describe("match prep game plan", () => {
     const g2Candidates = findMatchupCandidates(catalog, g2.entry);
     expect(g2Candidates[0]?.focus).toBe("cloud9");
 
-    const plan = buildMatchPrepPlan(c9, g2, [], "https://sightline-c9.vercel.app/?p=grid:cloud9:haven&side=defense");
+    const plan = buildMatchPrepPlan(c9, g2, "https://sightline-c9.vercel.app/?p=grid:cloud9:haven&side=defense");
     expect(plan.matchupTitle).toBe("Match Prep: Cloud9 vs G2 Esports on Haven");
     expect(plan.attackCalls.length).toBeGreaterThanOrEqual(2);
     expect(plan.attackCalls.length).toBeLessThanOrEqual(3);
@@ -49,8 +49,8 @@ describe("match prep game plan", () => {
     expect(plan.markdown).toContain("## Defense Plan");
     expect(plan.defenseCalls.some((c) => /spawn/i.test(c.title))).toBe(false);
     const econCall = plan.defenseCalls.find((c) => c.tag.startsWith("ECON CALL"));
-    expect(econCall?.tag).toBe("ECON CALL (LOW N)");
-    expect(econCall?.detail).toContain("4/114 rds");
+    expect(econCall?.tag).toBe("ECON CALL");
+    expect(econCall?.detail).toContain("4 of 114 rounds");
     expect(plan.attackCalls.some((c) => c.detail.includes("Conditioning early fakes"))).toBe(false);
     expect(plan.attackCalls.every((c) => c.targetSeriesId === g2.entry.seriesId)).toBe(true);
     expect(plan.attackCalls[0]?.targetAnchorId).toBeTruthy();

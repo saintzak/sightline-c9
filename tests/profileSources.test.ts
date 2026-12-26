@@ -88,7 +88,7 @@ describe("match prep sources", () => {
     const real = loadSeriesBundle("grid:g2-esports:haven")!;
     const own = loadSeriesBundle("grid:cloud9:haven")!;
     const imported = { ...own, entry: { ...own.entry, source: "imported", teamName: "My Scrim" } } as LoadedSeries;
-    const plan = buildMatchPrepPlan(imported, real, []);
+    const plan = buildMatchPrepPlan(imported, real);
     for (const text of [plan.discordSummary, plan.markdown]) {
       expect(text).toContain("My Scrim: IMPORTED");
       expect(text).toContain("G2 Esports: GRID team aggregates");
@@ -96,7 +96,7 @@ describe("match prep sources", () => {
   });
 
   it("prints the number of calls it really made", () => {
-    const plan = buildMatchPrepPlan(loadSeriesBundle("grid:cloud9:lotus")!, loadSeriesBundle("grid:sentinels:lotus")!, []);
+    const plan = buildMatchPrepPlan(loadSeriesBundle("grid:cloud9:lotus")!, loadSeriesBundle("grid:sentinels:lotus")!);
     expect(plan.attackCalls.length + plan.defenseCalls.length).toBeLessThan(6);
     expect(plan.discordSummary).toContain(`Attack Plan (${plan.attackCalls.length} calls)`);
     expect(plan.discordSummary).toContain(`Defense Plan (${plan.defenseCalls.length} calls)`);
