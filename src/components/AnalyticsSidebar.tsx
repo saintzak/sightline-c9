@@ -24,6 +24,7 @@ import {
   estimateSmokeWindowFraction,
   formatRoundClock,
   selectTakeawayAnchor,
+  smokeForTiming,
 } from "@/domain/engines/counterStrat";
 import { handleTabKeys, tabPanelProps, tabProps } from "@/components/tabs";
 import { isSmokeOnPosition } from "@/domain/engines/autoCounter";
@@ -144,11 +145,13 @@ export function AnalyticsSidebar({
     selectedAnchor ??
     firstHitAnchor ??
     selectTakeawayAnchor(operatorProfile.anchors);
-  const activeSmokePin = counterPins.find((pin) => pin.kind === "smoke") ?? null;
+  const activeSmokePin = smokeForTiming(
+    counterSim.anchorImpacts.find((imp) => imp.anchorId === windowAnchor?.id),
+    counterPins
+  );
   const effectiveDeploySec =
     windowAnchor && windowAnchor.medianPeekSec !== null
       ? (activeSmokePin?.deployTimeSec ??
-          counterSim.recommendedDeployWindowSec ??
           Math.max(
             2,
             Math.round(windowAnchor.p25PeekSec ?? windowAnchor.medianPeekSec) - 3
@@ -918,8 +921,8 @@ export function AnalyticsSidebar({
                   {holdoutBacktest.optimizedCorridorOccludedPct === 0 &&
                     holdoutBacktest.baselineCorridorOccludedPct === 0 && (
                       <p className="text-[11px] leading-relaxed text-[#fbbf24]">
-                        The main Operator changed site in the later stage. Try 2 smokes or
-                        check the Shift tab.
+                        Neither plan covers an average aim corridor in the later stage. Compare
+                        the stages in the Shift tab.
                       </p>
                     )}
 

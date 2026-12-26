@@ -1057,7 +1057,7 @@ export function TacticalCanvas({
       ctx.fillRect(0, headerH + outSize, out.width, footerH);
       ctx.fillStyle = "#6b7485";
       ctx.font = `500 13px ${resolvedFonts.mono}`;
-      ctx.fillText(`sightline-c9.vercel.app  |  ${meta.source}  |  MIT License`, 28, headerH + outSize + 25);
+      ctx.fillText(`sightline-c9.vercel.app  |  ${meta.source}`, 28, headerH + outSize + 25);
 
       return out.toDataURL("image/png");
     };

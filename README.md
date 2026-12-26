@@ -32,6 +32,28 @@ On defense with one smoke, the optimizer covers at least half a point more corri
 
 ## Architecture at a glance
 
+```mermaid
+flowchart TB
+  subgraph local["Local only, never committed"]
+    pack["GRID starter pack"] --> ingest["scripts/ingest-grid.ts<br/>seriesReplay, profileBuilder"]
+    ingest --> cache[".grid-cache/"]
+  end
+  cache --> exporter["scripts/export-aggregates.ts<br/>small-group and recovery checks"]
+  exporter --> agg["src/data/aggregates/"]
+  sim["tournamentTelemetry.ts<br/>simulated teams"] --> repo
+  cache -. "local server only" .-> repo["seriesRepository.ts"]
+  agg --> repo
+  repo --> page["page.tsx, /api/series"]
+  page --> bench["SightlineWorkbench.tsx"]
+  upload["JSONL upload"] --> adapter["/api/grid/import<br/>gridAdapter.ts, Zod checks"]
+  adapter --> bench
+  bench <--> engines["src/domain/engines/<br/>heatmap, setups, counters,<br/>holdout, Match Prep"]
+  bench --> views["TacticalCanvas, AnalyticsSidebar,<br/>CoachBriefingModal"]
+  views --> out["Share link, Map PNG,<br/>Discord, Markdown, print"]
+  repo --> api["/api/scout, /api/counter-sim,<br/>/api/briefing"]
+  api <--> engines
+```
+
 | Layer | Responsibility | Key modules |
 |---|---|---|
 | Spatial engines | 2D Gaussian KDE, DBSCAN setup clusters, raycast visibility, crossing/on-anchor & 2-smoke optimizer, stage holdout backtest, stage stability, Match Prep planner | `src/domain/engines/` |
@@ -90,7 +112,7 @@ npm run export:aggregates
 
 ```bash
 npm run typecheck
-npm test           # 268 unit, geometry, optimizer, backtest, Match Prep, disclosure, import, and API tests across 31 files (Vitest 5)
+npm test           # 277 unit, geometry, optimizer, backtest, Match Prep, disclosure, import, and API tests across 31 files (Vitest 5)
 npm run lint
 npm run build
 npm audit --omit=optional   # 0 vulnerabilities
