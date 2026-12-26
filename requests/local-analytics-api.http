@@ -35,15 +35,15 @@ Content-Type: application/json
       "x": 0.87,
       "y": 0.49,
       "radius": 0.068,
-      "deployTimeSec": 41
+      "deployTimeSec": 15
     }
   ]
 }
 
 > {%
-client.test("Counter-smoke simulation returns valid occlusion", function() {
+client.test("Counter-smoke covers part of the Operator corridors", function() {
   client.assert(response.status === 200, "Expected HTTP 200");
-  client.assert(response.body.totalCorridorOccludedPct >= 0, "Expected occlusion >= 0");
+  client.assert(response.body.totalCorridorOccludedPct > 0, "Expected occlusion > 0");
 });
 %}
 
@@ -73,7 +73,7 @@ Content-Type: application/json
 
 {
   "format": "jsonl",
-  "payload": "{\"eventType\":\"round_meta\",\"seriesId\":\"sample-scrim-01\",\"tournament\":\"Illustrative Sample Scrim\",\"circuit\":\"Custom GRID\",\"teamName\":\"Sample Scrim Team A\",\"opponentName\":\"Sample Defense B\",\"mapId\":\"ascent\",\"roundNumber\":1,\"side\":\"defense\",\"economy\":\"full_buy\",\"teamCredits\":21400,\"won\":true}\n{\"eventType\":\"utility_cast\",\"roundNumber\":1,\"timestampSec\":9,\"agent\":\"Sova\",\"role\":\"Initiator\",\"ability\":\"Recon Bolt\",\"category\":\"recon\",\"origin\":{\"x\":0.28,\"y\":0.21},\"target\":{\"x\":0.23,\"y\":0.56},\"radius\":0.075,\"zone\":\"A Main\"}\n{\"eventType\":\"operator_duel\",\"roundNumber\":1,\"timestampSec\":14,\"player\":\"SniperOne\",\"agent\":\"Jett\",\"anchor\":{\"x\":0.27,\"y\":0.29},\"aimAngleDeg\":102,\"fovDeg\":34,\"zone\":\"A Main Arch\",\"firstContact\":true,\"killSecured\":true,\"repositioned\":true}"
+  "payload": "{\"eventType\":\"round_meta\",\"seriesId\":\"sample-scrim-01\",\"tournament\":\"Illustrative Sample Scrim\",\"circuit\":\"Custom GRID\",\"teamName\":\"Sample Scrim Team A\",\"opponentName\":\"Sample Defense B\",\"mapId\":\"ascent\",\"roundNumber\":1,\"side\":\"defense\",\"economy\":\"full_buy\",\"teamCredits\":21400,\"won\":true,\"operatorBought\":true}\n{\"eventType\":\"utility_cast\",\"roundNumber\":1,\"timestampSec\":9,\"agent\":\"Sova\",\"role\":\"Initiator\",\"ability\":\"Recon Bolt\",\"category\":\"recon\",\"origin\":{\"x\":0.28,\"y\":0.21},\"target\":{\"x\":0.23,\"y\":0.56},\"radius\":0.075,\"zone\":\"A Main\"}\n{\"eventType\":\"operator_duel\",\"roundNumber\":1,\"timestampSec\":14,\"player\":\"SniperOne\",\"agent\":\"Jett\",\"anchor\":{\"x\":0.27,\"y\":0.29},\"aimAngleDeg\":102,\"fovDeg\":34,\"zone\":\"A Main Arch\",\"firstContact\":true,\"killSecured\":true,\"repositioned\":true}"
 }
 
 > {%

@@ -37,21 +37,39 @@ export function relabelZone(mapId: string, zone: string): string {
   return letter ? `${letter} ${match[2]!}` : zone;
 }
 
+/**
+ * Learned maps place these two labels at the average player position when the round goes live, which is
+ * near the barriers and not at the spawn. Hand-drawn schematics have true drawn spawns and keep them.
+ */
+const LEARNED_START_LABELS: Readonly<Record<string, string>> = {
+  "ATK SPAWN": "ATK BARRIERS (AVG)",
+  "DEF SPAWN": "DEF BARRIERS (AVG)",
+};
+
+/** Name shown for a zone that comes from a learned map. */
+export function relabelLearnedZone(mapId: string, zone: string): string {
+  return LEARNED_START_LABELS[zone] ?? relabelZone(mapId, zone);
+}
+
+/** True for the area a team starts the round in, under either name. */
+export function isStartArea(zone: string): boolean {
+  return /\b(spawn|barriers)\b/i.test(zone);
+}
+
 export function relabelSetupLabel(mapId: string, label: string): string {
   const sep = " · ";
   const idx = label.indexOf(sep);
-  if (idx <= 0) return relabelZone(mapId, label);
+  if (idx <= 0) return relabelLearnedZone(mapId, label);
   const head = label.slice(0, idx);
-  const mapped = relabelZone(mapId, head);
+  const mapped = relabelLearnedZone(mapId, head);
   return mapped === head ? label : `${mapped}${label.slice(idx)}`;
 }
 
 export function relabelBlueprint(mapId: string, bp: TacticalMapBlueprint): TacticalMapBlueprint {
-  if (!hasSiteLetterMap(mapId)) return bp;
   return {
     ...bp,
-    callouts: bp.callouts.map((c) => ({ ...c, name: relabelZone(mapId, c.name) })),
-    siteZones: bp.siteZones.map((z) => ({ ...z, label: relabelZone(mapId, z.label) })),
+    callouts: bp.callouts.map((c) => ({ ...c, name: relabelLearnedZone(mapId, c.name) })),
+    siteZones: bp.siteZones.map((z) => ({ ...z, label: relabelLearnedZone(mapId, z.label) })),
   };
 }
 
@@ -63,19 +81,19 @@ function relabelSnapshot(mapId: string, snap: AggregateSnapshot | null): Aggrega
       ...snap.heatmap,
       hotspots: snap.heatmap.hotspots.map((h) => ({
         ...h,
-        nearestCallout: relabelZone(mapId, h.nearestCallout),
+        nearestCallout: relabelLearnedZone(mapId, h.nearestCallout),
       })),
     },
     signatureSetups: snap.signatureSetups.map((s) => ({
       ...s,
-      zone: relabelZone(mapId, s.zone),
+      zone: relabelLearnedZone(mapId, s.zone),
       label: relabelSetupLabel(mapId, s.label),
     })),
     operatorProfile: {
       ...snap.operatorProfile,
       anchors: snap.operatorProfile.anchors.map((a) => ({
         ...a,
-        zone: relabelZone(mapId, a.zone),
+        zone: relabelLearnedZone(mapId, a.zone),
       })),
     },
   };
@@ -91,7 +109,7 @@ function relabelAggregateProfile(mapId: string, profile: AggregateProfile): Aggr
 
 export function relabelLoadedSeries(bundle: LoadedSeries): LoadedSeries {
   const mapId = bundle.entry.mapId;
-  if (!hasSiteLetterMap(mapId) || bundle.entry.source === "simulated") return bundle;
+  if (bundle.entry.source === "simulated") return bundle;
   const blueprint = relabelBlueprint(mapId, bundle.blueprint);
   if (bundle.kind === "snapshot") {
     return {
@@ -109,11 +127,11 @@ export function relabelLoadedSeries(bundle: LoadedSeries): LoadedSeries {
         ...r,
         utilityEvents: r.utilityEvents.map((ev) => ({
           ...ev,
-          zone: relabelZone(mapId, ev.zone),
+          zone: relabelLearnedZone(mapId, ev.zone),
         })),
         operatorDuels: r.operatorDuels.map((d) => ({
           ...d,
-          zone: relabelZone(mapId, d.zone),
+          zone: relabelLearnedZone(mapId, d.zone),
         })),
       })),
     },

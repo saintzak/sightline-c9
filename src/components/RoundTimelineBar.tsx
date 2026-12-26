@@ -69,6 +69,7 @@ export function RoundTimelineBar({
             <button
               key={item.id}
               type="button"
+              aria-pressed={activePhase === item.id}
               onClick={() => onSelectPhase(item.id)}
               className={`rounded px-2.5 py-1 text-[11px] font-medium transition ${
                 activePhase === item.id

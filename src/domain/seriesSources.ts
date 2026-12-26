@@ -13,7 +13,7 @@ import type {
 /**
  * Where a scouting profile comes from. See CONTRACT.md.
  * - "grid": full per-cast profile from a local `npm run ingest` (never committed).
- * - "aggregate": committed result snapshots that cannot be turned back into match events.
+ * - "aggregate": committed result snapshots: counts, rates and coarse densities, no event records.
  * - "imported": user-uploaded JSONL or Series State payload (unverified).
  * - "simulated": seeded demo telemetry on hand-drawn maps.
  */
@@ -66,7 +66,10 @@ export const AGGREGATE_THRESHOLDS = {
   minSnapshotRounds: 10,
   /** Smallest derivable mix of slices that nothing in the app names. */
   minMixedGroupRounds: 5,
-  minHeatmapSamples: 20,
+  /** Casts behind a published density grid. */
+  minHeatmapSamples: 80,
+  /** Cells where fewer casts than this overlap are published as empty. */
+  minHeatmapOverlap: 3,
   minSetupRounds: 3,
   minAnchorDuels: 2,
   minBinDuels: 3,
@@ -82,8 +85,11 @@ export function snapshotKey(side: Side | "all", economy: EconomyTier | "all", ev
   return event ? `${side}|${economy}|${event}` : `${side}|${economy}`;
 }
 
-export interface AggregateHeatmap extends Omit<KdeHeatmapGrid, "values"> {
-  /** base64, one byte per cell: round(255 * value), value in 0..1 of the peak. Empty when the slice is too sparse. */
+/** Published density grids hold 0..HEATMAP_STEPS, so 16 levels: finer steps let single casts be solved for. */
+export const HEATMAP_STEPS = 15;
+
+export interface AggregateHeatmap extends Omit<KdeHeatmapGrid, "values" | "maxDensity"> {
+  /** base64, one byte per cell: round(HEATMAP_STEPS * value), value in 0..1 of the peak. Empty when the slice is too sparse. */
   encodedValues: string;
 }
 
@@ -98,9 +104,12 @@ export interface AggregateSnapshot {
   operatorProfile: Omit<OperatorProfileSummary, "anchors"> & { anchors: AggregateAnchor[] };
 }
 
+/** Bump on a breaking change of the file format; the loader accepts only this version. */
+export const AGGREGATE_VERSION = 3;
+
 export interface AggregateProfile {
   kind: "sightline-aggregate";
-  version: 2;
+  version: typeof AGGREGATE_VERSION;
   entry: SeriesCatalogEntry;
   availableAgents: string[];
   /** Tournament stages with at least AGGREGATE_THRESHOLDS.minSnapshotRounds rounds, and their round counts. */
@@ -111,7 +120,7 @@ export interface AggregateProfile {
 export function isAggregateProfile(value: unknown): value is AggregateProfile {
   if (!value || typeof value !== "object") return false;
   const v = value as Partial<AggregateProfile>;
-  return v.kind === "sightline-aggregate" && v.version === 2 && typeof v.snapshots === "object" && v.snapshots !== null;
+  return v.kind === "sightline-aggregate" && v.version === AGGREGATE_VERSION && typeof v.snapshots === "object" && v.snapshots !== null;
 }
 
 /** What the workbench and the API routes analyse: full telemetry or a result snapshot. */
@@ -126,9 +135,14 @@ export function listEventNames(loaded: LoadedSeries): string[] {
   return [...new Set(loaded.series.rounds.flatMap((r) => (r.event ? [r.event] : [])))];
 }
 
-/** `values` are already relative to the peak (0..1), so the full byte range is used whatever the peak is. */
-export function encodeHeatmapValues(values: number[]): string {
-  const bytes = Uint8Array.from(values, (v) => Math.max(0, Math.min(255, Math.round(255 * v))));
+/** A share of the peak rounded to the published steps. */
+export function coarsenDensity(value: number): number {
+  return Math.max(0, Math.min(HEATMAP_STEPS, Math.round(HEATMAP_STEPS * value))) / HEATMAP_STEPS;
+}
+
+/** `values` are relative to the peak (0..1). Cells under `floor` are stored as empty. */
+export function encodeHeatmapValues(values: number[], floor = 0): string {
+  const bytes = Uint8Array.from(values, (v) => (v < floor ? 0 : Math.round(coarsenDensity(v) * HEATMAP_STEPS)));
   let binary = "";
   for (const b of bytes) binary += String.fromCharCode(b);
   return btoa(binary);
@@ -145,6 +159,6 @@ export function decodeHeatmapValues(encoded: string, cellCount: number): number[
   }
   if (binary.length !== cellCount) return zeros();
   const out = new Array<number>(cellCount);
-  for (let i = 0; i < cellCount; i += 1) out[i] = binary.charCodeAt(i) / 255;
+  for (let i = 0; i < cellCount; i += 1) out[i] = Math.min(1, binary.charCodeAt(i) / HEATMAP_STEPS);
   return out;
 }

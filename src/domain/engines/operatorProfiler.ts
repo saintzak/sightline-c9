@@ -23,18 +23,63 @@ const CREDIT_BUCKETS: Array<{ label: string; min: number; max: number }> = [
   { label: "24k+", min: 24000, max: Number.POSITIVE_INFINITY },
 ];
 
-/** Lowest credit bucket where the Operator buy rate reaches 50% (n >= 2), else the highest rate seen. */
+function bucketWithHighestRate(economyCurve: EconomyBuyBucket[]): EconomyBuyBucket | null {
+  const seen = economyCurve.filter((b) => b.opRounds > 0);
+  // A single round is only used when nothing better is known.
+  const pool = seen.some((b) => b.totalRounds >= 2) ? seen.filter((b) => b.totalRounds >= 2) : seen;
+  return [...pool].sort((a, b) => b.buyRatePct - a.buyRatePct || b.totalRounds - a.totalRounds)[0] ?? null;
+}
+
+/** Where the Operator is in hand at least half the time, and where that rate is highest. */
+export function summarizeOperatorEconomy(economyCurve: EconomyBuyBucket[]): {
+  reachesHalf: EconomyBuyBucket | null;
+  highest: EconomyBuyBucket | null;
+} {
+  return {
+    reachesHalf: economyCurve.find((b) => b.totalRounds >= 2 && b.buyRatePct >= 50) ?? null,
+    highest: bucketWithHighestRate(economyCurve),
+  };
+}
+
+/** The rate is at least half, but only on a single round, so neither "50%" nor "under 50%" can be claimed. */
+function isThinPeak(reachesHalf: EconomyBuyBucket | null, highest: EconomyBuyBucket): boolean {
+  return !reachesHalf && highest.buyRatePct >= 50;
+}
+
+/**
+ * States both ends of the credit curve. The bucket that first reaches 50% is neither the start nor the
+ * peak of Operator use, so it is never shown alone when another bucket is higher.
+ */
+export function describeOperatorEconomy(economyCurve: EconomyBuyBucket[]): string | null {
+  const { reachesHalf, highest } = summarizeOperatorEconomy(economyCurve);
+  if (!highest) return null;
+  const rate = (b: EconomyBuyBucket) => `${b.buyRatePct}%, ${b.opRounds}/${b.totalRounds} rounds`;
+  if (isThinPeak(reachesHalf, highest)) {
+    return `shows up only at credit levels with a single round (${highest.opRounds}/${highest.totalRounds} at ${highest.label}), too few to show a pattern`;
+  }
+  if (!reachesHalf) {
+    return `stays under 50% at every credit level; highest at ${highest.label} team credits (${rate(highest)})`;
+  }
+  return reachesHalf.minCredits === highest.minCredits
+    ? `reaches 50% at ${reachesHalf.label} team credits, also the highest rate (${rate(highest)})`
+    : `reaches 50% at ${reachesHalf.label} team credits (${rate(reachesHalf)}); highest at ${highest.label} (${rate(highest)})`;
+}
+
+/** Lowest credit bucket where the Operator-in-hand rate reaches 50% (n >= 2), else the highest rate seen. */
 export function findBuyTrigger(
   economyCurve: EconomyBuyBucket[]
 ): Pick<OperatorProfileSummary, "buyTriggerLabel" | "buyTriggerCredits"> {
-  const bucket =
-    economyCurve.find((b) => b.totalRounds >= 2 && b.buyRatePct >= 50) ??
-    [...economyCurve]
-      .filter((b) => b.totalRounds > 0)
-      .sort((a, b) => b.buyRatePct - a.buyRatePct)[0];
-  return bucket && bucket.opRounds > 0
-    ? { buyTriggerLabel: `${bucket.label} (${bucket.buyRatePct}% buy)`, buyTriggerCredits: bucket.minCredits }
-    : { buyTriggerLabel: "Insufficient sample", buyTriggerCredits: 19500 };
+  const { reachesHalf, highest } = summarizeOperatorEconomy(economyCurve);
+  const bucket = reachesHalf ?? highest;
+  if (!bucket || !highest) return { buyTriggerLabel: "Insufficient sample", buyTriggerCredits: 19500 };
+  if (isThinPeak(reachesHalf, highest)) {
+    return { buyTriggerLabel: "Too few rounds per credit level", buyTriggerCredits: bucket.minCredits };
+  }
+  const parts = [
+    reachesHalf ? `50% at ${reachesHalf.label}` : "Under 50%",
+    `highest ${highest.label} (${highest.buyRatePct}%)`,
+  ];
+  return { buyTriggerLabel: parts.join(" · "), buyTriggerCredits: bucket.minCredits };
 }
 
 /** Joins every bucket that has rounds, but fewer than `minRounds`, with its smaller neighbour. */

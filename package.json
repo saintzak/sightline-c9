@@ -7,7 +7,7 @@
   },
   "description": "VALORANT & Game Changers Tactical Utility Intelligence, Operator Sightline Profiler & Counter-Strat Workbench (Cloud9 x JetBrains Hackathon 2026)",
   "scripts": {
-    "dev": "portless next dev",
+    "dev": "node scripts/dev/start-dev.mjs",
     "dev:raw": "next dev -H 127.0.0.1",
     "build": "next build",
     "start": "next start",

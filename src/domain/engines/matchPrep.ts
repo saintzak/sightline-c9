@@ -1,14 +1,19 @@
-import type { CounterPin, OperatorAnchorProfile, ScoutAnalysisResult, Side, StageShiftResult } from "@/domain/types";
+import type { OperatorAnchorProfile, ScoutAnalysisResult, Side, StageShiftResult, Vec2 } from "@/domain/types";
 import { SOURCE_LABELS, type LoadedSeries, type SeriesCatalogEntry } from "@/domain/seriesSources";
 import { DEFAULT_SCOUT_FILTER } from "@/domain/engines/scoutPipeline";
 import { analyzeLoadedSeries } from "@/domain/engines/snapshotAnalysis";
-import { computeStageShift } from "@/domain/engines/periodDrift";
+import { computeStageShift, SETUP_CLUSTER_MAX_DIST } from "@/domain/engines/periodDrift";
 import {
   REPORT_THRESHOLDS,
   formatRoundClock,
+  holdStance,
+  opponentAnchorAdvice,
   selectTakeawayAnchor,
-  simulateCounterStrats,
+  selfScoutAnchorAdvice,
 } from "@/domain/engines/counterStrat";
+import { summarizeOperatorEconomy } from "@/domain/engines/operatorProfiler";
+import { describeStageCount, setupUsePhrase } from "@/domain/engines/setupCluster";
+import { isStartArea } from "@/domain/maps/siteLetters";
 import { casterPinnedAbilitiesIn } from "@/domain/abilityLanding";
 
 export interface MatchPrepCall {
@@ -17,9 +22,14 @@ export interface MatchPrepCall {
   detail: string;
   evidence: string;
   timing?: string;
+  /** Profile the call can be shown on. A call about a whole side of the game has no place and leaves it out. */
   targetSeriesId?: string;
   targetAnchorId?: string;
+  /** Card in the target profile's default slice that holds the same setup. */
+  targetSetupId?: string;
   targetZone?: string;
+  /** Spot to mark on the map when the call is not about an Operator position. */
+  targetPoint?: Vec2;
   targetSide?: Side;
   /** The call tells the coach to smoke targetAnchorId, so the map view should place that smoke. */
   placeSmoke?: boolean;
@@ -33,6 +43,8 @@ export interface MatchPrepGamePlan {
   mapId: string;
   mapName: string;
   sampleSummary: string;
+  /** Both teams' source labels and match dates. */
+  sourceSummary: string;
   attackCalls: MatchPrepCall[];
   defenseCalls: MatchPrepCall[];
   warnings: string[];
@@ -41,6 +53,34 @@ export interface MatchPrepGamePlan {
 }
 
 const MAX_DISCORD_CHARS = 1800;
+
+/** The team being prepared and its opponent. Kept apart from the profile on screen. */
+export interface Matchup {
+  ours: string;
+  theirs: string;
+}
+
+/**
+ * Turns the ids of a shared link into a matchup. The opponent has to be one the picker would offer, and
+ * the board has to show one of the two teams; anything else is reported as broken instead of guessed.
+ */
+export function resolveLinkedMatchup(
+  catalog: SeriesCatalogEntry[],
+  link: { shownId: string | null; ourSeriesId?: string; vsSeriesId?: string }
+): Matchup | null {
+  const ours = catalog.find((entry) => entry.seriesId === (link.ourSeriesId ?? link.shownId));
+  const theirs = link.vsSeriesId;
+  if (!ours || !theirs || (link.shownId !== ours.seriesId && link.shownId !== theirs)) return null;
+  const isOffered = findMatchupCandidates(catalog, ours).some((entry) => entry.seriesId === theirs);
+  return isOffered ? { ours: ours.seriesId, theirs } : null;
+}
+
+/** First and last match behind a profile, or its single date when that is all it has. */
+export function matchDates(entry: SeriesCatalogEntry): string {
+  const range = /(\d{4}-\d{2}-\d{2}) → (\d{4}-\d{2}-\d{2})/.exec(entry.gridSeriesRef);
+  if (!range) return entry.date;
+  return range[1] === range[2] ? range[1]! : `${range[1]} to ${range[2]}`;
+}
 
 /**
  * Finds other same-map catalog entries suitable for head-to-head match preparation.
@@ -88,18 +128,23 @@ function deploySecForAnchor(anchor: OperatorAnchorProfile): number | null {
     : null;
 }
 
-function formatTrigger(analysis: ScoutAnalysisResult): string {
-  const bucket = analysis.operatorProfile.economyCurve.find(
-    (b) => b.minCredits === analysis.operatorProfile.buyTriggerCredits && b.opRounds > 0
-  );
-  if (!bucket) return `${analysis.operatorProfile.buyTriggerCredits.toLocaleString("en-US")}+ credits`;
-  return `${bucket.label} cr (${bucket.buyRatePct}%, ${bucket.opRounds}/${bucket.totalRounds} rds)`;
+function describePeakEconomy(analysis: ScoutAnalysisResult): string {
+  const { highest } = summarizeOperatorEconomy(analysis.operatorProfile.economyCurve);
+  return highest
+    ? `, highest at ${highest.label} team credits (${highest.buyRatePct}%, ${highest.opRounds}/${highest.totalRounds} rds)`
+    : "";
+}
+
+/** Names what an attack setup is by its clock: utility at the barriers is not an execute. */
+function attackPhase(medianSec: number): { tag: string; noun: string } {
+  if (medianSec <= 20) return { tag: "STOP OPENING", noun: "opening utility" };
+  if (medianSec <= 50) return { tag: "STOP MID-ROUND", noun: "mid-round utility" };
+  return { tag: "STOP EXEC", noun: "late-round utility" };
 }
 
 function buildAttackCalls(
   oppDef: ScoutAnalysisResult,
   oppDefShift: StageShiftResult,
-  counterSim: ReturnType<typeof simulateCounterStrats>,
   oppTeam: string,
   oppSeriesId: string
 ): MatchPrepCall[] {
@@ -109,62 +154,80 @@ function buildAttackCalls(
   if (topAnchor && oppDef.operatorProfile.totalDuels >= 2) {
     const wins = anchorWinCount(topAnchor);
     const targetSec = deploySecForAnchor(topAnchor);
-    const smokeNote =
-      counterSim.pins.length > 0 && counterSim.totalCorridorOccludedPct > 0
-        ? ` Your current pin covers ${counterSim.totalCorridorOccludedPct}% of their Operator corridors.`
-        : "";
     const timingTitle = targetSec !== null ? ` before ${formatRoundClock(targetSec)}` : "";
+    // A hold they lose is one to take on, so it gets no smoke and no deadline.
+    const isWeakHold = holdStance(topAnchor.firstKillWinPct) === "challenge";
+    const record = `${oppTeam} holds ${topAnchor.zone} with ${topAnchor.primaryPlayer} (${topAnchor.agents.join("/")}) winning ${wins} of ${topAnchor.duelCount} Op duels (${topAnchor.firstKillWinPct}%).`;
     calls.push({
-      tag: "OP DENIAL",
-      title: `Smoke ${topAnchor.zone}${timingTitle}`,
-      detail: `${oppTeam} holds ${topAnchor.zone} with ${topAnchor.primaryPlayer} (${topAnchor.agents.join("/")}) winning ${wins} of ${topAnchor.duelCount} Op duels (${topAnchor.firstKillWinPct}%).${smokeNote}`,
+      tag: isWeakHold ? "OP DUEL" : "OP DENIAL",
+      title: isWeakHold ? `Challenge the Operator at ${topAnchor.zone}` : `Smoke ${topAnchor.zone}${timingTitle}`,
+      detail: isWeakHold
+        ? `${record} ${opponentAnchorAdvice(topAnchor.primaryPlayer, topAnchor.zone, wins, topAnchor.duelCount, topAnchor.firstKillWinPct, targetSec)}`
+        : record,
       evidence: `${topAnchor.duelCount}/${oppDef.operatorProfile.totalDuels} Op duels`,
-      ...(targetSec !== null ? { timing: `T+${targetSec}s (${formatRoundClock(targetSec)})` } : {}),
+      ...(targetSec !== null && !isWeakHold ? { timing: `T+${targetSec}s (${formatRoundClock(targetSec)})` } : {}),
       targetSeriesId: oppSeriesId,
       targetAnchorId: topAnchor.id,
       targetZone: topAnchor.zone,
       targetSide: "defense",
-      placeSmoke: true,
+      ...(isWeakHold ? {} : { placeSmoke: true }),
     });
   }
 
   const persistent =
-    oppDefShift.status === "compared" ? oppDefShift.persistentSetups[0] : undefined;
+    oppDefShift.status === "compared"
+      ? oppDefShift.persistentSetups.find((s) => !isStartArea(s.zone))
+      : undefined;
+  // Where defenders stand at the barriers is no place to attack.
+  const topSetup = oppDef.signatureSetups.find((s) => !isStartArea(s.zone));
   if (oppDefShift.status === "compared" && persistent) {
+    const card = oppDef.signatureSetups.find(
+      (s) =>
+        s.zone === persistent.zone &&
+        persistent.abilities.every((a) => s.abilities.includes(a)) &&
+        Math.hypot(s.centroid.x - persistent.centroid.x, s.centroid.y - persistent.centroid.y) <= SETUP_CLUSTER_MAX_DIST
+    );
     calls.push({
       tag: "ANTI-STRAT",
       title: `Punish recurring ${persistent.zone} setup`,
-      detail: `${persistent.toLabel} repeated across ${oppDefShift.fromEvent} (${persistent.fromRoundCount}/${oppDefShift.fromRounds} rds) and ${oppDefShift.toEvent} (${persistent.toRoundCount}/${oppDefShift.toRounds} rds). Bait early before committing site execute.`,
+      detail: `${persistent.label} repeated across ${oppDefShift.fromEvent} (${describeStageCount(persistent, "from", oppDefShift.fromRounds)}) and ${oppDefShift.toEvent} (${describeStageCount(persistent, "to", oppDefShift.toRounds)}). Bait early before committing site execute.`,
       evidence: `${persistent.fromFrequencyPct}% to ${persistent.toFrequencyPct}% across stages`,
       targetSeriesId: oppSeriesId,
+      ...(card ? { targetSetupId: card.id } : {}),
       targetZone: persistent.zone,
+      targetPoint: card?.centroid ?? persistent.centroid,
       targetSide: "defense",
     });
-  } else if (oppDef.signatureSetups[0]) {
-    const setup = oppDef.signatureSetups[0]!;
+  } else if (topSetup) {
+    const setup = topSetup;
     calls.push({
       tag: "ANTI-STRAT",
       title: `Counter ${setup.label}`,
-      detail: `${oppTeam} runs this defense setup in ${setup.frequencyPct}% of rounds (${setup.winRatePct}% opp WR) around ${formatRoundClock(setup.medianTimestampSec)}.`,
+      detail: `${oppTeam} on defense: ${setupUsePhrase(setup.abilities)} ${setup.frequencyPct}% of rounds (${setup.winRatePct}% opp WR) around ${formatRoundClock(setup.medianTimestampSec)}.`,
       evidence: `${setup.roundCount}/${oppDef.matchedRounds} def rds`,
       timing: `T+${setup.medianTimestampSec}s (${formatRoundClock(setup.medianTimestampSec)})`,
       targetSeriesId: oppSeriesId,
+      targetSetupId: setup.id,
       targetZone: setup.zone,
+      targetPoint: setup.centroid,
       targetSide: "defense",
     });
   }
 
+  // A third call only helps when it names an area the calls above do not.
+  const namedZones = new Set(calls.map((c) => c.targetZone));
   const secondaryHotspot = oppDef.heatmap.hotspots.find(
-    (h) => !topAnchor || h.nearestCallout !== topAnchor.zone
-  ) ?? oppDef.heatmap.hotspots[0];
+    (h) => !namedZones.has(h.nearestCallout) && !isStartArea(h.nearestCallout)
+  );
   if (secondaryHotspot) {
     calls.push({
       tag: "MAP CONTROL",
-      title: `Probe opposite lane of ${secondaryHotspot.nearestCallout}`,
-      detail: `High utility concentration in this slice: ${oppTeam} cast ${secondaryHotspot.eventCount} of ${oppDef.heatmap.sampleCount} abilities near ${secondaryHotspot.nearestCallout} across ${oppDef.matchedRounds} defense rounds.`,
+      title: `Draw out utility at ${secondaryHotspot.nearestCallout}`,
+      detail: `${oppTeam} cast ${secondaryHotspot.eventCount} of ${oppDef.heatmap.sampleCount} abilities near ${secondaryHotspot.nearestCallout} across ${oppDef.matchedRounds} defense rounds. Show presence there early, then commit elsewhere.`,
       evidence: `${secondaryHotspot.eventCount}/${oppDef.heatmap.sampleCount} casts`,
       targetSeriesId: oppSeriesId,
       targetZone: secondaryHotspot.nearestCallout,
+      targetPoint: { x: secondaryHotspot.x, y: secondaryHotspot.y },
       targetSide: "defense",
     });
   }
@@ -186,13 +249,17 @@ function buildDefenseCalls(
   if (ourAnchor && ourDef.operatorProfile.totalDuels >= 2) {
     const wins = anchorWinCount(ourAnchor);
     const targetSec = deploySecForAnchor(ourAnchor);
-    const smokeExpectation =
-      targetSec !== null
+    const isWeakHold = holdStance(ourAnchor.firstKillWinPct) === "challenge";
+    const smokeExpectation = isWeakHold
+      ? selfScoutAnchorAdvice(ourAnchor.primaryPlayer, wins, ourAnchor.duelCount, ourAnchor.firstKillWinPct)
+      : targetSec !== null
         ? `Expect early smoke denial around ${formatRoundClock(targetSec)}; pair an off-angle or trade flash.`
         : "Pair an off-angle or trade flash for early contact.";
     calls.push({
       tag: "SELF-SCOUT",
-      title: `Protect ${ourAnchor.primaryPlayer} at ${ourAnchor.zone}`,
+      title: isWeakHold
+        ? `Rework ${ourAnchor.primaryPlayer}'s hold at ${ourAnchor.zone}`
+        : `Protect ${ourAnchor.primaryPlayer} at ${ourAnchor.zone}`,
       detail: `${ourTeam}'s most scoutable Operator hold is ${ourAnchor.zone} (${wins}/${ourAnchor.duelCount} Op duels won). ${smokeExpectation}`,
       evidence: `${ourAnchor.duelCount}/${ourDef.operatorProfile.totalDuels} Op duels`,
       ...(targetSec !== null ? { timing: `T+${targetSec}s (${formatRoundClock(targetSec)})` } : {}),
@@ -205,54 +272,62 @@ function buildDefenseCalls(
 
   const oppSetup = oppAtk.signatureSetups.find(
     (s) =>
-      !/spawn/i.test(s.zone) &&
+      !isStartArea(s.zone) &&
       casterPinnedAbilitiesIn(s.abilities).length < s.abilities.length
   );
   if (oppSetup) {
+    const phase = attackPhase(oppSetup.medianTimestampSec);
     calls.push({
-      tag: "STOP EXEC",
-      title: `Disrupt ${oppTeam}'s ${oppSetup.zone} entry`,
-      detail: `On attack, ${oppTeam} repeats ${oppSetup.label} around ${formatRoundClock(oppSetup.medianTimestampSec)} (${oppSetup.winRatePct}% opp WR). Hold counter-utility for that window.`,
+      tag: phase.tag,
+      title: `Answer ${oppTeam}'s ${phase.noun} at ${oppSetup.zone}`,
+      detail: `${oppSetup.label} on attack: ${setupUsePhrase(oppSetup.abilities)} ${oppSetup.frequencyPct}% of rounds, around ${formatRoundClock(oppSetup.medianTimestampSec)} (${oppSetup.winRatePct}% opp WR). Hold counter-utility for that window.`,
       evidence: `${oppSetup.roundCount}/${oppAtk.matchedRounds} atk rds`,
       timing: `T+${oppSetup.medianTimestampSec}s (${formatRoundClock(oppSetup.medianTimestampSec)})`,
       targetSeriesId: oppSeriesId,
+      targetSetupId: oppSetup.id,
       targetZone: oppSetup.zone,
+      targetPoint: oppSetup.centroid,
       targetSide: "attack",
     });
   } else if (oppAtk.heatmap.hotspots.length > 0) {
     const hs =
-      oppAtk.heatmap.hotspots.find((h) => !/spawn/i.test(h.nearestCallout)) ??
+      oppAtk.heatmap.hotspots.find((h) => !isStartArea(h.nearestCallout)) ??
       oppAtk.heatmap.hotspots[0]!;
     calls.push({
-      tag: "STOP EXEC",
+      tag: "HEAVY LANE",
       title: `Anchor heavy lane: ${hs.nearestCallout}`,
       detail: `${oppTeam}'s attack utility peaks at ${hs.nearestCallout} (${hs.eventCount} of ${oppAtk.heatmap.sampleCount} casts). Keep early info or stall ready.`,
       evidence: `${hs.eventCount}/${oppAtk.heatmap.sampleCount} casts`,
       targetSeriesId: oppSeriesId,
       targetZone: hs.nearestCallout,
+      targetPoint: { x: hs.x, y: hs.y },
       targetSide: "attack",
     });
   }
 
-  if (oppAtk.operatorProfile.totalRounds > 0) {
-    if (oppAtk.operatorProfile.opBuyRounds >= 5) {
-      const triggerText = formatTrigger(oppAtk);
+  const { opBuyRounds, totalRounds: atkRounds, opBuyRatePct } = oppAtk.operatorProfile;
+  if (atkRounds > 0) {
+    // "Low n" is about the rounds behind the rate. Few Operators in many rounds is a well-supported call.
+    const isLowSample = atkRounds < REPORT_THRESHOLDS.smallSampleRounds;
+    const tag = isLowSample ? "ECON CALL (LOW N)" : "ECON CALL";
+    const evidence = `${opBuyRounds}/${atkRounds} atk rds${isLowSample ? " · low n" : ""}`;
+    if (opBuyRounds >= 5) {
       calls.push({
-        tag: "ECON CALL",
+        tag,
         title: `Track ${oppTeam} Operator rounds`,
-        detail: `${oppTeam} holds an attack Operator in ${oppAtk.operatorProfile.opBuyRatePct}% of rounds (${oppAtk.operatorProfile.opBuyRounds}/${oppAtk.operatorProfile.totalRounds} rds), spiking at ${triggerText}. Call jump-peeks and double-swings on full buys.`,
-        evidence: `${oppAtk.operatorProfile.opBuyRounds}/${oppAtk.operatorProfile.totalRounds} atk rds`,
-        targetSeriesId: oppSeriesId,
-        targetSide: "attack",
+        detail: `${oppTeam} holds an attack Operator in ${opBuyRatePct}% of rounds (${opBuyRounds}/${atkRounds} rds)${describePeakEconomy(oppAtk)}. Call jump-peeks and double-swings on those buys.`,
+        evidence,
       });
     } else {
       calls.push({
-        tag: "ECON CALL (LOW N)",
-        title: `Expect rifle executes from ${oppTeam}`,
-        detail: `${oppTeam} rarely holds an attack Operator (${oppAtk.operatorProfile.opBuyRounds}/${oppAtk.operatorProfile.totalRounds} rds, low sample): prioritize anti-rifle crossfires and trade setups over Operator jump-peeks.`,
-        evidence: `${oppAtk.operatorProfile.opBuyRounds}/${oppAtk.operatorProfile.totalRounds} atk rds · low n`,
-        targetSeriesId: oppSeriesId,
-        targetSide: "attack",
+        tag,
+        title: `Expect rifles from ${oppTeam}`,
+        detail: `${
+          opBuyRounds === 0
+            ? `No attack Operator from ${oppTeam} in ${atkRounds} rounds`
+            : `${oppTeam} held an attack Operator in ${opBuyRounds} of ${atkRounds} rounds`
+        }: prioritize anti-rifle crossfires and trade setups over Operator jump-peeks.`,
+        evidence,
       });
     }
   }
@@ -267,7 +342,6 @@ function buildDefenseCalls(
 export function buildMatchPrepPlan(
   ourBundle: LoadedSeries,
   oppBundle: LoadedSeries,
-  pins: CounterPin[] = [],
   shareUrl?: string
 ): MatchPrepGamePlan {
   const ourDef = analyzeLoadedSeries(
@@ -278,7 +352,7 @@ export function buildMatchPrepPlan(
   const oppDef = analyzeLoadedSeries(
     oppBundle,
     { ...DEFAULT_SCOUT_FILTER, side: "defense", economy: "all" },
-    pins
+    []
   );
   const oppAtk = analyzeLoadedSeries(
     oppBundle,
@@ -286,11 +360,6 @@ export function buildMatchPrepPlan(
     []
   );
   const oppDefShift = computeStageShift(oppBundle, "defense");
-  const counterSim = simulateCounterStrats(
-    oppDef.operatorProfile.anchors,
-    oppBundle.blueprint.wallSegments,
-    pins
-  );
 
   const ourTeam = ourBundle.entry.teamName;
   const oppTeam = oppBundle.entry.teamName;
@@ -315,7 +384,6 @@ export function buildMatchPrepPlan(
   const attackCalls = buildAttackCalls(
     oppDef,
     oppDefShift,
-    counterSim,
     oppTeam,
     oppBundle.entry.seriesId
   );
@@ -329,14 +397,17 @@ export function buildMatchPrepPlan(
   );
 
   const sourceSummary = [ourBundle.entry, oppBundle.entry]
-    .map((entry) => `${entry.teamName}: ${SOURCE_LABELS[entry.source]}`)
+    .map((entry) => `${entry.teamName}: ${SOURCE_LABELS[entry.source]}, matches ${matchDates(entry)}`)
     .join(" | ");
+  const generatedAt = new Date().toISOString();
+  const generatedOn = generatedAt.slice(0, 10);
   const callCount = (calls: MatchPrepCall[]) => `${calls.length} ${calls.length === 1 ? "call" : "calls"}`;
 
   const discordLines: string[] = [
     `**${matchupTitle}**`,
     `Samples: ${sampleSummary}`,
     `Source: ${sourceSummary}`,
+    `Generated: ${generatedOn}`,
     "",
     `**Attack Plan (${callCount(attackCalls)})**`,
     ...attackCalls.map(
@@ -364,6 +435,7 @@ export function buildMatchPrepPlan(
     "",
     `- **Samples:** ${sampleSummary}`,
     `- **Source:** ${sourceSummary}`,
+    `- **Generated:** ${generatedOn}`,
     "",
   ];
   for (const w of warnings) {
@@ -382,13 +454,14 @@ export function buildMatchPrepPlan(
   }
 
   return {
-    generatedAt: new Date().toISOString(),
+    generatedAt,
     matchupTitle,
     ourTeam,
     opponentTeam: oppTeam,
     mapId: ourBundle.entry.mapId,
     mapName,
     sampleSummary,
+    sourceSummary,
     attackCalls,
     defenseCalls,
     warnings,

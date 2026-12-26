@@ -60,7 +60,8 @@ const RoundMetaLineSchema = z.strictObject({
   economy: EconomySchema,
   teamCredits: z.number().min(0).max(45000),
   won: z.boolean(),
-  operatorBought: z.boolean().optional(),
+  /** Required: a missing flag would read as "nobody had an Operator" and turn into advice. */
+  operatorBought: z.boolean(),
 });
 
 const UtilityCastLineSchema = z.strictObject({
@@ -193,14 +194,14 @@ export function parseGridJsonlTelemetry(jsonlPayload: string): GridParseResult {
         errors.push(`Line ${i + 1} (roundNumber): round ${event.roundNumber} already has a round_meta.`);
         continue;
       }
-      if (event.operatorBought === false) roundsWithoutOperator.add(event.roundNumber);
+      if (!event.operatorBought) roundsWithoutOperator.add(event.roundNumber);
       roundsMap.set(event.roundNumber, {
         roundNumber: event.roundNumber,
         side: event.side,
         economy: event.economy,
         teamCredits: event.teamCredits,
         won: event.won,
-        operatorBought: event.operatorBought ?? false,
+        operatorBought: event.operatorBought,
         utilityEvents: [],
         operatorDuels: [],
       });
@@ -240,7 +241,6 @@ export function parseGridJsonlTelemetry(jsonlPayload: string): GridParseResult {
         continue;
       }
       opCounter += 1;
-      round.operatorBought = true;
       const duel: OperatorDuel = {
         id: `${identity.seriesId ?? DEFAULT_IMPORT_ID}-op${opCounter}`,
         roundNumber: event.roundNumber,
@@ -289,23 +289,24 @@ export function parseGridJsonlTelemetry(jsonlPayload: string): GridParseResult {
   };
 }
 
-const GridSeriesStateSchema = z.object({
+// Strict at every level, like the JSONL lines.
+const GridSeriesStateSchema = z.strictObject({
   id: NameSchema,
   tournamentName: z.string().min(1).max(200).optional(),
-  teams: z.array(z.object({ name: NameSchema })).min(1).max(2),
+  teams: z.array(z.strictObject({ name: NameSchema })).min(1).max(2),
   games: z
     .array(
-      z.object({
-        map: z.object({ name: z.string().min(1).max(40) }),
+      z.strictObject({
+        map: z.strictObject({ name: z.string().min(1).max(40) }),
         segments: z
           .array(
-            z.object({
+            z.strictObject({
               sequenceNumber: RoundNumberSchema,
               side: SideSchema,
               economy: EconomySchema,
               teamCredits: z.number().min(0).max(45000),
               won: z.boolean(),
-              operatorBought: z.boolean().optional(),
+              operatorBought: z.boolean(),
             })
           )
           .min(1)
@@ -317,7 +318,7 @@ const GridSeriesStateSchema = z.object({
 
 /**
  * Normalizes a GRID Series State GraphQL snapshot into Sightline's domain model.
- * Side, economy, credits and result are required for every round: a guessed value would show up
+ * Side, economy, credits, result and the Operator flag are required for every round: a guessed value would show up
  * as a real win rate or buy pattern.
  */
 export function parseGridSeriesStateSnapshot(payload: unknown): GridParseResult {
@@ -362,7 +363,7 @@ export function parseGridSeriesStateSnapshot(payload: unknown): GridParseResult 
       economy: seg.economy,
       teamCredits: seg.teamCredits,
       won: seg.won,
-      operatorBought: seg.operatorBought ?? false,
+      operatorBought: seg.operatorBought,
       utilityEvents: [],
       operatorDuels: [],
     }))
@@ -400,6 +401,7 @@ export const SAMPLE_GRID_JSONL = [
     economy: "full_buy",
     teamCredits: 22400,
     won: true,
+    operatorBought: true,
   }),
   JSON.stringify({
     eventType: "utility_cast",
@@ -448,6 +450,7 @@ export const SAMPLE_GRID_JSONL = [
     economy: "full_buy",
     teamCredits: 24100,
     won: true,
+    operatorBought: true,
   }),
   JSON.stringify({
     eventType: "utility_cast",

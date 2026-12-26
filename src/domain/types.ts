@@ -150,7 +150,8 @@ export interface KdeHeatmapGrid {
   gridSize: number;
   bandwidth: number;
   values: number[];
-  maxDensity: number;
+  /** Peak height in overlapping casts; absent for snapshots, which do not publish it. */
+  maxDensity?: number;
   sampleCount: number;
   roundCount: number;
   hotspots: KdeHotspot[];
@@ -289,6 +290,8 @@ export interface AnchorCounterImpact {
   duelsDenied: number;
   duelRaysHit: number;
   duelRaysTotal: number;
+  /** Deploy time that `smokeWindowFraction` was estimated for. */
+  windowDeploySec: number | null;
   smokeWindowFraction: number | null;
   smokeDurationSec: number;
   estimatedWindowDuels: number | null;
@@ -358,10 +361,16 @@ export interface StageRateDelta {
 }
 
 export interface PersistentSetupMatch {
-  fromLabel: string;
-  toLabel: string;
+  /** Zone and shared abilities only, so it never names an ability one of the stages did not have. */
+  label: string;
   zone: string;
+  /** Where the later stage's setup sits on the map. */
+  centroid: Vec2;
+  /** Abilities that both stages have. */
   abilities: string[];
+  /** Abilities that only one stage has. That stage's round count includes them. */
+  fromOnlyAbilities: string[];
+  toOnlyAbilities: string[];
   fromFrequencyPct: number;
   toFrequencyPct: number;
   fromRoundCount: number;

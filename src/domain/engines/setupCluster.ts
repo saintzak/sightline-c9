@@ -1,4 +1,5 @@
 import type {
+  PersistentSetupMatch,
   RoundTelemetry,
   SignatureSetupCluster,
   UtilityCategory,
@@ -323,6 +324,19 @@ function summarize(
   return formatSetupLabels(clusters.slice(0, maxClusters));
 }
 
+/**
+ * One stage's round count for a persistent setup. The count covers every ability that stage grouped
+ * into the setup, so abilities the other stage lacks are named next to it.
+ */
+export function describeStageCount(match: PersistentSetupMatch, stage: "from" | "to", rounds: number): string {
+  const count = stage === "from" ? match.fromRoundCount : match.toRoundCount;
+  const extra = stage === "from" ? match.fromOnlyAbilities : match.toOnlyAbilities;
+  return `${count}/${rounds} rounds${extra.length > 0 ? `, counting ${extra.join(", ")} too` : ""}`;
+}
+
+/** Abilities a setup label names before it falls back to "N more". */
+export const MAX_LABEL_ABILITIES = 2;
+
 function formatClockShort(elapsedSec: number): string {
   const remaining = Math.max(0, 100 - Math.round(elapsedSec));
   const mins = Math.floor(remaining / 60);
@@ -340,11 +354,15 @@ function baseSetupLabel(setup: SignatureSetupCluster): string {
   if (setup.abilities.length === 0) {
     return `${setup.zone} · ${phase}`;
   }
-  const ab =
-    setup.abilities.length <= 2
-      ? setup.abilities.join(" + ")
-      : `${setup.abilities.slice(0, 2).join(" + ")} +${setup.abilities.length - 2}`;
-  return `${setup.zone} · ${ab}`;
+  // "/" and not "+": rounds are counted when any of these abilities was used, not all of them together.
+  const named = setup.abilities.slice(0, MAX_LABEL_ABILITIES);
+  const rest = setup.abilities.length - named.length;
+  return `${setup.zone} · ${[...named, ...(rest > 0 ? [`${rest} more`] : [])].join(" / ")}`;
+}
+
+/** How a setup's round count must be read: a round counts when any one of its abilities was used. */
+export function setupUsePhrase(abilities: string[]): string {
+  return abilities.length > 1 ? "at least one of these in" : "used in";
 }
 
 /**

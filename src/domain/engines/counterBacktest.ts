@@ -499,3 +499,16 @@ export function describeHoldoutComparison(result: {
     ? { tone: "better", text: `Cuts ${count} more ${lines} than the baseline` }
     : { tone: "worse", text: `Cuts ${count} fewer ${lines} than the baseline` };
 }
+
+/**
+ * How many peeks came while the planned smoke was up. This is about time only, so it says nothing when
+ * the smoke does not touch the corridor at all.
+ */
+export function describeHoldoutTiming(result: {
+  holdoutWindowMatchPct: number | null;
+  optimizedCorridorOccludedPct: number;
+}): string | null {
+  return result.holdoutWindowMatchPct !== null && result.optimizedCorridorOccludedPct > 0
+    ? `Timing only: ${result.holdoutWindowMatchPct}% of peeks came while the smoke was up.`
+    : null;
+}

@@ -31,6 +31,7 @@ export const POST = withApiErrors("POST /api/briefing", async (request: Request)
     mapName: blueprint.name,
     scope: describeScope(filter, analysis),
     event: filter.event,
+    economy: filter.economy,
     focus: entry.focus,
     stageShift: computeStageShift(bundle, filter.side, filter.event),
   });

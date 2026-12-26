@@ -11,9 +11,9 @@ Built for **Cloud9 x JetBrains: Sky's The Limit Hackathon 2026** (Category 1: VA
 
 ## What coaches can do
 
-1. **Block real Operator crossing angles before early contact:** Hit **Auto-Counter** on the landing screen (or run the **2-Smoke Plan**) to place walkable smokes outside the sniper diamond using quantized historical duel directions (`duelAngleBins`) and early `p25` contact timing. On FlyQuest Red Haven (`A SITE`, `edith`), a single crossing smoke covers `24.5%` of weighted corridors and cuts `7 of 32` mapped duel lines (deploy by `1:25`, before `p25` contact at `T+17.8s`), while the **2-Smoke Plan** raises that to `45.7%` and `17 of 32`. A smoke lasts `18s`, so the workbench also says how little of the peek window it covers: about `18%` of that anchor's peeks. Where a wall ends the Operator's view too close for any smoke in front to matter, Auto-Counter smokes the position instead and says so.
-2. **Switch from Self-Scout to Match Prep Game Plan:** Sightline lands on **Cloud9 on Haven** in Self-Scout mode (`80` defense / `172` total rounds, `34` symmetric Op duels, `52.9%` Op duel win rate). Open **Coach Briefing -> Match prep** to pair Cloud9 against G2 Esports (or any two teams on the same map) for up to three Attack and three Defense calls, **Copy for Discord**, and **Save Map PNG**.
-3. **Spot habits that survive across tournament stages:** The **Shift** tab ranks tournament events chronologically (`G2 Esports · Haven`: 4 stages) and compares two of them, by default the latest two with enough rounds. **Persistent Anti-Strat Targets** come first: setups that repeat in both stages, while marking non-significant rate changes honestly as **No clear shift**.
+1. **Block real Operator crossing angles before early contact:** Hit **Auto-Counter** on the landing screen (or run the **2-Smoke Plan**) to place walkable smokes outside the sniper diamond using quantized historical duel directions (`duelAngleBins`) and early `p25` contact timing where a position has enough duels; otherwise it uses the average aim line and the median contact time, and says so. On FlyQuest Red Haven (`A SITE`, `edith`), a single crossing smoke covers `24.5%` of weighted corridors and cuts `7 of 32` mapped duel lines (deploy by `1:25`, before `p25` contact at about `T+18s`), while the **2-Smoke Plan** raises that to `45.7%` and `17 of 32`. A smoke lasts `18s`, so the workbench also says how little of the peek window it covers: about `19%` of that anchor's peeks. Where a wall ends the Operator's view too close for any smoke in front to matter, Auto-Counter smokes the position instead and says so.
+2. **Switch from Self-Scout to Match Prep Game Plan:** Sightline lands on **Cloud9 on Haven** in Self-Scout mode (`80` defense / `172` total rounds, `34` symmetric Op duels, `52.9%` Op duel win rate). Open **Coach Briefing -> Match prep** to pair Cloud9 against G2 Esports (or any two teams on the same map) for up to three Attack and three Defense calls, **Copy for Discord**, and **Save Map PNG**. **Show on map** marks the spot a call is about on that team's board, **Back to game plan** returns to the same matchup, and the copied link opens the plan itself.
+3. **Spot habits that survive across tournament stages:** The **Shift** tab ranks tournament events chronologically (`G2 Esports · Haven`: 4 stages) and compares two of them, by default the latest two with enough rounds. **Persistent Anti-Strat Targets** come first: setups in the same place with at least half of their abilities in common. Each is named by the abilities both stages share, and extra abilities behind a count are listed. The tab also marks non-significant rate changes as **No clear shift**.
 4. **Trust the site names and the sample sizes:** All **13 real-data maps** (including Summit) map learned compass zones to verified **A / B / C** site names (`valorant-api.com/v1/maps`). Win, duel and setup rates show the rounds or duels behind them, thin slices (`< 20` rounds / `< 10` duels) raise caution banners, and a note under the setups says that remote or placed abilities sit where the caster stood, because GRID omits their landing points.
 5. **Drop one link straight into team chat:** The **Share** button encodes the active team, side, economy, stage, sidebar tab, and all deployed counter pins directly into the URL so analysts and players open the exact same board with zero login.
 
@@ -51,7 +51,7 @@ On defense with one smoke, the optimizer covers at least half a point more corri
 | Rounds, sides, winners, plants | GRID series feed | Rounds before the freeze-time snapshot are skipped. Buy-phase utility casts before barrier drop (~20.3% in a 5-series sample: `1,507 / 7,415` casts) are excluded by the freeze-time gate. |
 | Economy tier | Team loadout value when the round goes live | Pistol = rounds 1 and 13; eco < 7,500; force < 19,000; else full buy. Thresholds are Sightline's, not GRID's. |
 | Operator rounds and duels | Round-start inventory + kill events | Symmetric Op-holder engagement: any kill or death involving a round-start Operator holder (includes saved Operators from the prior round). |
-| Utility origin and aim | GRID ability supplement | Joined on `grid_event_id`; only `quality: ok` rows. |
+| Utility origin and aim | GRID ability supplement | Joined on `grid_event_id`. 3,604 of 423,327 casts (0.85%) have no `quality: ok` row; they use the player's position and carry no aim. |
 | Utility landing point | **Estimated** | Thrown or fired abilities march along the caster's aim. Remote and placed abilities (Dark Cover, Sky Smoke, Guided Salvo, Trapwire, Spycam, etc.) are pinned to the cast position because GRID omits landing or placement coordinates; UI cards, reports, and legend disclose this explicitly (`src/domain/abilityLanding.ts`). |
 | Map floor, walls, sites | Learned from GRID positions | Mapped to verified A/B/C site letters across all 13 real-data maps (`src/domain/maps/siteLetters.ts`). |
 | Counter-smoke denial & timing | **Geometric coverage** | Crossing smokes score intersections with quantized 30-degree `duelAngleBins` (3+ duels each) before walls and compute combined ray-wall occlusion (capped at 94%). Deploy windows target `p25PeekSec - 3s`. |
@@ -59,8 +59,8 @@ On defense with one smoke, the optimizer covers at least half a point more corri
 Profiles come from four sources:
 
 1. **Local GRID cache** (`npm run ingest`, never committed): full per-cast/round replay telemetry. Shown in development only; a production server needs `SIGHTLINE_SERVE_LOCAL_GRID=1`, and Vercel never serves it.
-2. **Committed aggregates** (`src/data/aggregates/`, hosted demo): counts, rates, smoothed 8-bit density grids, setup summaries (3+ rounds), Op anchor summaries (2+ duels), `p25PeekSec` (4+ duels), and quantized 30-degree `duelAngleBins` (3+ duels); slices under 10 rounds withheld, together with any slice that would let one be computed by subtraction, and mean positions blurred so that subtracting two of them does not locate a single duel ([CONTRACT.md](CONTRACT.md)). The hosted demo switches to simulated profiles by itself when judging ends, because the data license ends then.
-3. **Imported uploads** (`IMPORTED` badge): user-uploaded Sightline JSONL or Series State snapshots validated with Zod; labeled unverified. One map per file: mixed maps, repeated rounds and missing results are refused, not guessed.
+2. **Committed aggregates** (`src/data/aggregates/`, hosted demo): counts, rates, smoothed density grids in 16 levels, setup summaries (3+ rounds), Op anchor summaries (2+ duels), `p25PeekSec` (4+ duels), and quantized 30-degree `duelAngleBins` (3+ duels); slices under 10 rounds withheld, together with any slice that would let one be computed by subtraction, and mean positions blurred so that subtracting two of them does not locate a single duel. The export also tries to recover cast positions from its own density grids and stops if it finds one ([CONTRACT.md](CONTRACT.md) says what was tested). The hosted demo switches to simulated profiles by itself when judging ends, because the data license ends then.
+3. **Imported uploads** (`IMPORTED` badge): Sightline JSONL uploaded in the import dialog, validated with Zod and labeled unverified. Series State snapshots are accepted by the API only (`POST /api/grid/import`). Coordinates run from 0 to 1: on Ascent, Haven, Split, Bind and Lotus they refer to Sightline's own schematic, on the other eight maps to the square around GRID's map bounds. One map per file: mixed maps, repeated rounds and missing results are refused, not guessed.
 4. **Simulated demo series** (`SIMULATED` badge): seeded demo telemetry on hand-drawn schematics with fictional teams and players.
 
 ## Quickstart
@@ -70,7 +70,8 @@ Requires **Node.js >= 22.18** (native TypeScript execution for `npm run ingest` 
 ```bash
 npm install
 npm run dev:raw    # Standard Next.js dev server on http://localhost:3000
-# or: npm run dev  (runs via portless at https://sightline-c9.localhost)
+# or: npm run dev  (via portless at https://sightline-c9.localhost. portless is not a dependency:
+#                   install it globally first. With a local GRID cache it serves on 127.0.0.1 only)
 ```
 
 ### Loading the real GRID data (local only)
@@ -89,7 +90,7 @@ npm run export:aggregates
 
 ```bash
 npm run typecheck
-npm test           # 217 unit, geometry, optimizer, backtest, Match Prep, disclosure, and API tests across 27 files (Vitest 5)
+npm test           # 268 unit, geometry, optimizer, backtest, Match Prep, disclosure, import, and API tests across 31 files (Vitest 5)
 npm run lint
 npm run build
 npm audit --omit=optional   # 0 vulnerabilities
@@ -97,20 +98,34 @@ npm audit --omit=optional   # 0 vulnerabilities
 
 ### Demo video and optional E2E script
 
-With a production build running (`npm run build`, then `SIGHTLINE_DATA_DIR=.no-grid-cache npx next start -p 3914`):
+Start a production build first:
+
+```bash
+npm run build
+SIGHTLINE_DATA_DIR=.no-grid-cache npx next start -p 3914
+# PowerShell: $env:SIGHTLINE_DATA_DIR = ".no-grid-cache"; npx next start -p 3914
+```
+
+Then, in a second terminal:
 
 ```bash
 node scripts/e2e/smoke-deploy.mjs http://localhost:3914          # read-only API, header and data-source check
-# Optional (requires playwright-cli installed globally):
+# Optional (requires playwright-cli installed globally). Open its browser once, then run the flows:
+playwright-cli open http://localhost:3914
 playwright-cli run-code --filename=scripts/e2e/coach-flow.js   # coach flow at 1440, 768 and 390 px
-playwright-cli run-code --filename=scripts/e2e/error-flow.js   # failed loads, bad links, blocked clipboard, keyboard
+playwright-cli run-code --filename=scripts/e2e/match-prep-flow.js   # matchup, map buttons, shared plan link
+playwright-cli run-code --filename=scripts/e2e/error-flow.js   # failed loads, bad links, blocked clipboard, Space key
+playwright-cli run-code --filename=scripts/e2e/keyboard-flow.js   # dialogs, tabs, selected states, copy message
+playwright-cli run-code --filename=scripts/e2e/import-flow.js   # own id per upload, side with rounds, Operator flag
 node scripts/demo/record-demo.mjs                               # scripted demo recording
 ```
 
 ## License and legal notice
 
-Licensed under the [MIT License](./LICENSE).
+The source code is licensed under the [MIT License](./LICENSE). The MIT License does not cover the files in [`src/data/aggregates/`](./src/data/aggregates/README.md): they are derived from licensed GRID match data and may be used for this hackathon only.
 
-Sightline is an independent open-source coaching tool and is not endorsed by Riot Games. It does not reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Map layouts are learned from GRID player positions or drawn as original schematics; no Riot artwork is used.
+Sightline isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games, and all associated properties are trademarks or registered trademarks of Riot Games, Inc.
+
+Sightline is an independent open-source coaching tool. Interface icons are [Phosphor Icons](https://phosphoricons.com) (MIT). Map layouts are learned from GRID player positions or drawn as original schematics; no Riot artwork is used.
 
 Match data copyright GRID, provided for the Sky's The Limit 2026 hackathon under its data license. Raw match data is not included in this repository; it holds only the team aggregates described above.

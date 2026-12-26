@@ -25,8 +25,10 @@ import {
   formatRoundClock,
   selectTakeawayAnchor,
 } from "@/domain/engines/counterStrat";
+import { handleTabKeys, tabPanelProps, tabProps } from "@/components/tabs";
 import { isSmokeOnPosition } from "@/domain/engines/autoCounter";
-import { describeHoldoutComparison } from "@/domain/engines/counterBacktest";
+import { describeHoldoutComparison, describeHoldoutTiming } from "@/domain/engines/counterBacktest";
+import { MAX_LABEL_ABILITIES } from "@/domain/engines/setupCluster";
 import { casterPinnedAbilitiesIn } from "@/domain/abilityLanding";
 
 export type SidebarTab = "utility" | "operator" | "counter" | "shift";
@@ -172,6 +174,8 @@ export function AnalyticsSidebar({
     holdoutBacktest?.status === "evaluated"
       ? describeHoldoutComparison(holdoutBacktest)
       : null;
+  const holdoutTiming =
+    holdoutBacktest?.status === "evaluated" ? describeHoldoutTiming(holdoutBacktest) : null;
   const hasCasterPinnedSetups =
     isRealData &&
     signatureSetups.some((setup) => casterPinnedAbilitiesIn(setup.abilities).length > 0);
@@ -184,8 +188,14 @@ export function AnalyticsSidebar({
   return (
     <aside className="order-3 flex h-full flex-col lg:col-start-2 lg:row-span-2 lg:row-start-1 xl:col-start-3 xl:row-span-1 rounded-md border border-[#20242e] bg-[#111318]">
       {/* Tab Bar */}
-      <div className="grid grid-cols-4 border-b border-[#20242e] bg-[#0c0e13] p-1">
+      <div
+        role="tablist"
+        aria-label="Analysis"
+        onKeyDown={handleTabKeys}
+        className="grid grid-cols-4 border-b border-[#20242e] bg-[#0c0e13] p-1"
+      >
         <button
+          {...tabProps("analysis", "utility", activeTab === "utility")}
           type="button"
           onClick={() => onChangeTab("utility")}
           className={`flex items-center justify-center gap-1 rounded px-1 py-2 text-[11px] font-semibold transition ${
@@ -202,6 +212,7 @@ export function AnalyticsSidebar({
         </button>
 
         <button
+          {...tabProps("analysis", "operator", activeTab === "operator")}
           type="button"
           onClick={() => onChangeTab("operator")}
           className={`flex items-center justify-center gap-1 rounded px-1 py-2 text-[11px] font-semibold transition ${
@@ -218,6 +229,7 @@ export function AnalyticsSidebar({
         </button>
 
         <button
+          {...tabProps("analysis", "counter", activeTab === "counter")}
           type="button"
           onClick={() => onChangeTab("counter")}
           className={`flex items-center justify-center gap-1 rounded px-1 py-2 text-[11px] font-semibold transition ${
@@ -234,6 +246,7 @@ export function AnalyticsSidebar({
         </button>
 
         <button
+          {...tabProps("analysis", "shift", activeTab === "shift")}
           type="button"
           onClick={() => onChangeTab("shift")}
           title="Stage-to-stage habit stability across tournament events"
@@ -252,13 +265,13 @@ export function AnalyticsSidebar({
       </div>
 
       {/* Tab Body */}
-      <div className="flex-1 space-y-4 overflow-y-auto p-4">
+      <div {...tabPanelProps("analysis", activeTab)} className="flex-1 space-y-4 overflow-y-auto p-4">
         {activeTab === "utility" && (
           <>
             <div className="flex items-center justify-between">
               <h2
                 className="text-xs font-semibold uppercase tracking-wider text-[#9aa3b2]"
-                title="Repeated multi-ability combinations grouped via spatio-temporal DBSCAN clustering"
+                title="Abilities that land close together at about the same time, grouped with spatio-temporal DBSCAN clustering. A round counts when at least one of them was used."
               >
                 Repeated Setups
               </h2>
@@ -277,12 +290,13 @@ export function AnalyticsSidebar({
               <div className="space-y-2.5">
                 {signatureSetups.map((setup) => {
                   const isSelected = selectedSetupId === setup.id;
-                  const labelIsShortened = /\+\d+$/.test(setup.label.replace(/ \([^)]*\)$/, ""));
+                  const labelIsShortened = setup.abilities.length > MAX_LABEL_ABILITIES;
                   return (
                     <button
                       key={setup.id}
                       type="button"
                       data-testid="setup-card"
+                      aria-pressed={isSelected}
                       onClick={() => onSelectSetup(isSelected ? null : setup)}
                       className={`w-full rounded-md border p-3 text-left transition ${
                         isSelected
@@ -303,6 +317,7 @@ export function AnalyticsSidebar({
                         className="mt-1 text-[11px] text-[#9aa3b2]"
                         title={`Median cast ${setup.medianTimestampSec}s into the round`}
                       >
+                        {setup.abilities.length > 1 ? "at least one of these in " : ""}
                         {setup.roundCount} of {analysis.matchedRounds} rounds · around{" "}
                         {formatRoundClock(setup.medianTimestampSec)} · {setup.winRatePct}%{" "}
                         {isSelfScout ? "team" : "opponent"} wins
@@ -339,7 +354,9 @@ export function AnalyticsSidebar({
               </div>
               {heatmap.hotspots.length === 0 ? (
                 <p className="text-xs text-[#828b9c]">
-                  {analysis.suppressed ? "Not published for this slice." : "No density peaks in current slice."}
+                  {analysis.suppressed || (analysis.snapshot && !heatmap.values.some((v) => v > 0))
+                    ? "Heatmap not published: too few casts in this slice."
+                    : "No density peaks in current slice."}
                 </p>
               ) : (
                 <div className="divide-y divide-[#1c202a]">
@@ -457,6 +474,7 @@ export function AnalyticsSidebar({
                       key={anchor.id}
                       type="button"
                       data-testid="anchor-card"
+                      aria-pressed={isSelected}
                       onClick={() =>
                         onSelectAnchor(isSelected ? null : anchor.id)
                       }
@@ -611,8 +629,9 @@ export function AnalyticsSidebar({
 
                   {counterPins.some((pin) => isSmokeOnPosition(pin, operatorProfile.anchors)) && (
                     <p className="text-xs leading-relaxed text-[#d0d6e0]" data-testid="position-smoke-note">
-                      A smoke sits on an Operator position. Auto-Counter does this when no smoke in
-                      front of it covers the aim corridor.
+                      {counterMode === "on-anchor"
+                        ? "A smoke sits on an Operator position, not across its line."
+                        : "A smoke sits on an Operator position. Auto-Counter does this when no smoke in front of it covers the aim corridor."}
                     </p>
                   )}
 
@@ -750,7 +769,7 @@ export function AnalyticsSidebar({
 
                   <p className="text-xs text-[#d0d6e0]">
                     {windowOverlap !== null
-                      ? `Estimated ${Math.round(windowOverlap * 100)}% of peeks (${windowAnchor.duelCount} duels) fall inside the ${SMOKE_DURATION_SEC}s smoke.`
+                      ? `Timing only: an estimated ${Math.round(windowOverlap * 100)}% of peeks (${windowAnchor.duelCount} duels) come while the ${SMOKE_DURATION_SEC}s smoke is up.`
                       : `Too few duels (${windowAnchor.duelCount}) to estimate how many peeks the smoke covers.`}
                   </p>
 
@@ -874,9 +893,7 @@ export function AnalyticsSidebar({
                     {holdoutBacktest.trainDuels} duels), tested on{" "}
                     {shortEventName(holdoutBacktest.holdoutEvent)} (
                     {holdoutBacktest.holdoutDuels} duels).
-                    {holdoutBacktest.holdoutWindowMatchPct !== null
-                      ? ` ${holdoutBacktest.holdoutWindowMatchPct}% of peeks fell inside the smoke.`
-                      : ""}
+                    {holdoutTiming ? ` ${holdoutTiming}` : ""}
                     {holdoutBacktest.skippedLaterEvents &&
                     holdoutBacktest.skippedLaterEvents.length > 0
                       ? ` Skipped, under 5 published duels: ${holdoutBacktest.skippedLaterEvents
@@ -972,6 +989,7 @@ export function AnalyticsSidebar({
                         <button
                           key={st.name}
                           type="button"
+                          aria-pressed={isTo}
                           onClick={() => onSelectStage?.(st.name)}
                           className={`rounded border px-2 py-0.5 font-mono text-[11px] transition ${
                             isTo
@@ -1024,7 +1042,7 @@ export function AnalyticsSidebar({
                   </h3>
                   {stageShift.persistentSetups.length === 0 ? (
                     <p className="rounded border border-[#20242e] bg-[#0c0e13] p-2.5 text-xs text-[#9aa3b2]">
-                      No identical utility setup met the cluster matching criteria across both stages.
+                      No utility setup matched across both stages.
                     </p>
                   ) : (
                     stageShift.persistentSetups.slice(0, 4).map((item, idx) => {
@@ -1032,12 +1050,22 @@ export function AnalyticsSidebar({
                       const arrow = deltaPp > 0 ? "+" : "";
                       return (
                         <div
-                          key={`${item.toLabel}-${idx}`}
+                          key={`${item.label}-${idx}`}
                           className="rounded border border-[#20242e] bg-[#0c0e13] p-2.5 text-xs"
                         >
                           <div className="flex items-center justify-between gap-2">
-                            <span className="font-semibold text-[#edf1f7]">{item.toLabel}</span>
+                            <span className="font-semibold text-[#edf1f7]">{item.label}</span>
                           </div>
+                          {[
+                            { event: stageShift.fromEvent, extra: item.fromOnlyAbilities },
+                            { event: stageShift.toEvent, extra: item.toOnlyAbilities },
+                          ].map(({ event, extra }) =>
+                            extra.length > 0 ? (
+                              <p key={event} className="mt-0.5 text-[11px] text-[#9aa3b2]">
+                                The {event} count also includes {extra.join(", ")}.
+                              </p>
+                            ) : null
+                          )}
                           <div className="mt-1 flex flex-wrap items-center justify-between gap-2 font-mono text-[11px] text-[#9aa3b2]">
                             <span>
                               {item.fromRoundCount}/{stageShift.fromRounds} rds →{" "}
@@ -1066,7 +1094,7 @@ export function AnalyticsSidebar({
                     <tbody className="divide-y divide-[#1c202a]">
                       {[
                         { label: "Win Rate", data: stageShift.winRate, unit: " rds" },
-                        { label: "Op in Hand", data: stageShift.opBuyRate, unit: " rds" },
+                        { label: "Op in hand", data: stageShift.opBuyRate, unit: " rds" },
                         { label: "Op Win %", data: stageShift.opFirstKillRate, unit: " duels" },
                       ].map((row) => (
                         <tr key={row.label}>
@@ -1093,7 +1121,8 @@ export function AnalyticsSidebar({
                   </table>
                 </div>
                 <p className="text-[11px] text-[#828b9c]">
-                  Rounds cluster by map, so treat borderline stage deltas as directional.
+                  Stage numbers cover all economies. Rounds cluster by map, so treat borderline stage
+                  deltas as directional.
                 </p>
 
                 {/* New vs Below-Threshold Setups */}

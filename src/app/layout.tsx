@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import localFont from "next/font/local";
+import { HOME_META } from "@/domain/boardMeta";
+import { SITE_URL } from "@/domain/site";
 import "./globals.css";
 
 // Self-hosted variable fonts (SIL OFL, licenses next to the files) so builds need no network.
@@ -18,9 +20,8 @@ const jetbrainsMono = localFont({
 });
 
 export const metadata: Metadata = {
-  title: "Sightline | VALORANT & Game Changers Tactical Scouting Workbench",
-  description:
-    "VALORANT and Game Changers tactical scouting workbench built on GRID match data: test counter-smokes against recorded Operator duels, compare stage habits, and export sample-backed scouting reports.",
+  metadataBase: new URL(SITE_URL),
+  ...HOME_META,
 };
 
 export default function RootLayout({
