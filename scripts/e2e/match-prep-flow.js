@@ -116,7 +116,37 @@ async (page) => {
       if (!pair.chip) await page.screenshot({ path: `${out}/match-prep-link-${viewport.width}.png` });
     }
     await page.setViewportSize({ width: 1440, height: 900 });
+
+    // Picking another opponent while the board still shows the old one: nothing of the old one may stay.
+    await panel.getByTestId("show-on-map-btn").first().click();
+    await page.getByTestId("back-to-plan-btn").click();
+    await page.locator("#matchprep-opponent").selectOption("grid:sentinels:haven");
+    const newTitle = pair.title.replace("G2 Esports", "Sentinels");
+    await page.waitForFunction((title) => document.title.includes(title), newTitle.replace("Match Prep: ", ""));
+    check((await planTitle()) === newTitle, `${pair.title}: another opponent gave "${await planTitle()}"`);
+    check((await page.getByTestId("shown-call").count()) === 0, `${pair.title}: the old opponent's call is still named`);
+    const newLink = page.url();
+    check(!newLink.includes("g2-esports"), `${pair.title}: the link still names the old opponent: ${newLink}`);
+    await page.goto(newLink, { waitUntil: "networkidle" });
+    check((await planTitle()) === newTitle, `${pair.title}: the link after a change of opponent opens another plan`);
   }
+
+  // A plan opened while the picked team is still loading is about that team.
+  await page.goto(url, { waitUntil: "networkidle" });
+  await page.route("**/api/series/**flyquest-red**", async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    await route.continue();
+  });
+  await page.getByTestId("quick-scout-chip").filter({ hasText: "FlyQuest Red" }).click();
+  await page.getByRole("button", { name: /Coach Briefing/ }).click();
+  await page.getByTestId("tab-match-prep").click();
+  await page.waitForFunction(
+    () => document.querySelector("main")?.getAttribute("data-loaded-series") === "grid:flyquest-red:haven"
+  );
+  const lateTitle = await planTitle();
+  check(/^Match Prep: FlyQuest Red vs /.test(lateTitle || ""), `plan opened during a load is "${lateTitle}"`);
+  check(page.url().includes("p=grid%3Aflyquest-red") || page.url().includes("p=grid:flyquest-red"), "late plan has another team in its link");
+  await page.unroute("**/api/series/**flyquest-red**");
 
   await page.goto(`${url}/?p=grid:cloud9:haven&side=defense&vs=grid:nobody:haven&view=prep`, {
     waitUntil: "networkidle",
@@ -131,5 +161,5 @@ async (page) => {
 
   check(consoleErrors.length === 0, `console errors: ${consoleErrors.slice(0, 3).join(" | ")}`);
   if (failures.length > 0) throw new Error(`match prep flow FAILED:\n- ${failures.join("\n- ")}`);
-  return "match prep flow PASS (2 matchups, every map button, shared link at 1440 and 375)";
+  return "match prep flow PASS (2 matchups, every map button, shared link at 1440 and 375, change of opponent, plan during a load)";
 }

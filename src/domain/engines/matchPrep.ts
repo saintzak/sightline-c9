@@ -2,7 +2,7 @@ import type { OperatorAnchorProfile, ScoutAnalysisResult, Side, StageShiftResult
 import { SOURCE_LABELS, type LoadedSeries, type SeriesCatalogEntry } from "@/domain/seriesSources";
 import { DEFAULT_SCOUT_FILTER } from "@/domain/engines/scoutPipeline";
 import { analyzeLoadedSeries } from "@/domain/engines/snapshotAnalysis";
-import { computeStageShift } from "@/domain/engines/periodDrift";
+import { computeStageShift, SETUP_CLUSTER_MAX_DIST } from "@/domain/engines/periodDrift";
 import {
   REPORT_THRESHOLDS,
   formatRoundClock,
@@ -131,7 +131,7 @@ function deploySecForAnchor(anchor: OperatorAnchorProfile): number | null {
 function describePeakEconomy(analysis: ScoutAnalysisResult): string {
   const { highest } = summarizeOperatorEconomy(analysis.operatorProfile.economyCurve);
   return highest
-    ? `, most often at ${highest.label} team credits (${highest.buyRatePct}%, ${highest.opRounds}/${highest.totalRounds} rds)`
+    ? `, highest at ${highest.label} team credits (${highest.buyRatePct}%, ${highest.opRounds}/${highest.totalRounds} rds)`
     : "";
 }
 
@@ -175,10 +175,17 @@ function buildAttackCalls(
   }
 
   const persistent =
-    oppDefShift.status === "compared" ? oppDefShift.persistentSetups[0] : undefined;
+    oppDefShift.status === "compared"
+      ? oppDefShift.persistentSetups.find((s) => !isStartArea(s.zone))
+      : undefined;
+  // Where defenders stand at the barriers is no place to attack.
+  const topSetup = oppDef.signatureSetups.find((s) => !isStartArea(s.zone));
   if (oppDefShift.status === "compared" && persistent) {
     const card = oppDef.signatureSetups.find(
-      (s) => s.zone === persistent.zone && persistent.abilities.every((a) => s.abilities.includes(a))
+      (s) =>
+        s.zone === persistent.zone &&
+        persistent.abilities.every((a) => s.abilities.includes(a)) &&
+        Math.hypot(s.centroid.x - persistent.centroid.x, s.centroid.y - persistent.centroid.y) <= SETUP_CLUSTER_MAX_DIST
     );
     calls.push({
       tag: "ANTI-STRAT",
@@ -191,8 +198,8 @@ function buildAttackCalls(
       targetPoint: card?.centroid ?? persistent.centroid,
       targetSide: "defense",
     });
-  } else if (oppDef.signatureSetups[0]) {
-    const setup = oppDef.signatureSetups[0]!;
+  } else if (topSetup) {
+    const setup = topSetup;
     calls.push({
       tag: "ANTI-STRAT",
       title: `Counter ${setup.label}`,

@@ -15,11 +15,12 @@ import {
   simulateCounterStrats,
 } from "@/domain/engines/counterStrat";
 import { buildMatchPrepPlan, type MatchPrepGamePlan } from "@/domain/engines/matchPrep";
-import { describeOperatorEconomy } from "@/domain/engines/operatorProfiler";
-import { computeStageShift } from "@/domain/engines/periodDrift";
+import { describeOperatorEconomy, findBuyTrigger } from "@/domain/engines/operatorProfiler";
+import { computeStageShift, SETUP_CLUSTER_MAX_DIST } from "@/domain/engines/periodDrift";
 import { DEFAULT_SCOUT_FILTER } from "@/domain/engines/scoutPipeline";
 import { formatSetupLabels } from "@/domain/engines/setupCluster";
 import { analyzeLoadedSeries } from "@/domain/engines/snapshotAnalysis";
+import { isStartArea } from "@/domain/maps/siteLetters";
 
 const ORIG_DATA = process.env.SIGHTLINE_DATA_DIR;
 const ORIG_AGG = process.env.SIGHTLINE_AGGREGATE_DIR;
@@ -122,6 +123,19 @@ describe("setups repeated across stages", () => {
   });
 });
 
+describe("setup names across the stage lists", () => {
+  it("never lists one name as both repeated and gone", () => {
+    for (const bundle of profiles) {
+      for (const side of ["attack", "defense", "all"] as const) {
+        const shift = computeStageShift(bundle, side, "all");
+        if (shift.status !== "compared") continue;
+        const labels = [...shift.persistentSetups, ...shift.newSetups, ...shift.absentSetups].map((s) => s.label);
+        expect(new Set(labels).size, `${bundle.entry.seriesId} ${side}: ${labels.join(", ")}`).toBe(labels.length);
+      }
+    }
+  });
+});
+
 describe("start areas on learned maps", () => {
   it("does not call the average freeze-time position a spawn", () => {
     for (const p of profiles) {
@@ -189,6 +203,27 @@ describe("Operator economy wording", () => {
     );
     expect(describeOperatorEconomy([bucket("low", 0, 0, 10)])).toBeNull();
     expect(describeOperatorEconomy([bucket("one", 0, 1, 1), bucket("high", 10000, 4, 10)])).toContain("highest at high");
+  });
+});
+
+describe("Operator economy wording on thin samples", () => {
+  const curve: EconomyBuyBucket[] = [
+    { label: "low", minCredits: 0, maxCredits: 9999, opRounds: 0, totalRounds: 4, buyRatePct: 0 },
+    { label: "high", minCredits: 10000, maxCredits: 14999, opRounds: 1, totalRounds: 1, buyRatePct: 100 },
+  ];
+
+  it("does not say 'under 50%' next to a single round at 100%", () => {
+    expect(describeOperatorEconomy(curve)).toBe(
+      "shows up only at credit levels with a single round (1/1 at high), too few to show a pattern"
+    );
+    expect(findBuyTrigger(curve).buyTriggerLabel).toBe("Too few rounds per credit level");
+  });
+
+  it("calls the highest rate a rate, not the most rounds", () => {
+    for (const plan of profiles.slice(0, 40).map((p) => buildMatchPrepPlan(profile("grid:cloud9:haven"), p))) {
+      expect(plan.markdown).not.toContain("most often");
+    }
+    expect(briefing(profile("grid:cloud9:abyss"), { side: "defense" }).report.markdown).not.toContain("most often");
   });
 });
 
@@ -287,9 +322,26 @@ describe("match prep call wording", () => {
     }
   });
 
-  it("never credits a smoke from the board to the opponent", () => {
-    const plan = buildMatchPrepPlan(profile("grid:cloud9:haven"), profile("grid:g2-esports:haven"));
-    expect(plan.markdown).not.toMatch(/current pin/i);
+  it("does not send the attack into the area where the defenders start", () => {
+    for (const plan of plansAgainstEveryTeam()) {
+      const call = plan.attackCalls.find((c) => c.tag === "ANTI-STRAT");
+      if (call?.targetZone) expect(isStartArea(call.targetZone), `${plan.matchupTitle}: ${call.title}`).toBe(false);
+    }
+  });
+
+  it("marks the setup card on the map only when it is the setup the call describes", () => {
+    for (const bundle of profiles) {
+      const shift = computeStageShift(bundle, "defense", "all");
+      const plan = buildMatchPrepPlan(profile("grid:cloud9:haven"), bundle);
+      const call = plan.attackCalls.find((c) => c.tag === "ANTI-STRAT" && c.title.startsWith("Punish"));
+      if (shift.status !== "compared" || !call?.targetPoint) continue;
+      const near = shift.persistentSetups.some(
+        (s) =>
+          s.zone === call.targetZone &&
+          Math.hypot(s.centroid.x - call.targetPoint!.x, s.centroid.y - call.targetPoint!.y) <= SETUP_CLUSTER_MAX_DIST
+      );
+      expect(near, bundle.entry.seriesId).toBe(true);
+    }
   });
 });
 

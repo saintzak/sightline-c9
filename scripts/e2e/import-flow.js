@@ -19,6 +19,11 @@ async (page) => {
     await page.getByRole("button", { name: /Validate & Load Series/ }).click();
   };
   const shown = () => page.locator("main").getAttribute("data-loaded-series");
+  // The board follows the closed dialog one render later. A wrong id still fails the check below.
+  const settle = (id) =>
+    page
+      .waitForFunction((want) => document.querySelector("main")?.dataset.loadedSeries === want, id, { timeout: 5000 })
+      .catch(() => {});
   const options = (value) => page.locator(`#series-select option[value^="${value}"]`).count();
 
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -29,6 +34,7 @@ async (page) => {
   // Attack rounds only, under the id of a real profile.
   await upload([1, 2, 3].map((n) => round(n)).join("\n"));
   await dialog.waitFor({ state: "detached" });
+  await settle("upload:1");
   check((await shown()) === "upload:1", `the upload opened as ${await shown()}`);
   check((await options("grid:cloud9:")) === cloud9Before, "the upload replaced a real profile");
   check(/3\/3/.test((await page.locator("main").textContent()) || ""), "an attack-only upload opens without rounds");
@@ -38,6 +44,7 @@ async (page) => {
   for (const id of ["upload:2", "upload:3"]) {
     await upload();
     await dialog.waitFor({ state: "detached" });
+    await settle(id);
     check((await shown()) === id, `expected ${id}, got ${await shown()}`);
   }
   check((await options("upload:")) === 3, `${await options("upload:")} uploads in the list instead of 3`);

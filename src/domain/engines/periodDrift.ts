@@ -16,7 +16,7 @@ import { analyzeLoadedSeries } from "@/domain/engines/snapshotAnalysis";
 import { describeStageCount, formatSetupLabels } from "@/domain/engines/setupCluster";
 import { REPORT_THRESHOLDS } from "@/domain/engines/counterStrat";
 
-const SETUP_CLUSTER_MAX_DIST = 0.06;
+export const SETUP_CLUSTER_MAX_DIST = 0.06;
 const SETUP_MIN_ABILITY_JACCARD = 0.5;
 const ANCHOR_MATCH_MAX_DIST = 0.09;
 
@@ -143,7 +143,7 @@ function matchSetupsAcrossStages(
 } {
   const usedTo = new Set<number>();
   const matches: { setup: SignatureSetupCluster; match: PersistentSetupMatch }[] = [];
-  const absent: StageSetupSummary[] = [];
+  const absent: SignatureSetupCluster[] = [];
 
   for (const fromSetup of fromSetups) {
     let bestIdx = -1;
@@ -189,18 +189,19 @@ function matchSetupsAcrossStages(
       };
       matches.push({ setup: { ...toSetup, abilities: shared }, match });
     } else {
-      absent.push(toStageSetupSummary(fromSetup));
+      absent.push(fromSetup);
     }
   }
 
-  const added: StageSetupSummary[] = toSetups
-    .filter((_, idx) => !usedTo.has(idx))
-    .map(toStageSetupSummary);
+  const added = toSetups.filter((_, idx) => !usedTo.has(idx));
 
   matches.sort((a, b) => b.match.toFrequencyPct - a.match.toFrequencyPct);
-  const labels = formatSetupLabels(matches.map((m) => m.setup)).map((s) => s.label);
+  const repeated = matches.map((m) => m.setup);
+  const labels = formatSetupLabels(repeated).map((s) => s.label);
   const persistent = matches.map((m, idx) => ({ ...m.match, label: labels[idx]! }));
-  return { persistent, added, absent };
+  // Named after the repeated ones, so that a setup that is gone or new gets a clock when it shares their name.
+  const others = formatSetupLabels([...repeated, ...added, ...absent]).slice(matches.length).map(toStageSetupSummary);
+  return { persistent, added: others.slice(0, added.length), absent: others.slice(added.length) };
 }
 
 function matchAnchorsAcrossStages(
