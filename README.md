@@ -42,7 +42,7 @@ On defense with one smoke, the optimizer covers at least half a point more corri
 ## JetBrains tooling workflow
 
 - **JetBrains WebStorm 2026.3:** Shared Run Configurations (`.idea/runConfigurations/Test_Vitest.xml`, `Dev_Server.xml`), a 4-rule inspection profile (`.idea/inspectionProfiles/Project_Default.xml`), HTTP Client environments (`requests/http-client.env.json` with `local` / `prod`), `requests/local-analytics-api.http` with `client.test(...)` assertions, `requests/grid-central-data.http`, and the built-in JetBrains Air plugin (`Agents` tab).
-- **Junie Lite via WebStorm Air plugin (7 tasks):** Guided by `.junie/guidelines.md` across raycast tests, JSONL validation tests, `selfScoutAnchorAdvice` (`74d0151`), strict adapter validation + `opponentAnchorAdvice` (`57cf394`), the initial smoke optimizer (`57cf394`), **Task 6 (`630162f`)**, which fixed Task 5's `< radius` smoke overlap bug, added `duelAngleBins` crossing scoring, `p25` early deploy timing, `findOptimalSmokePlan`, and consistent verdict wording, and **Task 7 (`2b07ca4`)**, which added the stage holdout backtest. [`AI_SHOWCASE.md`](./AI_SHOWCASE.md) tells the full story with prompt and result screenshots.
+- **Junie Lite via WebStorm Air plugin (8 tasks):** Guided by `.junie/guidelines.md` across raycast tests, JSONL validation tests, `selfScoutAnchorAdvice` (`74d0151`), strict adapter validation + `opponentAnchorAdvice` (`57cf394`), the initial smoke optimizer (`57cf394`), **Task 6 (`630162f`)**, which fixed Task 5's `< radius` smoke overlap bug, added `duelAngleBins` crossing scoring, `p25` early deploy timing, `findOptimalSmokePlan`, and consistent verdict wording, **Task 7 (`2b07ca4`)**, which added the stage holdout backtest, and **Task 8 (`21b9fde`)**, which lets a coach on a phone jump from a setup to the map and back. [`AI_SHOWCASE.md`](./AI_SHOWCASE.md) tells the full story with prompt and result screenshots.
 
 ## Data: what is real and what is estimated
 
@@ -117,6 +117,7 @@ playwright-cli run-code --filename=scripts/e2e/match-prep-flow.js   # matchup, m
 playwright-cli run-code --filename=scripts/e2e/error-flow.js   # failed loads, bad links, blocked clipboard, Space key
 playwright-cli run-code --filename=scripts/e2e/keyboard-flow.js   # dialogs, tabs, selected states, copy message
 playwright-cli run-code --filename=scripts/e2e/import-flow.js   # own id per upload, side with rounds, Operator flag
+playwright-cli run-code --filename=scripts/e2e/small-screen-flow.js   # setup to map and back at 375 and 768 px
 node scripts/demo/record-demo.mjs                               # scripted demo recording
 ```
 
