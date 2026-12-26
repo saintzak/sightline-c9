@@ -7,6 +7,8 @@ import type {
 import { raySegmentIntersection } from "@/domain/engines/sightlineRaycast";
 
 const RAY_COUNT = 64;
+/** Post-plant duels can peak after the round clock stops, but a smoke can only be called on the clock. */
+const ROUND_CLOCK_SEC = 100;
 const GRID_STEP = 0.0125;
 const MIN_ANCHOR_DISTANCE = 0.025;
 const DEFAULT_MAX_RANGE = 0.52;
@@ -110,7 +112,7 @@ export function findOptimalSmokePin(
   const peekTargetSec = anchor.p25PeekSec ?? anchor.medianPeekSec;
   const deployTimeSec =
     typeof peekTargetSec === "number" && Number.isFinite(peekTargetSec)
-      ? Math.max(2, Math.round(peekTargetSec) - 3)
+      ? Math.min(ROUND_CLOCK_SEC, Math.max(2, Math.round(peekTargetSec) - 3))
       : 2;
   const minimumAnchorDistance =
     mode === "crossing" ? radius + 0.01 : MIN_ANCHOR_DISTANCE;

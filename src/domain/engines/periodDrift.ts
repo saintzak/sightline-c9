@@ -308,7 +308,7 @@ export function computeStageShift(
       currentStage: ordered[0]?.name ?? (loaded.entry.tournament || null),
       reason:
         ordered.length === 1
-          ? `This profile only spans one qualifying tournament stage (${ordered[0]!.name}, ${ordered[0]!.rounds} rounds). Pick a multi-stage team (e.g., G2 Haven or FlyQuest Red Haven) to compare evolution across events.`
+          ? `This profile only spans one qualifying tournament stage (${ordered[0]!.name}, ${ordered[0]!.rounds} rounds). ${loaded.entry.source === "aggregate" || loaded.entry.source === "grid" ? "Pick a multi-stage team (e.g., G2 Haven or FlyQuest Red Haven) to compare evolution across events." : "Comparing needs at least two stages."}`
           : "No published tournament stages available for cross-stage comparison.",
     };
   }
@@ -435,5 +435,8 @@ export function computeStageShift(
     absentSetups: absent,
     anchorChanges,
     summaryBullets,
+    ...(selectedEvent && selectedEvent !== "all" && !valid.some((s) => s.event.name === selectedEvent)
+      ? { unavailableEvent: selectedEvent }
+      : {}),
   };
 }

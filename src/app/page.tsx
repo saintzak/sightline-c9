@@ -27,6 +27,8 @@ export default async function HomePage({ searchParams }: HomePageProps) {
   const validEvent =
     parsed.event && bundle && listEventNames(bundle).includes(parsed.event) ? parsed.event : undefined;
 
+  const isUnknownStage = Boolean(parsed.event) && !isUnknownProfile && !validEvent;
+
   const validVsSeriesId =
     parsed.vsSeriesId &&
     parsed.vsSeriesId !== targetId &&
@@ -52,7 +54,13 @@ export default async function HomePage({ searchParams }: HomePageProps) {
       initialTab={isUnknownProfile ? undefined : parsed.tab}
       initialPins={isUnknownProfile ? undefined : parsed.pins}
       initialVsSeriesId={isUnknownProfile ? null : validVsSeriesId}
-      initialNotice={isUnknownProfile ? "Linked profile not found" : null}
+      initialNotice={
+        isUnknownProfile
+          ? "Linked profile not found"
+          : isUnknownStage
+            ? "Linked stage not found, showing all"
+            : null
+      }
     />
   );
 }
