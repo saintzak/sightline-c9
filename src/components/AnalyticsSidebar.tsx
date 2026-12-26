@@ -25,6 +25,7 @@ import {
   formatRoundClock,
   selectTakeawayAnchor,
 } from "@/domain/engines/counterStrat";
+import { isSmokeOnPosition } from "@/domain/engines/autoCounter";
 import { describeHoldoutComparison } from "@/domain/engines/counterBacktest";
 import { casterPinnedAbilitiesIn } from "@/domain/abilityLanding";
 
@@ -608,6 +609,13 @@ export function AnalyticsSidebar({
                     </div>
                   </div>
 
+                  {counterPins.some((pin) => isSmokeOnPosition(pin, operatorProfile.anchors)) && (
+                    <p className="text-xs leading-relaxed text-[#d0d6e0]" data-testid="position-smoke-note">
+                      A smoke sits on an Operator position. Auto-Counter does this when no smoke in
+                      front of it covers the aim corridor.
+                    </p>
+                  )}
+
                   {hitImpacts.length === 0 ? (
                     <p className="text-xs leading-relaxed text-[#d0d6e0]">
                       {counterSim.tacticalVerdict}
@@ -761,9 +769,9 @@ export function AnalyticsSidebar({
                         id="smoke-deploy-slider"
                         type="range"
                         min={2}
-                        max={82}
+                        max={100}
                         step={1}
-                        value={Math.max(2, Math.min(82, activeSmokePin.deployTimeSec))}
+                        value={Math.max(2, Math.min(100, activeSmokePin.deployTimeSec))}
                         aria-valuetext={`${formatRoundClock(activeSmokePin.deployTimeSec)} on the round clock`}
                         onChange={(e) =>
                           onUpdatePinDeployTime(activeSmokePin.id, Number(e.target.value))
@@ -997,6 +1005,17 @@ export function AnalyticsSidebar({
                     </span>
                   </div>
                 </div>
+
+                {stageShift.unavailableEvent && (
+                  <p
+                    role="status"
+                    data-testid="shift-stage-unavailable"
+                    className="rounded border border-[#f59e0b]/40 bg-[#f59e0b]/5 px-2.5 py-2 text-xs leading-relaxed text-[#fbbf24]"
+                  >
+                    {stageShift.unavailableEvent} has no published numbers for this side. Comparing{" "}
+                    {stageShift.fromEvent} with {stageShift.toEvent} instead.
+                  </p>
+                )}
 
                 {/* Recurring Setups First (High-Confidence Anti-Strat Targets) */}
                 <div className="space-y-1.5">

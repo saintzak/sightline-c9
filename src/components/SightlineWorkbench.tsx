@@ -37,10 +37,7 @@ import {
 } from "@/domain/featuredProfiles";
 import { findNearestCallout, getMapBlueprint } from "@/domain/maps/blueprints";
 import { DEFAULT_SCOUT_FILTER } from "@/domain/engines/scoutPipeline";
-import {
-  findOptimalSmokePin,
-  findOptimalSmokePlan,
-} from "@/domain/engines/counterOptimizer";
+import { findAutoCounterPin, findAutoCounterPlan } from "@/domain/engines/autoCounter";
 import { analyzeLoadedSeries } from "@/domain/engines/snapshotAnalysis";
 import { computeStageShift } from "@/domain/engines/periodDrift";
 import { runStageHoldoutBacktest } from "@/domain/engines/counterBacktest";
@@ -85,6 +82,12 @@ interface SightlineWorkbenchProps {
 function catalogLabel(e: SeriesCatalogEntry): string {
   if (e.source === "simulated") return `${e.teamName} · ${e.mapName} (simulated)`;
   return `${e.teamName} · ${e.mapName} · ${e.rounds} rds · vs ${e.opponentName}`;
+}
+
+function loadFailureMessage(what: string, status: number): string {
+  return status === 429
+    ? "Too many requests. Wait a minute, then try again."
+    : `Could not load ${what} (${status}).`;
 }
 
 function formatPeriodOption(name: string): string {
@@ -156,7 +159,13 @@ export function SightlineWorkbench({
   const [showImport, setShowImport] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
   const [opponentId, setOpponentId] = useState<string | null>(initialVsSeriesId);
-  const [loadingOpponent, setLoadingOpponent] = useState(false);
+  const [opponentError, setOpponentError] = useState<{ seriesId: string; message: string } | null>(null);
+  // What the coach had on the board before picking another team, put back if that team fails to load.
+  const boardBeforeSwitch = useRef<{
+    pins: CounterPin[];
+    filter: ScoutFilter;
+    opponentId: string | null;
+  } | null>(null);
   const canvasExportRef = useRef<((meta: MapExportMeta) => string | null) | null>(null);
 
   // Keep showing the previous profile until the newly selected one has loaded.
@@ -183,28 +192,26 @@ export function SightlineWorkbench({
 
   useEffect(() => {
     if (!showBriefing || !effectiveOpponentId || bundles[effectiveOpponentId]) return;
+    if (opponentError?.seriesId === effectiveOpponentId) return;
+    const fail = (message: string) => setOpponentError({ seriesId: effectiveOpponentId, message });
     const controller = new AbortController();
-    setLoadingOpponent(true);
     fetch(`/api/series/${encodeURIComponent(effectiveOpponentId)}`, {
       signal: controller.signal,
     })
       .then(async (res) => {
-        if (!res.ok) return null;
-        return (await res.json()) as LoadedSeries;
-      })
-      .then((bundle) => {
-        if (bundle) {
-          setBundles((prev) => ({ ...prev, [bundle.entry.seriesId]: bundle }));
+        if (controller.signal.aborted) return;
+        if (!res.ok) {
+          fail(loadFailureMessage("this opponent", res.status));
+          return;
         }
+        const bundle = (await res.json()) as LoadedSeries;
+        setBundles((prev) => ({ ...prev, [bundle.entry.seriesId]: bundle }));
       })
       .catch(() => {
-        // Ignore abort/network errors; UI stays responsive.
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setLoadingOpponent(false);
+        if (!controller.signal.aborted) fail("Could not load this opponent. Check your connection.");
       });
     return () => controller.abort();
-  }, [showBriefing, effectiveOpponentId, bundles]);
+  }, [showBriefing, effectiveOpponentId, bundles, opponentError]);
 
   const blueprint = useMemo(
     () => shownBundle?.blueprint ?? getMapBlueprint("ascent"),
@@ -242,14 +249,21 @@ export function SightlineWorkbench({
       signal: controller.signal,
     })
       .then(async (res) => {
-        if (!res.ok) throw new Error(`Could not load profile (${res.status}).`);
+        if (!res.ok) throw new Error(loadFailureMessage("profile", res.status));
         return (await res.json()) as LoadedSeries;
       })
       .then((bundle) => {
+        boardBeforeSwitch.current = null;
         setBundles((prev) => ({ ...prev, [bundle.entry.seriesId]: bundle }));
       })
       .catch((err: unknown) => {
         if (controller.signal.aborted) return;
+        if (boardBeforeSwitch.current) {
+          setCounterPins(boardBeforeSwitch.current.pins);
+          setFilter(boardBeforeSwitch.current.filter);
+          setOpponentId(boardBeforeSwitch.current.opponentId);
+          boardBeforeSwitch.current = null;
+        }
         setLoadError(err instanceof Error ? err.message : "Could not load profile.");
         setActiveSeriesId(shownSeriesId);
       });
@@ -319,7 +333,7 @@ export function SightlineWorkbench({
 
   // Round timeline animation loop
   useEffect(() => {
-    if (!isPlaying) return;
+    if (!isPlaying || isSnapshot) return;
     const timer = window.setInterval(() => {
       setFilter((prev) => {
         const nextClock = prev.maxClockSec >= 100 ? 4 : prev.maxClockSec + 2;
@@ -327,7 +341,7 @@ export function SightlineWorkbench({
       });
     }, 180);
     return () => window.clearInterval(timer);
-  }, [isPlaying]);
+  }, [isPlaying, isSnapshot]);
 
   // Keyboard shortcuts: Space (play/pause), 1-5 (toggle canvas layers)
   useEffect(() => {
@@ -342,7 +356,11 @@ export function SightlineWorkbench({
         return;
       }
 
+      if (document.querySelector("[role=dialog]")) return;
+
       if (e.code === "Space") {
+        // Space presses the focused control. Aggregate profiles have no round clock to play.
+        if (isSnapshot || target?.closest("button, a")) return;
         e.preventDefault();
         setIsPlaying((p) => !p);
       } else if (e.key === "1") {
@@ -362,8 +380,19 @@ export function SightlineWorkbench({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [isSnapshot]);
 
-  const handleSelectSeries = (seriesId: string) => {
+  const startSeriesSwitch = (seriesId: string) => {
+    if (seriesId === shownSeriesId || bundles[seriesId]) {
+      boardBeforeSwitch.current = null;
+    } else if (!isLoadingSeries) {
+      boardBeforeSwitch.current = { pins: counterPins, filter, opponentId };
+    }
+    setIsPlaying(false);
+    setLoadError(null);
     setActiveSeriesId(seriesId);
+  };
+
+  const handleSelectSeries = (seriesId: string) => {
+    startSeriesSwitch(seriesId);
     setCounterPins([]);
     setSelectedSetupId(null);
     setSelectedAnchorId(null);
@@ -377,7 +406,7 @@ export function SightlineWorkbench({
   };
 
   const handleQuickScout = (preset: FeaturedProfilePreset) => {
-    setActiveSeriesId(preset.seriesId);
+    startSeriesSwitch(preset.seriesId);
     setCounterPins([]);
     setSelectedSetupId(null);
     setSelectedAnchorId(null);
@@ -396,9 +425,11 @@ export function SightlineWorkbench({
     try {
       await navigator.clipboard.writeText(url);
       setCopiedLink(true);
+      setLoadError(null);
       setTimeout(() => setCopiedLink(false), 2000);
     } catch {
       setCopiedLink(false);
+      setLoadError("Copy was blocked. The address bar has the same link.");
     }
   };
 
@@ -443,7 +474,7 @@ export function SightlineWorkbench({
 
   const handleUpdatePinDeployTime = useCallback(
     (pinId: string, deployTimeSec: number) => {
-      const clamped = Math.max(2, Math.min(82, Math.round(deployTimeSec)));
+      const clamped = Math.max(2, Math.min(100, Math.round(deployTimeSec)));
       setCounterPins((prev) =>
         prev.map((pin) =>
           pin.id === pinId ? { ...pin, deployTimeSec: clamped } : pin
@@ -461,6 +492,7 @@ export function SightlineWorkbench({
   const handleShowCallOnMap = useCallback(
     (call: MatchPrepCall) => {
       if (!call.targetSeriesId) return;
+      setLoadError(null);
       setActiveSeriesId(call.targetSeriesId);
       if (bundles[call.targetSeriesId]) {
         setShownSeriesId(call.targetSeriesId);
@@ -482,7 +514,7 @@ export function SightlineWorkbench({
     const anchor = analysis.operatorProfile.anchors.find((a) => a.id === pendingSmokeAnchorId);
     if (anchor) {
       setCounterPins([
-        findOptimalSmokePin(anchor, blueprint, PIN_RADIUS_BY_KIND.smoke, undefined, "crossing"),
+        findAutoCounterPin(anchor, blueprint, PIN_RADIUS_BY_KIND.smoke),
       ]);
     }
     setPendingSmokeAnchorId(null);
@@ -493,11 +525,10 @@ export function SightlineWorkbench({
     const topAnchor = selectTakeawayAnchor(analysis.operatorProfile.anchors);
     if (!topAnchor) return;
 
-    const optimalPin = findOptimalSmokePin(
+    const optimalPin = findAutoCounterPin(
       topAnchor,
       blueprint,
       PIN_RADIUS_BY_KIND.smoke,
-      undefined,
       counterMode
     );
 
@@ -509,11 +540,10 @@ export function SightlineWorkbench({
   const handleTwoSmokePlan = useCallback(() => {
     if (!analysis) return;
     const topAnchor = selectTakeawayAnchor(analysis.operatorProfile.anchors);
-    const plan = findOptimalSmokePlan(
+    const plan = findAutoCounterPlan(
       analysis.operatorProfile.anchors,
       blueprint,
-      PIN_RADIUS_BY_KIND.smoke,
-      2
+      PIN_RADIUS_BY_KIND.smoke
     );
     if (plan.length === 0) return;
 
@@ -547,6 +577,7 @@ export function SightlineWorkbench({
       [imported.seriesId]: { kind: "series", entry, series: imported, blueprint: importedBlueprint },
     }));
     setCatalog((prev) => [entry, ...prev.filter((e) => e.seriesId !== imported.seriesId)]);
+    setLoadError(null);
     setActiveSeriesId(imported.seriesId);
     setCounterPins([]);
     setSelectedSetupId(null);
@@ -584,11 +615,11 @@ export function SightlineWorkbench({
           </div>
 
           {/* Series Selector */}
-          <div className="order-last flex w-full min-w-0 items-center justify-center gap-2 lg:order-none lg:w-auto lg:flex-1 lg:px-2">
+          <div className="order-last flex w-full min-w-0 flex-wrap items-center justify-center gap-x-2 gap-y-1 lg:order-none lg:w-auto lg:flex-1 lg:flex-nowrap lg:px-2">
             <label htmlFor="series-select" className="sr-only">
               Select tournament series
             </label>
-            <div className="relative w-full min-w-0 max-w-xl">
+            <div className="relative min-w-0 max-w-xl flex-1 basis-3/5">
               <select
                 id="series-select"
                 value={activeSeriesId}
@@ -621,7 +652,7 @@ export function SightlineWorkbench({
             )}
             {loadError && (
               <span
-                className="whitespace-nowrap font-mono text-[11px] text-[#f87171]"
+                className="basis-full text-center font-mono text-[11px] leading-tight text-[#f87171] lg:max-w-52 lg:shrink-0 lg:basis-auto lg:text-left"
                 role="alert"
               >
                 {loadError}
@@ -657,6 +688,7 @@ export function SightlineWorkbench({
               type="button"
               onClick={() => {
                 setBriefingInitialMode("single");
+                setOpponentError(null);
                 setShowBriefing(true);
               }}
               className="flex items-center gap-1.5 whitespace-nowrap rounded bg-[#00aeef] px-3 py-1.5 text-xs font-semibold text-[#041019] transition hover:bg-[#38bdf8] active:scale-[0.98]"
@@ -1320,9 +1352,18 @@ export function SightlineWorkbench({
           matchupCandidates={matchupCandidates}
           selectedOpponentId={effectiveOpponentId}
           matchPrepPlan={matchPrepPlan}
-          isLoadingOpponent={loadingOpponent}
+          isLoadingOpponent={Boolean(
+            effectiveOpponentId && !matchPrepPlan && opponentError?.seriesId !== effectiveOpponentId
+          )}
+          opponentError={
+            opponentError?.seriesId === effectiveOpponentId ? opponentError.message : null
+          }
+          onRetryOpponent={() => setOpponentError(null)}
           initialMode={briefingInitialMode}
-          onSelectOpponent={(id) => setOpponentId(id)}
+          onSelectOpponent={(id) => {
+            setOpponentError(null);
+            setOpponentId(id);
+          }}
           onShowCallOnMap={handleShowCallOnMap}
           onSaveMapPng={handleSaveMapPng}
           onClose={() => setShowBriefing(false)}
