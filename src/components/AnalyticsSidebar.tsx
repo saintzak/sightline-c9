@@ -25,6 +25,7 @@ import {
   formatRoundClock,
   selectTakeawayAnchor,
 } from "@/domain/engines/counterStrat";
+import { handleTabKeys, tabPanelProps, tabProps } from "@/components/tabs";
 import { isSmokeOnPosition } from "@/domain/engines/autoCounter";
 import { describeHoldoutComparison, describeHoldoutTiming } from "@/domain/engines/counterBacktest";
 import { MAX_LABEL_ABILITIES } from "@/domain/engines/setupCluster";
@@ -187,8 +188,14 @@ export function AnalyticsSidebar({
   return (
     <aside className="order-3 flex h-full flex-col lg:col-start-2 lg:row-span-2 lg:row-start-1 xl:col-start-3 xl:row-span-1 rounded-md border border-[#20242e] bg-[#111318]">
       {/* Tab Bar */}
-      <div className="grid grid-cols-4 border-b border-[#20242e] bg-[#0c0e13] p-1">
+      <div
+        role="tablist"
+        aria-label="Analysis"
+        onKeyDown={handleTabKeys}
+        className="grid grid-cols-4 border-b border-[#20242e] bg-[#0c0e13] p-1"
+      >
         <button
+          {...tabProps("analysis", "utility", activeTab === "utility")}
           type="button"
           onClick={() => onChangeTab("utility")}
           className={`flex items-center justify-center gap-1 rounded px-1 py-2 text-[11px] font-semibold transition ${
@@ -205,6 +212,7 @@ export function AnalyticsSidebar({
         </button>
 
         <button
+          {...tabProps("analysis", "operator", activeTab === "operator")}
           type="button"
           onClick={() => onChangeTab("operator")}
           className={`flex items-center justify-center gap-1 rounded px-1 py-2 text-[11px] font-semibold transition ${
@@ -221,6 +229,7 @@ export function AnalyticsSidebar({
         </button>
 
         <button
+          {...tabProps("analysis", "counter", activeTab === "counter")}
           type="button"
           onClick={() => onChangeTab("counter")}
           className={`flex items-center justify-center gap-1 rounded px-1 py-2 text-[11px] font-semibold transition ${
@@ -237,6 +246,7 @@ export function AnalyticsSidebar({
         </button>
 
         <button
+          {...tabProps("analysis", "shift", activeTab === "shift")}
           type="button"
           onClick={() => onChangeTab("shift")}
           title="Stage-to-stage habit stability across tournament events"
@@ -255,7 +265,7 @@ export function AnalyticsSidebar({
       </div>
 
       {/* Tab Body */}
-      <div className="flex-1 space-y-4 overflow-y-auto p-4">
+      <div {...tabPanelProps("analysis", activeTab)} className="flex-1 space-y-4 overflow-y-auto p-4">
         {activeTab === "utility" && (
           <>
             <div className="flex items-center justify-between">
@@ -286,6 +296,7 @@ export function AnalyticsSidebar({
                       key={setup.id}
                       type="button"
                       data-testid="setup-card"
+                      aria-pressed={isSelected}
                       onClick={() => onSelectSetup(isSelected ? null : setup)}
                       className={`w-full rounded-md border p-3 text-left transition ${
                         isSelected
@@ -463,6 +474,7 @@ export function AnalyticsSidebar({
                       key={anchor.id}
                       type="button"
                       data-testid="anchor-card"
+                      aria-pressed={isSelected}
                       onClick={() =>
                         onSelectAnchor(isSelected ? null : anchor.id)
                       }
@@ -617,8 +629,9 @@ export function AnalyticsSidebar({
 
                   {counterPins.some((pin) => isSmokeOnPosition(pin, operatorProfile.anchors)) && (
                     <p className="text-xs leading-relaxed text-[#d0d6e0]" data-testid="position-smoke-note">
-                      A smoke sits on an Operator position. Auto-Counter does this when no smoke in
-                      front of it covers the aim corridor.
+                      {counterMode === "on-anchor"
+                        ? "A smoke sits on an Operator position, not across its line."
+                        : "A smoke sits on an Operator position. Auto-Counter does this when no smoke in front of it covers the aim corridor."}
                     </p>
                   )}
 
@@ -976,6 +989,7 @@ export function AnalyticsSidebar({
                         <button
                           key={st.name}
                           type="button"
+                          aria-pressed={isTo}
                           onClick={() => onSelectStage?.(st.name)}
                           className={`rounded border px-2 py-0.5 font-mono text-[11px] transition ${
                             isTo

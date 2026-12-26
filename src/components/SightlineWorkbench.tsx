@@ -70,8 +70,8 @@ import {
   AnalyticsSidebar,
   type SidebarTab,
 } from "@/components/AnalyticsSidebar";
-import { CoachBriefingModal, type BriefingMode } from "@/components/CoachBriefingModal";
-import { GridImportModal } from "@/components/GridImportModal";
+import { BRIEFING_BUTTON_ID, CoachBriefingModal, type BriefingMode } from "@/components/CoachBriefingModal";
+import { GridImportModal, IMPORT_BUTTON_ID } from "@/components/GridImportModal";
 
 interface SightlineWorkbenchProps {
   catalog: SeriesCatalogEntry[];
@@ -602,20 +602,22 @@ export function SightlineWorkbench({
     setActiveTab("counter");
   }, [analysis, blueprint, counterMode]);
 
+  // Same mode as Auto-Counter: with "Smoke the position" selected, both smokes go on positions.
   const handleTwoSmokePlan = useCallback(() => {
     if (!analysis) return;
     const topAnchor = selectTakeawayAnchor(analysis.operatorProfile.anchors);
     const plan = findAutoCounterPlan(
       analysis.operatorProfile.anchors,
       blueprint,
-      PIN_RADIUS_BY_KIND.smoke
+      PIN_RADIUS_BY_KIND.smoke,
+      counterMode
     );
     if (plan.length === 0) return;
 
     setCounterPins(plan);
     setSelectedAnchorId(topAnchor?.id ?? null);
     setActiveTab("counter");
-  }, [analysis, blueprint]);
+  }, [analysis, blueprint, counterMode]);
 
   const handleSelectSetup = (setup: SignatureSetupCluster | null) => {
     setSetupSelection(setup ? { id: setup.id, slice: setupSlice } : null);
@@ -732,7 +734,18 @@ export function SightlineWorkbench({
           </div>
 
           {/* Primary Actions */}
-          <div className="flex items-center gap-2">
+          <div className="relative flex items-center gap-2">
+            {/* Words for a screen reader, and on phones for everyone: the button shows only an icon there. */}
+            <span
+              role="status"
+              className={
+                copiedLink
+                  ? "absolute left-0 top-full z-10 mt-1 whitespace-nowrap rounded border border-[#10b981]/45 bg-[#111318] px-2 py-1 text-[11px] font-medium text-[#34d399] md:sr-only"
+                  : "sr-only"
+              }
+            >
+              {copiedLink ? "Link copied" : ""}
+            </span>
             <button
               type="button"
               data-testid="share-link-btn"
@@ -743,9 +756,10 @@ export function SightlineWorkbench({
               className="flex items-center gap-1.5 whitespace-nowrap rounded border border-[#2d3342] bg-[#111318] px-2.5 py-1.5 text-xs font-medium text-[#d0d6e0] transition enabled:hover:border-[#00aeef] enabled:hover:text-[#edf1f7] disabled:cursor-not-allowed disabled:opacity-50"
             >
               {copiedLink ? <Check size={14} className="text-[#10b981]" /> : <LinkSimple size={14} />}
-              <span className="hidden md:inline">{copiedLink ? "Copied link" : "Share"}</span>
+              <span className="hidden md:inline">{copiedLink ? "Link copied" : "Share"}</span>
             </button>
             <button
+              id={IMPORT_BUTTON_ID}
               type="button"
               onClick={() => setShowImport(true)}
               aria-label="Import GRID JSONL telemetry"
@@ -756,6 +770,7 @@ export function SightlineWorkbench({
               <span className="hidden md:inline">Import JSONL</span>
             </button>
             <button
+              id={BRIEFING_BUTTON_ID}
               type="button"
               onClick={() => {
                 if (matchup) {
@@ -791,6 +806,7 @@ export function SightlineWorkbench({
                     key={preset.seriesId}
                     type="button"
                     data-testid="quick-scout-chip"
+                    aria-pressed={isActive}
                     onClick={() => handleQuickScout(preset)}
                     className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded border px-2 py-0.5 text-[11px] transition ${
                       isActive
@@ -888,6 +904,7 @@ export function SightlineWorkbench({
                   <button
                     key={side}
                     type="button"
+                    aria-pressed={filter.side === side}
                     onClick={() => setFilter((f) => ({ ...f, side }))}
                     className={`rounded py-1 text-xs font-medium capitalize transition ${
                       filter.side === side
@@ -1079,6 +1096,7 @@ export function SightlineWorkbench({
                   <button
                     key={tool.id}
                     type="button"
+                    aria-pressed={active}
                     onClick={() => setToolMode(tool.id)}
                     className={`flex items-center gap-1.5 rounded border px-2.5 py-1.5 text-xs font-medium transition ${
                       active

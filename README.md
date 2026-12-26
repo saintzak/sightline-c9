@@ -114,7 +114,8 @@ node scripts/e2e/smoke-deploy.mjs http://localhost:3914          # read-only API
 playwright-cli open http://localhost:3914
 playwright-cli run-code --filename=scripts/e2e/coach-flow.js   # coach flow at 1440, 768 and 390 px
 playwright-cli run-code --filename=scripts/e2e/match-prep-flow.js   # matchup, map buttons, shared plan link
-playwright-cli run-code --filename=scripts/e2e/error-flow.js   # failed loads, bad links, blocked clipboard, keyboard
+playwright-cli run-code --filename=scripts/e2e/error-flow.js   # failed loads, bad links, blocked clipboard, Space key
+playwright-cli run-code --filename=scripts/e2e/keyboard-flow.js   # dialogs, tabs, selected states, copy message
 node scripts/demo/record-demo.mjs                               # scripted demo recording
 ```
 

@@ -89,6 +89,14 @@
   }
 }
 
+/* An open dialog keeps the page behind it still. Screen only: a print must not be cut to one page. */
+@media screen {
+  html.dialog-open {
+    overflow: hidden;
+    padding-right: var(--scrollbar-width, 0);
+  }
+}
+
 @media print {
   html,
   body {
