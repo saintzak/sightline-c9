@@ -3,7 +3,7 @@
 **Stop scrubbing VODs to prep for a VALORANT or Game Changers opponent.** Sightline turns real GRID match telemetry into a match plan: spot where the enemy Operator holds, drop a crossing counter-smoke timed before early contact, share the exact board state by URL, and export a game plan of up to three Attack and three Defense calls for Discord or print.
 
 - **Live Web App:** https://sightline-c9.vercel.app
-- **Demo Video (under 3 min):** https://youtu.be/XWxWvMfWpKE (recorded before Match Prep, share links and the holdout test were added)
+- **Demo Video (under 3 min):** https://youtu.be/nbSL7g5Out8
 
 ![Sightline crossing counter-smoke optimization on Haven](./docs/screenshots/sightline-hero.jpg)
 
