@@ -79,6 +79,15 @@ Tinted fills use the role colour at 10 % with a 40 % border (`bg-[#00aeef]/10 bo
   are hidden there. A Period slice covers all economies, so Economy stays visible but disabled (40 %
   opacity) while a period is set.
 
+## Keyboard and screen readers
+
+- Dialogs use `useModalDialog`: focus moves in, stays in, and returns to the opening button. Escape
+  closes, and the page behind does not scroll. A click on the backdrop closes the report but not the
+  import dialog, where it would lose pasted text. Layer shortcuts look for `[role=dialog]`, so keep it.
+- Both tab sets use `tabs.ts`: one Tab stop, arrow keys, Home and End.
+- Toggles, chips and cards set `aria-pressed`. "Link copied" is announced, and shown in words on phones.
+- "Block the line" and "Smoke the position" steer Auto-Counter and the 2-Smoke Plan alike.
+
 ## Links
 
 - `p`, `side`, `eco`, `event`, `tab` and `pins` describe the board. `vs` names the opponent and stays in

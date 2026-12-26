@@ -65,6 +65,17 @@ describe("Auto-Counter", () => {
     expect(sim.tacticalVerdict).not.toContain("misses");
   });
 
+  it("puts both smokes on Operator positions when the coach chose to smoke the position", () => {
+    for (const seriesId of ["grid:flyquest-red:haven", "grid:cloud9:haven", "grid:g2-esports:haven"]) {
+      const { blueprint, anchors, main } = slice(seriesId, "defense");
+      const plan = findAutoCounterPlan(anchors, blueprint, RADIUS, "on-anchor");
+      expect(plan).toHaveLength(2);
+      expect(plan[0]).toEqual(findAutoCounterPin(main, blueprint, RADIUS, "on-anchor"));
+      expect(plan.every((pin) => isSmokeOnPosition(pin, anchors))).toBe(true);
+      expect(plan).not.toEqual(findAutoCounterPlan(anchors, blueprint, RADIUS));
+    }
+  });
+
   it("offers nothing when there is no Operator position", () => {
     const { blueprint } = slice("grid:flyquest-red:haven", "defense");
     expect(findAutoCounterPlan([], blueprint, RADIUS)).toEqual([]);

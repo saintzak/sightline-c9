@@ -2,8 +2,11 @@
 
 import { useState } from "react";
 import { Database, UploadSimple, WarningCircle, X } from "@phosphor-icons/react";
+import { useModalDialog } from "@/components/useModalDialog";
 import { SAMPLE_GRID_JSONL } from "@/data/gridAdapter";
 import type { SeriesTelemetry, TacticalMapBlueprint } from "@/domain/types";
+
+export const IMPORT_BUTTON_ID = "import-btn";
 
 interface GridImportModalProps {
   onImportSuccess: (series: SeriesTelemetry, blueprint: TacticalMapBlueprint) => void;
@@ -14,6 +17,7 @@ export function GridImportModal({
   onImportSuccess,
   onClose,
 }: GridImportModalProps) {
+  const dialogRef = useModalDialog(onClose, IMPORT_BUTTON_ID);
   const [rawJsonl, setRawJsonl] = useState(SAMPLE_GRID_JSONL);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errors, setErrors] = useState<string[]>([]);
@@ -57,12 +61,15 @@ export function GridImportModal({
     }
   };
 
+  // A click on the backdrop does not close this dialog: it would throw away pasted text.
   return (
     <div
+      ref={dialogRef}
       role="dialog"
       aria-modal="true"
       aria-label="Import GRID Esports JSONL Telemetry"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
+      tabIndex={-1}
+      className="outline-none fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
     >
       <div className="flex max-h-[88dvh] w-full max-w-2xl flex-col overflow-hidden rounded-lg border border-[#2d3342] bg-[#111318] shadow-2xl">
         <div className="flex items-center justify-between border-b border-[#20242e] px-5 py-3.5">

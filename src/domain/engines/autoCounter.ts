@@ -51,21 +51,24 @@ export function findAutoCounterPin(
 /**
  * The optimizer's two crossing smokes, as long as each one does something and together they cover at
  * least what the single Auto-Counter smoke does. Otherwise that single smoke plus the best addition.
+ * In "on-anchor" mode both smokes go on Operator positions.
  */
 export function findAutoCounterPlan(
   anchors: OperatorAnchorProfile[],
   blueprint: TacticalMapBlueprint,
-  smokeRadius: number
+  smokeRadius: number,
+  mode: "crossing" | "on-anchor" = "crossing"
 ): CounterPin[] {
   const mainAnchor = selectTakeawayAnchor(anchors);
   if (!mainAnchor) return [];
   const simulate = (pins: CounterPin[]) =>
     simulateCounterStrats(anchors, blueprint.wallSegments, pins);
 
-  const mainPin = findAutoCounterPin(mainAnchor, blueprint, smokeRadius);
+  const mainPin = findAutoCounterPin(mainAnchor, blueprint, smokeRadius, mode);
   const mainCoverage = simulate([mainPin]).totalCorridorOccludedPct;
-  const plan = findOptimalSmokePlan(anchors, blueprint, smokeRadius, 2);
+  const plan = mode === "crossing" ? findOptimalSmokePlan(anchors, blueprint, smokeRadius, 2) : [];
   if (
+    plan.length > 0 &&
     plan.every((pin) => !hasNoEffect(simulate([pin]))) &&
     simulate(plan).totalCorridorOccludedPct >= mainCoverage
   ) {
@@ -76,7 +79,7 @@ export function findAutoCounterPlan(
   let bestCoverage = mainCoverage;
   for (const anchor of anchors) {
     if (anchor.id === mainAnchor.id) continue;
-    const pin = findAutoCounterPin(anchor, blueprint, smokeRadius);
+    const pin = findAutoCounterPin(anchor, blueprint, smokeRadius, mode);
     const spacing = Math.hypot(pin.x - mainPin.x, pin.y - mainPin.y);
     if (spacing < smokeRadius * MIN_PIN_SPACING_RADII) continue;
     const candidate = [mainPin, { ...pin, id: `${pin.id}-${anchor.id}` }];
