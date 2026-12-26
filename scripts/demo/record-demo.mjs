@@ -1,7 +1,7 @@
 // Records the Sightline demo video as a scripted, broadcast-style walk through the production build.
 // Run `npm run build`, then start the server in aggregate mode (no local GRID data):
 //   SIGHTLINE_DATA_DIR=.no-grid-cache npx next start -p 3914
-// Then: VOICE_DIR=artifacts/voice-me-v3 node scripts/demo/record-demo.mjs
+// Then: VOICE_DIR=artifacts/voice-me-v6 node scripts/demo/record-demo.mjs
 // Output: artifacts/demo/raw.webm, artifacts/demo/offsets.json.
 import { pathToFileURL } from "node:url";
 import { join } from "node:path";
@@ -33,6 +33,7 @@ const ctx = await browser.newContext({
   viewport: { width: 1920, height: 1080 },
   deviceScaleFactor: 1,
   colorScheme: "dark",
+  permissions: ["clipboard-read", "clipboard-write"],
   recordVideo: { dir: tmp, size: { width: 1920, height: 1080 } },
 });
 
@@ -45,7 +46,9 @@ await ctx.addInitScript(() => {
     const style = document.createElement("style");
     style.textContent =
       "@keyframes demoRipple { 0% { transform: translate(-50%,-50%) scale(0.35); opacity: 0.95; } " +
-      "100% { transform: translate(-50%,-50%) scale(2.1); opacity: 0; } }";
+      "100% { transform: translate(-50%,-50%) scale(2.1); opacity: 0; } } " +
+      // Enlarge the app, not the overlays, so small labels stay readable in a 1080p video.
+      "body > :not([id^='demo-']) { zoom: 1.18; }";
     document.head.append(style);
 
     const cursor = document.createElement("div");
@@ -108,7 +111,7 @@ const pause = (ms) => page.waitForTimeout(ms);
 async function scene(id, minMs, actions = async () => {}) {
   if (timing && !(id in timing)) throw new Error(`no narration line "${id}"`);
   marks[id] = Date.now() - t0;
-  const speech = timing ? Math.round(timing[id] * 1000) + 650 : 0;
+  const speech = timing ? Math.round(timing[id] * 1000) + 500 : 0;
   const timer = page.waitForTimeout(Math.max(minMs, speech));
   await actions();
   await timer;
@@ -329,7 +332,7 @@ await card([
   line("VALORANT & GAME CHANGERS", 18, "#38bdf8", 700, { mono: true, tracking: "0.14em" }),
   line("SIGHTLINE", 96, "#edf1f7", 800),
   line("Test counter-smokes against real GRID Operator duels", 34, "#b8c2d1", 500),
-  line("120 team-map profiles  |  13 maps  |  sample-backed reports", 20, "#34d399", 600, { mono: true }),
+  line("120 team and map profiles  |  13 maps  |  sample counts on every rate", 20, "#34d399", 600, { mono: true }),
 ]);
 await pause(1500);
 await card(null);
@@ -357,7 +360,7 @@ await scene("selfscout", 7000, async () => {
   await clearSpotlight();
 });
 
-// 3. Controlled camera zoom onto Takeaway #1 and the prominent Auto-Counter Op CTA
+// 3. Controlled camera zoom onto Takeaway #1 and the Auto-Counter button
 await scene("takeaway", 7500, async () => {
   const takeaways = page.getByTestId("workbench-takeaways");
   try {
@@ -389,7 +392,7 @@ await scene("quickscout", 5800, async () => {
   await clearSpotlight();
 });
 
-// 5. Shift tab: Stable Anti-Strat Targets across four tournament stages
+// 5. Shift tab: setups that repeat across two compared stages
 await scene("shift", 7500, async () => {
   await click(page.getByRole("button", { name: /^Shift/ }));
   const shiftPanel = page.getByTestId("stage-shift-panel");
@@ -438,7 +441,7 @@ await scene("counter", 8500, async () => {
   try {
     await zoomTo(canvasWrap, 1.14);
     await spotlight(canvasWrap, "#10b981");
-    await pause(sceneHoldMs("counter", 4200, 2800));
+    await pause(sceneHoldMs("counter", 8000, 2800));
   } finally {
     await clearSpotlight();
     await resetZoom();
@@ -450,9 +453,25 @@ await scene("counter", 8500, async () => {
   await clearSpotlight();
 });
 
-// 9. Match Prep Game Plan (Cloud9 vs G2 Esports, 3+3 calls, Discord copy & Map PNG)
+// 9. Stage holdout: the smoke planned on earlier stages, scored on a later one next to a midpoint smoke
+await scene("backtest", 6500, async () => {
+  await setChapter("05", "DOES IT HOLD UP LATER?");
+  const holdout = page.getByTestId("holdout-backtest-card");
+  await holdout.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "smooth" }));
+  await pause(700);
+  try {
+    await zoomTo(holdout, 1.35);
+    await spotlight(holdout, "#38bdf8");
+    await pause(sceneHoldMs("backtest", 2400, 3600));
+  } finally {
+    await clearSpotlight();
+    await resetZoom();
+  }
+});
+
+// 10. Match Prep (Cloud9 vs G2 Esports: up to 3 + 3 calls, Discord copy, map image)
 await scene("matchprep", 8200, async () => {
-  await setChapter("05", "MATCH PREP GAME PLAN");
+  await setChapter("06", "MATCH PREP");
   const c9Chip = page.getByTestId("quick-scout-chip").filter({ hasText: "Cloud9" }).first();
   await click(c9Chip);
   await page.waitForFunction(
@@ -472,18 +491,25 @@ await scene("matchprep", 8200, async () => {
   await pause(450);
 });
 
-// 10. Full-state shareable URL
+// 11. Full-state shareable URL
 await scene("share", 6200, async () => {
   await click(page.getByRole("button", { name: "Close briefing dialog" }));
+  await setChapter("07", "SHARE & SAMPLE CHECKS");
+  await click(page.getByTestId("kpi-auto-counter"));
   const shareBtn = page.getByTestId("share-link-btn");
   await spotlight(shareBtn, "#38bdf8");
-  await moveTo(shareBtn);
-  await pause(sceneHoldMs("share", 1400, 2800));
+  await click(shareBtn);
+  await pause(sceneHoldMs("share", 3200, 2800));
   await clearSpotlight();
 });
 
-// 11. Small-sample warning on thin pistol slice (12 rounds)
+// 12. Small-sample warning: Cloud9 on Pearl, both sides, 12 pistol rounds
 await scene("thin", 6500, async () => {
+  await page.locator("#series-select").selectOption("grid:cloud9:pearl");
+  await page.waitForFunction(
+    () => document.querySelector("main")?.getAttribute("data-loaded-series") === "grid:cloud9:pearl"
+  );
+  await click(page.getByRole("button", { name: "all", exact: true }));
   await page.locator("#economy-select").selectOption("pistol");
   await pause(350);
   await click(page.getByRole("button", { name: /Coach Briefing/ }));
@@ -495,7 +521,7 @@ await scene("thin", 6500, async () => {
   await click(page.getByRole("button", { name: "Close briefing dialog" }));
 });
 
-// 12. JetBrains WebStorm 2026.3 + Air plugin + Junie Lite evidence (Task 6 prompt & result featured)
+// 13. JetBrains WebStorm 2026.3, Air plugin and Junie Lite: Task 7 prompt and result
 const shot = (name) => {
   const mime = name.endsWith(".png") ? "image/png" : "image/jpeg";
   return `data:${mime};base64,${readFileSync(join("docs/screenshots", name)).toString("base64")}`;
@@ -503,29 +529,29 @@ const shot = (name) => {
 await setChapter("", "");
 await scene("tools", 9000, () =>
   card([
-    line("JETBRAINS WEBSTORM 2026.3  |  AIR PLUGIN + JUNIE LITE (6 SESSIONS)", 18, "#38bdf8", 700, { mono: true, tracking: "0.1em" }),
+    line("JETBRAINS WEBSTORM 2026.3  |  AIR PLUGIN + JUNIE LITE  |  7 TASKS", 18, "#38bdf8", 700, { mono: true, tracking: "0.1em" }),
     {
       row: [
         {
           col: [
-            line("Task 6 Prompt: Fixing Task 5's < radius overlap bug", 22, "#edf1f7", 700),
+            line("Task 7 prompt: test the smoke on a later stage", 22, "#edf1f7", 700),
             {
-              src: shot("junie-air-task6-prompt.png"),
-              width: 840,
-              imgStyle: "height:560px;object-fit:cover;object-position:94% 48%",
+              src: shot("junie-air-task7-prompt.jpg"),
+              width: 850,
+              imgStyle: "height:620px;object-fit:cover;object-position:100% 50%",
             },
-            line("Verbatim audit spec: crossing mode, duelAngleBins, p25 timing", 16, "#9aa3b2", 500, { mono: true }),
+            line("Plan on earlier stages, score on the next, compare with a midpoint smoke", 16, "#9aa3b2", 500, { mono: true }),
           ],
         },
         {
           col: [
-            line("Task 6 Result (630162f): 21 files, 102 tests PASS", 22, "#34d399", 700),
+            line("Task 7 result: 110 tests passing at 2b07ca4", 22, "#34d399", 700),
             {
-              src: shot("junie-air-task6-result.jpg"),
-              width: 840,
-              imgStyle: "height:560px;object-fit:cover;object-position:94% 48%",
+              src: shot("junie-air-task7-result.jpg"),
+              width: 850,
+              imgStyle: "height:620px;object-fit:cover;object-position:100% 50%",
             },
-            line("4 files changed (+258/-42)  |  2-Smoke Plan & consistent verdict", 16, "#34d399", 600, { mono: true }),
+            line("3 files, +628 lines. The project has 217 tests today", 16, "#34d399", 600, { mono: true }),
           ],
         },
       ],
@@ -533,7 +559,7 @@ await scene("tools", 9000, () =>
   ])
 );
 
-// 13. Clean MIT & GRID closing card
+// 14. Clean MIT & GRID closing card
 await scene("closing", 6000, () =>
   card([
     line("SIGHTLINE", 96, "#38bdf8", 800),
