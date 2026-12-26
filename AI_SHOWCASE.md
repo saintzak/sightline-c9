@@ -54,6 +54,20 @@ As with Task 5, passing tests were not the end of it. The follow-up commit `994a
 
 ---
 
+## The third check: can a coach use it on a phone?
+
+A usability review found that below 1024 px the setup list sits under the map. Selecting a setup marked a place the coach could not see. **Task 8** gave Junie Lite that problem, the two components it could change, and the browser checks the result had to pass.
+
+![Task 8 prompt sent to Junie Lite in WebStorm 2026.3](./docs/screenshots/junie-air-task8-prompt.jpg)
+
+![Junie Lite finishing Task 8 with 3 files changed and 268 tests passing](./docs/screenshots/junie-air-task8-result.jpg)
+
+Junie Lite changed exactly the three requested files (`AnalyticsSidebar.tsx` `+46/-33`, `SightlineWorkbench.tsx` `+58/-1`, new `small-screen-flow.js` `+76`). A selected setup now has a **View on map** button, and the map has a **Back to setups** button that returns to the same card. Scrolling respects the reduced motion setting, and the layout from 1024 px up is unchanged.
+
+Before committing, we rebuilt the app and ran the new browser flow at 375, 768 and 1440 px, the five existing flows, and all `268` tests. Everything passed, so Junie's output is committed as written in `21b9fde`.
+
+---
+
 ## Full JetBrains session log
 
 | Session | Tool | Evidence | Outcome |
@@ -66,6 +80,7 @@ As with Task 5, passing tests were not the end of it. The follow-up commit `994a
 | Task 5 (Dec 25) | Junie Lite in WebStorm Air | [screenshot](./docs/screenshots/junie-air-task5.jpg), commit `57cf394` | Initial `findOptimalSmokePin` (`+321`) and tests (`+139`) |
 | **Task 6 (Dec 25)** | **Junie Lite in WebStorm Air** | [prompt](./docs/screenshots/junie-air-task6-prompt.png), [result](./docs/screenshots/junie-air-task6-result.jpg), commit `630162f` | Fixed `< radius` bug, added `duelAngleBins` crossing mode, `findOptimalSmokePlan`, `p25` timing, and consistent verdict copy (`+258/-42`, `102` tests / `21` files) |
 | **Task 7 (Dec 25)** | **Junie Lite in WebStorm Air** | [prompt](./docs/screenshots/junie-air-task7-prompt.jpg), [progress](./docs/screenshots/junie-air-task7-progress.jpg), [result](./docs/screenshots/junie-air-task7-result.jpg), commit `2b07ca4` | `runStageHoldoutBacktest` and its tests (`+628/-0`, `110` tests / `22` files) |
+| **Task 8 (Dec 26)** | **Junie Lite in WebStorm Air** | [prompt](./docs/screenshots/junie-air-task8-prompt.jpg), [result](./docs/screenshots/junie-air-task8-result.jpg), commit `21b9fde` | **View on map** and **Back to setups** on small screens, with a browser flow at three sizes (`+180/-34`, `268` tests / `31` files) |
 | IDE setup | WebStorm 2026.3 | `.idea/runConfigurations/`, `.idea/inspectionProfiles/Project_Default.xml`, `requests/` | Shared Vitest + dev server configs, 4-rule inspection profile, `local`/`prod` HTTP Client tests with `client.test(...)` |
 
 Earlier sessions are preserved below for audit traceability:
@@ -84,12 +99,12 @@ Earlier sessions are preserved below for audit traceability:
 
 | Area | Primary Tool | Evidence |
 |---|---|---|
-| Raycast & JSONL tests, win-rate advice, strict adapter, initial smoke optimizer, Task 6 crossing-smoke duel-bin optimizer + 2-smoke plan + verdict fix, Task 7 stage holdout backtest | **JetBrains WebStorm 2026.3 Air plugin + Junie Lite** (7 tasks) | `docs/screenshots/junie-air-task1..7*`, commits `74d0151`, `57cf394`, `630162f`, `2b07ca4` |
+| Raycast & JSONL tests, win-rate advice, strict adapter, initial smoke optimizer, Task 6 crossing-smoke duel-bin optimizer + 2-smoke plan + verdict fix, Task 7 stage holdout backtest, Task 8 small-screen setup and map navigation | **JetBrains WebStorm 2026.3 Air plugin + Junie Lite** (8 tasks) | `docs/screenshots/junie-air-task1..8*`, commits `74d0151`, `57cf394`, `630162f`, `2b07ca4`, `21b9fde` |
 | Run configs, 4-rule inspection profile, HTTP Client tests (`local`/`prod`) | **JetBrains WebStorm 2026.3** | `.idea/`, `requests/` |
 | GRID replay ingest, aggregate exports (`p25PeekSec`, `duelAngleBins`), 13-map A/B/C verification, Match Prep planner, full-state shareable URLs, UI wiring, 30-degree duel bins, holdout baseline fixes, API limits, import checks, small-group disclosure checks, demo pipeline, adversarial code review | **Claude Code & Antigravity** | `src/data/grid/`, `src/domain/maps/`, `src/domain/engines/matchPrep.ts`, `src/domain/urlState.ts`, `src/components/`, `scripts/`, commits `923e5cd`, `ed9c1fb`, `30f9e5d`, `c605c19`, `994a671`, `750d72c` |
 
 ## What stayed with the human contestant
 
 - Setting the product direction, rejecting premature submission after the adversarial review, and choosing to upgrade the underlying data foundation (`p25PeekSec`, `duelAngleBins`) before re-delegating.
-- Running the WebStorm 2026.3 Air + Junie Lite sessions directly (Tasks 1 through 7) and capturing the prompt and result screenshots.
+- Running the WebStorm 2026.3 Air + Junie Lite sessions directly (Tasks 1 through 8) and capturing the prompt and result screenshots.
 - Approving every Task specification, license boundary (`CONTRACT.md`), final demo video, and Devpost update.
