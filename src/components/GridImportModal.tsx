@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Database, UploadSimple, WarningCircle, X } from "@phosphor-icons/react";
 import { useModalDialog } from "@/components/useModalDialog";
 import { SAMPLE_GRID_JSONL } from "@/data/gridAdapter";
+import { COORDINATE_FRAME_NOTE } from "@/domain/importedSeries";
 import type { SeriesTelemetry, TacticalMapBlueprint } from "@/domain/types";
 
 export const IMPORT_BUTTON_ID = "import-btn";
@@ -97,6 +98,9 @@ export function GridImportModal({
         <div className="flex-1 space-y-3 overflow-y-auto p-5">
           <p className="rounded border border-[#f59e0b]/35 bg-[#f59e0b]/8 px-3 py-2 text-[11px] leading-relaxed text-[#fde68a]">
             The pre-filled payload below uses illustrative fictional sample records (Sample Scrim Team A / SniperOne) to demonstrate the JSONL schema.
+          </p>
+          <p data-testid="coordinate-frame" className="text-[11px] leading-relaxed text-[#9aa3b2]">
+            {COORDINATE_FRAME_NOTE}
           </p>
           <div className="flex items-center justify-between">
             <label

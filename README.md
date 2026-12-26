@@ -60,7 +60,7 @@ Profiles come from four sources:
 
 1. **Local GRID cache** (`npm run ingest`, never committed): full per-cast/round replay telemetry. Shown in development only; a production server needs `SIGHTLINE_SERVE_LOCAL_GRID=1`, and Vercel never serves it.
 2. **Committed aggregates** (`src/data/aggregates/`, hosted demo): counts, rates, smoothed density grids in 16 levels, setup summaries (3+ rounds), Op anchor summaries (2+ duels), `p25PeekSec` (4+ duels), and quantized 30-degree `duelAngleBins` (3+ duels); slices under 10 rounds withheld, together with any slice that would let one be computed by subtraction, and mean positions blurred so that subtracting two of them does not locate a single duel. The export also tries to recover cast positions from its own density grids and stops if it finds one ([CONTRACT.md](CONTRACT.md) says what was tested). The hosted demo switches to simulated profiles by itself when judging ends, because the data license ends then.
-3. **Imported uploads** (`IMPORTED` badge): Sightline JSONL uploaded in the import dialog, validated with Zod and labeled unverified. Series State snapshots are accepted by the API only (`POST /api/grid/import`). One map per file: mixed maps, repeated rounds and missing results are refused, not guessed.
+3. **Imported uploads** (`IMPORTED` badge): Sightline JSONL uploaded in the import dialog, validated with Zod and labeled unverified. Series State snapshots are accepted by the API only (`POST /api/grid/import`). Coordinates run from 0 to 1: on Ascent, Haven, Split, Bind and Lotus they refer to Sightline's own schematic, on the other eight maps to the square around GRID's map bounds. One map per file: mixed maps, repeated rounds and missing results are refused, not guessed.
 4. **Simulated demo series** (`SIMULATED` badge): seeded demo telemetry on hand-drawn schematics with fictional teams and players.
 
 ## Quickstart
@@ -90,7 +90,7 @@ npm run export:aggregates
 
 ```bash
 npm run typecheck
-npm test           # 217 unit, geometry, optimizer, backtest, Match Prep, disclosure, and API tests across 27 files (Vitest 5)
+npm test           # 264 unit, geometry, optimizer, backtest, Match Prep, disclosure, import, and API tests across 31 files (Vitest 5)
 npm run lint
 npm run build
 npm audit --omit=optional   # 0 vulnerabilities
@@ -116,6 +116,7 @@ playwright-cli run-code --filename=scripts/e2e/coach-flow.js   # coach flow at 1
 playwright-cli run-code --filename=scripts/e2e/match-prep-flow.js   # matchup, map buttons, shared plan link
 playwright-cli run-code --filename=scripts/e2e/error-flow.js   # failed loads, bad links, blocked clipboard, Space key
 playwright-cli run-code --filename=scripts/e2e/keyboard-flow.js   # dialogs, tabs, selected states, copy message
+playwright-cli run-code --filename=scripts/e2e/import-flow.js   # own id per upload, side with rounds, Operator flag
 node scripts/demo/record-demo.mjs                               # scripted demo recording
 ```
 

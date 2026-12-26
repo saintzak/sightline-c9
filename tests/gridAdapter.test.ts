@@ -61,6 +61,7 @@ describe("GRID Esports telemetry adapter", () => {
       economy: "pistol",
       teamCredits: 800,
       won: true,
+      operatorBought: false,
     });
     const invalidUtilityCast = JSON.stringify({
       eventType: "utility_cast",
@@ -130,6 +131,7 @@ describe("GRID Esports telemetry adapter", () => {
       economy: "pistol",
       teamCredits: 800,
       won: true,
+      operatorBought: true,
     });
     const duelFields = {
       eventType: "operator_duel",
@@ -161,8 +163,8 @@ describe("GRID Esports telemetry adapter", () => {
         {
           map: { name: "Haven" },
           segments: [
-            { sequenceNumber: 1, side: "defense", economy: "pistol", teamCredits: 4000, won: true },
-            { sequenceNumber: 2, side: "defense", economy: "force", teamCredits: 14500, won: false },
+            { sequenceNumber: 1, side: "defense", economy: "pistol", teamCredits: 4000, won: true, operatorBought: false },
+            { sequenceNumber: 2, side: "defense", economy: "force", teamCredits: 14500, won: false, operatorBought: false },
           ],
         },
       ],
@@ -181,7 +183,7 @@ describe("GRID Esports telemetry adapter", () => {
       games: [
         {
           map: { name: "Summit" },
-          segments: [{ sequenceNumber: 1, side: "defense", economy: "full_buy", teamCredits: 22000, won: true }],
+          segments: [{ sequenceNumber: 1, side: "defense", economy: "full_buy", teamCredits: 22000, won: true, operatorBought: false }],
         },
       ],
     });
@@ -198,7 +200,7 @@ describe("GRID Esports telemetry adapter", () => {
       games: [
         {
           map: { name: "Unknown Map" },
-          segments: [{ sequenceNumber: 1, side: "defense", economy: "eco", teamCredits: 2000, won: true }],
+          segments: [{ sequenceNumber: 1, side: "defense", economy: "eco", teamCredits: 2000, won: true, operatorBought: false }],
         },
       ],
     });
@@ -210,7 +212,7 @@ describe("GRID Esports telemetry adapter", () => {
 });
 
 const meta = (roundNumber: number, extra: Record<string, unknown> = {}) =>
-  JSON.stringify({ eventType: "round_meta", roundNumber, side: "attack", economy: "eco", teamCredits: 2000, won: true, ...extra });
+  JSON.stringify({ eventType: "round_meta", roundNumber, side: "attack", economy: "eco", teamCredits: 2000, won: true, operatorBought: false, ...extra });
 const cast = (roundNumber: number, timestampSec: number) =>
   JSON.stringify({
     eventType: "utility_cast",
@@ -259,6 +261,12 @@ describe("JSONL import never merges or invents data", () => {
     expect(jsonlErrors(meta(1, { mapId: "haven", operatorBougth: true }))[0]).toContain("operatorBougth");
   });
 
+  it("requires the Operator flag, because a missing one would read as no Operator", () => {
+    expect(jsonlErrors(meta(1, { mapId: "haven", operatorBought: undefined }))[0]).toMatch(
+      /^Line 1 \(operatorBought\):/
+    );
+  });
+
   it("rejects an exact copy of an event but keeps two similar ones", () => {
     const errors = jsonlErrors(meta(1, { mapId: "haven" }), cast(1, 5), cast(1, 6), cast(1, 5));
     expect(errors).toEqual(["Line 4: exact copy of line 2. Remove it, or it counts twice."]);
@@ -277,7 +285,7 @@ describe("JSONL import never merges or invents data", () => {
       killSecured: true,
     });
     expect(jsonlErrors(meta(1, { mapId: "haven", operatorBought: false }), duel)[0]).toContain("operatorBought is false");
-    expect(jsonlErrors(meta(1, { mapId: "haven" }), duel)).toEqual([]);
+    expect(jsonlErrors(meta(1, { mapId: "haven", operatorBought: true }), duel)).toEqual([]);
   });
 
   it("lets later rounds inherit or repeat the identity fields", () => {
@@ -305,7 +313,7 @@ describe("JSONL import never merges or invents data", () => {
 });
 
 describe("Series State import never guesses missing fields", () => {
-  const round = { sequenceNumber: 1, side: "defense", economy: "eco", teamCredits: 2000, won: true };
+  const round = { sequenceNumber: 1, side: "defense", economy: "eco", teamCredits: 2000, won: true, operatorBought: false };
   const state = (...games: Array<Array<Record<string, unknown>>>) =>
     parseGridSeriesStateSnapshot({
       id: "1",
@@ -313,10 +321,24 @@ describe("Series State import never guesses missing fields", () => {
       games: games.map((segments) => ({ map: { name: "Haven" }, segments })),
     });
 
-  it.each(["side", "economy", "teamCredits", "won"])("requires %s for every round", (field) => {
+  it.each(["side", "economy", "teamCredits", "won", "operatorBought"])("requires %s for every round", (field) => {
     const result = state([{ ...round, [field]: undefined }]);
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.errors[0]).toMatch(new RegExp(`^games\\.0\\.segments\\.0\\.${field}:`));
+  });
+
+  it("rejects unknown fields at every level instead of ignoring them", () => {
+    const valid = { id: "1", teams: [{ name: "Team A" }], games: [{ map: { name: "Haven" }, segments: [round] }] };
+    const game = valid.games[0]!;
+    const payloads = [
+      { ...valid, tournament: "Stage 1" },
+      { ...valid, teams: [{ name: "Team A", won: true }] },
+      { ...valid, games: [{ ...game, winner: "Team A" }] },
+      { ...valid, games: [{ ...game, map: { name: "Haven", id: "x" } }] },
+      { ...valid, games: [{ ...game, segments: [{ ...round, operatorBougth: true }] }] },
+    ];
+    expect(parseGridSeriesStateSnapshot(valid).ok).toBe(true);
+    for (const payload of payloads) expect(parseGridSeriesStateSnapshot(payload).ok).toBe(false);
   });
 
   it("rejects repeated rounds, impossible round numbers and several games", () => {
