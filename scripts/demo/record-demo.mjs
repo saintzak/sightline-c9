@@ -540,7 +540,7 @@ await scene("tools", 9000, () =>
               width: 850,
               imgStyle: "height:620px;object-fit:cover;object-position:100% 50%",
             },
-            line("3 files, +628 lines, commit 2b07ca4", 16, "#9aa3b2", 500, { mono: true }),
+            line("3 files, +628 lines, commit 25ddc72", 16, "#9aa3b2", 500, { mono: true }),
           ],
         },
         {
@@ -551,7 +551,7 @@ await scene("tools", 9000, () =>
               width: 850,
               imgStyle: "height:620px;object-fit:cover;object-position:100% 50%",
             },
-            line("3 files, +180 lines, commit 21b9fde. 268 tests pass today", 16, "#34d399", 600, { mono: true }),
+            line("3 files, +180 lines, commit 06a332f. 268 tests pass today", 16, "#34d399", 600, { mono: true }),
           ],
         },
       ],
