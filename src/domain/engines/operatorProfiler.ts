@@ -30,7 +30,7 @@ function bucketWithHighestRate(economyCurve: EconomyBuyBucket[]): EconomyBuyBuck
   return [...pool].sort((a, b) => b.buyRatePct - a.buyRatePct || b.totalRounds - a.totalRounds)[0] ?? null;
 }
 
-/** Where the Operator is in hand at least half the time, and where it is in hand most often. */
+/** Where the Operator is in hand at least half the time, and where that rate is highest. */
 export function summarizeOperatorEconomy(economyCurve: EconomyBuyBucket[]): {
   reachesHalf: EconomyBuyBucket | null;
   highest: EconomyBuyBucket | null;
@@ -41,6 +41,11 @@ export function summarizeOperatorEconomy(economyCurve: EconomyBuyBucket[]): {
   };
 }
 
+/** The rate is at least half, but only on a single round, so neither "50%" nor "under 50%" can be claimed. */
+function isThinPeak(reachesHalf: EconomyBuyBucket | null, highest: EconomyBuyBucket): boolean {
+  return !reachesHalf && highest.buyRatePct >= 50;
+}
+
 /**
  * States both ends of the credit curve. The bucket that first reaches 50% is neither the start nor the
  * peak of Operator use, so it is never shown alone when another bucket is higher.
@@ -49,6 +54,9 @@ export function describeOperatorEconomy(economyCurve: EconomyBuyBucket[]): strin
   const { reachesHalf, highest } = summarizeOperatorEconomy(economyCurve);
   if (!highest) return null;
   const rate = (b: EconomyBuyBucket) => `${b.buyRatePct}%, ${b.opRounds}/${b.totalRounds} rounds`;
+  if (isThinPeak(reachesHalf, highest)) {
+    return `shows up only at credit levels with a single round (${highest.opRounds}/${highest.totalRounds} at ${highest.label}), too few to show a pattern`;
+  }
   if (!reachesHalf) {
     return `stays under 50% at every credit level; highest at ${highest.label} team credits (${rate(highest)})`;
   }
@@ -64,6 +72,9 @@ export function findBuyTrigger(
   const { reachesHalf, highest } = summarizeOperatorEconomy(economyCurve);
   const bucket = reachesHalf ?? highest;
   if (!bucket || !highest) return { buyTriggerLabel: "Insufficient sample", buyTriggerCredits: 19500 };
+  if (isThinPeak(reachesHalf, highest)) {
+    return { buyTriggerLabel: "Too few rounds per credit level", buyTriggerCredits: bucket.minCredits };
+  }
   const parts = [
     reachesHalf ? `50% at ${reachesHalf.label}` : "Under 50%",
     `highest ${highest.label} (${highest.buyRatePct}%)`,

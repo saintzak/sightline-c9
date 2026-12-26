@@ -193,7 +193,8 @@ export function SightlineWorkbench({
   const isLoadingSeries = activeSeriesId !== shownSeriesId;
   const featuredPresets = useMemo(() => resolveFeaturedProfiles(catalog), [catalog]);
 
-  const ourSeriesId = matchup?.ours ?? shownSeriesId;
+  // A team that is still loading is already the coach's choice, so a plan opened now is about that team.
+  const ourSeriesId = matchup?.ours ?? activeSeriesId;
   const matchupCandidates = useMemo(() => {
     const ourEntry = catalog.find((entry) => entry.seriesId === ourSeriesId);
     return ourEntry ? findMatchupCandidates(catalog, ourEntry) : [];
@@ -550,6 +551,20 @@ export function SightlineWorkbench({
     if (effectiveOpponentId) setMatchup({ ours: ourSeriesId, theirs: effectiveOpponentId });
     setBriefingMode("matchprep");
     setShowBriefing(true);
+  };
+
+  /** The board may still show the previous opponent, who is in no slot of the new pair. */
+  const handleSelectOpponent = (theirs: string) => {
+    setOpponentError(null);
+    if (activeSeriesId !== ourSeriesId) {
+      startSeriesSwitch(ourSeriesId);
+      setCounterPins([]);
+      setSetupSelection(null);
+      setSelectedAnchorId(null);
+      setPendingSmokeAnchorId(null);
+    }
+    setShownCall(null);
+    setMatchup({ ours: ourSeriesId, theirs });
   };
 
   const handleShowCallOnMap = useCallback(
@@ -1481,10 +1496,7 @@ export function SightlineWorkbench({
           onRetryOpponent={() => setOpponentError(null)}
           mode={briefingMode}
           onChangeMode={(mode) => (mode === "matchprep" ? openGamePlan() : setBriefingMode(mode))}
-          onSelectOpponent={(id) => {
-            setOpponentError(null);
-            setMatchup({ ours: ourSeriesId, theirs: id });
-          }}
+          onSelectOpponent={handleSelectOpponent}
           onShowCallOnMap={handleShowCallOnMap}
           onSaveMapPng={handleSaveMapPng}
           onClose={() => setShowBriefing(false)}

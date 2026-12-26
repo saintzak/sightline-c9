@@ -756,7 +756,7 @@ export function generateCoachBriefing(
       const kills = anchorKills(topAnchor);
       const { highest } = summarizeOperatorEconomy(operatorProfile.economyCurve);
       const whenArmed = highest
-        ? ` Applies when ${seriesMeta.teamName} has an Operator in hand, most often at ${highest.label} team credits (${highest.opRounds}/${highest.totalRounds} rounds).`
+        ? ` Applies when ${seriesMeta.teamName} has an Operator in hand; that rate is highest at ${highest.label} team credits (${highest.opRounds}/${highest.totalRounds} rounds).`
         : "";
       const selfScoutRisk =
         holdStance(topAnchor.firstKillWinPct) === "challenge"

@@ -90,7 +90,7 @@ npm run export:aggregates
 
 ```bash
 npm run typecheck
-npm test           # 264 unit, geometry, optimizer, backtest, Match Prep, disclosure, import, and API tests across 31 files (Vitest 5)
+npm test           # 268 unit, geometry, optimizer, backtest, Match Prep, disclosure, import, and API tests across 31 files (Vitest 5)
 npm run lint
 npm run build
 npm audit --omit=optional   # 0 vulnerabilities
