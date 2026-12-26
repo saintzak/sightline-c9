@@ -52,6 +52,7 @@ interface AnalyticsSidebarProps {
   onApplyBacktestPins?: (pins: CounterPin[]) => void;
   onChangeTab: (tab: SidebarTab) => void;
   onSelectSetup: (setup: SignatureSetupCluster | null) => void;
+  onViewSetupOnMap: () => void;
   onSelectAnchor: (anchorId: string | null) => void;
   onRemovePin: (pinId: string) => void;
   onAutoCounter: () => void;
@@ -108,6 +109,7 @@ export function AnalyticsSidebar({
   onApplyBacktestPins,
   onChangeTab,
   onSelectSetup,
+  onViewSetupOnMap,
   onSelectAnchor,
   onRemovePin,
   onAutoCounter,
@@ -292,43 +294,54 @@ export function AnalyticsSidebar({
                   const isSelected = selectedSetupId === setup.id;
                   const labelIsShortened = setup.abilities.length > MAX_LABEL_ABILITIES;
                   return (
-                    <button
-                      key={setup.id}
-                      type="button"
-                      data-testid="setup-card"
-                      aria-pressed={isSelected}
-                      onClick={() => onSelectSetup(isSelected ? null : setup)}
-                      className={`w-full rounded-md border p-3 text-left transition ${
-                        isSelected
-                          ? "border-[#00aeef] bg-[#00aeef]/10"
-                          : "border-[#20242e] bg-[#0c0e13] hover:border-[#2d3342]"
-                      }`}
-                    >
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="text-sm font-semibold text-[#edf1f7]">
-                          {setup.label}
-                        </div>
-                        <span className="shrink-0 font-mono text-sm font-semibold text-[#edf1f7]">
-                          {setup.frequencyPct}%
-                        </span>
-                      </div>
-
-                      <div
-                        className="mt-1 text-[11px] text-[#9aa3b2]"
-                        title={`Median cast ${setup.medianTimestampSec}s into the round`}
+                    <div key={setup.id}>
+                      <button
+                        type="button"
+                        data-testid="setup-card"
+                        aria-pressed={isSelected}
+                        onClick={() => onSelectSetup(isSelected ? null : setup)}
+                        className={`w-full rounded-md border p-3 text-left transition ${
+                          isSelected
+                            ? "border-[#00aeef] bg-[#00aeef]/10"
+                            : "border-[#20242e] bg-[#0c0e13] hover:border-[#2d3342]"
+                        }`}
                       >
-                        {setup.abilities.length > 1 ? "at least one of these in " : ""}
-                        {setup.roundCount} of {analysis.matchedRounds} rounds · around{" "}
-                        {formatRoundClock(setup.medianTimestampSec)} · {setup.winRatePct}%{" "}
-                        {isSelfScout ? "team" : "opponent"} wins
-                      </div>
-
-                      {labelIsShortened && (
-                        <div className="mt-1 text-[11px] text-[#828b9c]">
-                          {setup.abilities.join(", ")}
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="text-sm font-semibold text-[#edf1f7]">
+                            {setup.label}
+                          </div>
+                          <span className="shrink-0 font-mono text-sm font-semibold text-[#edf1f7]">
+                            {setup.frequencyPct}%
+                          </span>
                         </div>
+
+                        <div
+                          className="mt-1 text-[11px] text-[#9aa3b2]"
+                          title={`Median cast ${setup.medianTimestampSec}s into the round`}
+                        >
+                          {setup.abilities.length > 1 ? "at least one of these in " : ""}
+                          {setup.roundCount} of {analysis.matchedRounds} rounds · around{" "}
+                          {formatRoundClock(setup.medianTimestampSec)} · {setup.winRatePct}%{" "}
+                          {isSelfScout ? "team" : "opponent"} wins
+                        </div>
+
+                        {labelIsShortened && (
+                          <div className="mt-1 text-[11px] text-[#828b9c]">
+                            {setup.abilities.join(", ")}
+                          </div>
+                        )}
+                      </button>
+                      {isSelected && (
+                        <button
+                          type="button"
+                          data-testid="view-setup-on-map"
+                          onClick={onViewSetupOnMap}
+                          className="mt-1 flex min-h-10 w-full items-center justify-center rounded border border-[#2d3342] bg-[#111318] px-3 text-xs font-medium text-[#d0d6e0] transition hover:border-[#00aeef] hover:text-[#edf1f7] lg:hidden"
+                        >
+                          View on map
+                        </button>
                       )}
-                    </button>
+                    </div>
                   );
                 })}
               </div>

@@ -105,6 +105,13 @@ function formatPeriodOption(name: string): string {
     .replace(/^VALORANT Masters - /, "");
 }
 
+function scrollToCenter(element: HTMLElement) {
+  const behavior = window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    ? "auto"
+    : "smooth";
+  element.scrollIntoView({ behavior, block: "center" });
+}
+
 function renderSeriesRefTokens(refText: string) {
   return refText.split(/(\s+)/).map((tok, idx) =>
     /^\d{4}-\d{2}-\d{2}$/.test(tok) ? (
@@ -160,6 +167,12 @@ export function SightlineWorkbench({
   );
   // Setup ids are positions in one slice, so a selection only counts in the slice it was made in.
   const [setupSelection, setSetupSelection] = useState<{ id: string; slice: string } | null>(null);
+  const [setupMapView, setSetupMapView] = useState<{
+    id: string;
+    slice: string;
+    filter: ScoutFilter;
+    tab: SidebarTab;
+  } | null>(null);
   const [selectedAnchorId, setSelectedAnchorId] = useState<string | null>(null);
   // Anchor a Match Prep call asked to smoke; the pin is placed once that profile is on screen.
   const [pendingSmokeAnchorId, setPendingSmokeAnchorId] = useState<string | null>(null);
@@ -306,6 +319,15 @@ export function SightlineWorkbench({
     shownSeriesId, filter.side, filter.economy, filter.event ?? "all", filter.phase, filter.agent, filter.utilityCategory,
   ].join("|");
   const selectedSetupId = setupSelection?.slice === setupSlice ? setupSelection.id : null;
+  const showBackToSetups = Boolean(
+    setupMapView &&
+      selectedSetupId &&
+      setupMapView.id === selectedSetupId &&
+      setupMapView.slice === setupSlice &&
+      setupMapView.filter === filter &&
+      setupMapView.tab === activeTab &&
+      activeTab === "utility"
+  );
 
   const selectedSetup = useMemo(
     () =>
@@ -587,6 +609,7 @@ export function SightlineWorkbench({
       );
       setSelectedAnchorId(call.targetAnchorId ?? null);
       setShownCall(call);
+      setSetupMapView(null);
       setActiveTab(call.targetAnchorId ? "counter" : "utility");
       setShowBriefing(false);
     },
@@ -639,8 +662,31 @@ export function SightlineWorkbench({
   }, [analysis, blueprint, counterMode]);
 
   const handleSelectSetup = (setup: SignatureSetupCluster | null) => {
+    setSetupMapView(null);
     setSetupSelection(setup ? { id: setup.id, slice: setupSlice } : null);
     setShownCall(null);
+  };
+
+  const handleViewSetupOnMap = () => {
+    if (!selectedSetupId) return;
+    setSetupMapView({ id: selectedSetupId, slice: setupSlice, filter, tab: activeTab });
+    const map = document.querySelector<HTMLElement>('[data-testid="tactical-canvas-wrap"]');
+    if (map) scrollToCenter(map);
+  };
+
+  const handleBackToSetups = () => {
+    setSetupMapView(null);
+    const selectedCard = document.querySelector<HTMLButtonElement>(
+      '[data-testid="setup-card"][aria-pressed="true"]'
+    );
+    if (!selectedCard) return;
+    scrollToCenter(selectedCard);
+    selectedCard.focus({ preventScroll: true });
+  };
+
+  const handleChangeSidebarTab = (tab: SidebarTab) => {
+    setSetupMapView(null);
+    setActiveTab(tab);
   };
 
   const handleImportSeries = (imported: SeriesTelemetry, importedBlueprint: TacticalMapBlueprint) => {
@@ -1351,6 +1397,16 @@ export function SightlineWorkbench({
           )}
 
           {/* 2D Spatial Canvas */}
+          {showBackToSetups && (
+            <button
+              type="button"
+              data-testid="back-to-setups"
+              onClick={handleBackToSetups}
+              className="flex min-h-10 w-full items-center justify-center rounded border border-[#2d3342] bg-[#111318] px-3 text-xs font-medium text-[#d0d6e0] transition hover:border-[#00aeef] hover:text-[#edf1f7] lg:hidden"
+            >
+              Back to setups
+            </button>
+          )}
           <TacticalCanvas
             blueprint={blueprint}
             heatmap={analysis.heatmap}
@@ -1441,8 +1497,9 @@ export function SightlineWorkbench({
           onChangeBacktestPinCount={setBacktestPinCount}
           onUpdatePinDeployTime={handleUpdatePinDeployTime}
           onApplyBacktestPins={handleApplyBacktestPins}
-          onChangeTab={setActiveTab}
+          onChangeTab={handleChangeSidebarTab}
           onSelectSetup={handleSelectSetup}
+          onViewSetupOnMap={handleViewSetupOnMap}
           onSelectAnchor={setSelectedAnchorId}
           onRemovePin={handleRemovePin}
           onAutoCounter={handleAutoCounter}
