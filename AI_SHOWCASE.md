@@ -28,6 +28,8 @@ On real FlyQuest Red Haven data (`A SITE`, `edith`, 15 duels):
 - **Before (Task 5):** Smoke `0.071` units from the anchor, against its edge (`100%` trivial cone), deploy `T+41s` (late), verdict claimed `(smoke + flash + recon)`.
 - **After (Task 6, `630162f`):** Crossing smoke `0.078` units from the anchor, now a rule instead of luck (`99.6%` anchor cone, `24.5%` single-smoke weighted corridors, `45.7%` with `2-Smoke Plan`), deploy **`T+15s` (`1:25`)** ahead of `p25` contact at `T+17.8s`, verdict says **`(smoke only, capped at 94%)`**.
 
+The published files now round clock times to 2 seconds to protect the licensed data, so today's app shows this `p25` as `T+18s`; the deploy time is unchanged.
+
 After Task 6, commit `c605c19` widened the duel bins from 15 to 30 degrees and dropped any bin with fewer than 3 duels, because most 15-degree bins held a single duel. The coverage figures above still hold on the new bins.
 
 ---

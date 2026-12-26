@@ -11,7 +11,7 @@ Built for **Cloud9 x JetBrains: Sky's The Limit Hackathon 2026** (Category 1: VA
 
 ## What coaches can do
 
-1. **Block real Operator crossing angles before early contact:** Hit **Auto-Counter** on the landing screen (or run the **2-Smoke Plan**) to place walkable smokes outside the sniper diamond using quantized historical duel directions (`duelAngleBins`) and early `p25` contact timing. On FlyQuest Red Haven (`A SITE`, `edith`), a single crossing smoke covers `24.5%` of weighted corridors and cuts `7 of 32` mapped duel lines (deploy by `1:25`, before `p25` contact at `T+17.8s`), while the **2-Smoke Plan** raises that to `45.7%` and `17 of 32`. A smoke lasts `18s`, so the workbench also says how little of the peek window it covers: about `18%` of that anchor's peeks. Where a wall ends the Operator's view too close for any smoke in front to matter, Auto-Counter smokes the position instead and says so.
+1. **Block real Operator crossing angles before early contact:** Hit **Auto-Counter** on the landing screen (or run the **2-Smoke Plan**) to place walkable smokes outside the sniper diamond using quantized historical duel directions (`duelAngleBins`) and early `p25` contact timing. On FlyQuest Red Haven (`A SITE`, `edith`), a single crossing smoke covers `24.5%` of weighted corridors and cuts `7 of 32` mapped duel lines (deploy by `1:25`, before `p25` contact at about `T+18s`), while the **2-Smoke Plan** raises that to `45.7%` and `17 of 32`. A smoke lasts `18s`, so the workbench also says how little of the peek window it covers: about `19%` of that anchor's peeks. Where a wall ends the Operator's view too close for any smoke in front to matter, Auto-Counter smokes the position instead and says so.
 2. **Switch from Self-Scout to Match Prep Game Plan:** Sightline lands on **Cloud9 on Haven** in Self-Scout mode (`80` defense / `172` total rounds, `34` symmetric Op duels, `52.9%` Op duel win rate). Open **Coach Briefing -> Match prep** to pair Cloud9 against G2 Esports (or any two teams on the same map) for up to three Attack and three Defense calls, **Copy for Discord**, and **Save Map PNG**.
 3. **Spot habits that survive across tournament stages:** The **Shift** tab ranks tournament events chronologically (`G2 Esports · Haven`: 4 stages) and compares two of them, by default the latest two with enough rounds. **Persistent Anti-Strat Targets** come first: setups that repeat in both stages, while marking non-significant rate changes honestly as **No clear shift**.
 4. **Trust the site names and the sample sizes:** All **13 real-data maps** (including Summit) map learned compass zones to verified **A / B / C** site names (`valorant-api.com/v1/maps`). Win, duel and setup rates show the rounds or duels behind them, thin slices (`< 20` rounds / `< 10` duels) raise caution banners, and a note under the setups says that remote or placed abilities sit where the caster stood, because GRID omits their landing points.
@@ -59,7 +59,7 @@ On defense with one smoke, the optimizer covers at least half a point more corri
 Profiles come from four sources:
 
 1. **Local GRID cache** (`npm run ingest`, never committed): full per-cast/round replay telemetry. Shown in development only; a production server needs `SIGHTLINE_SERVE_LOCAL_GRID=1`, and Vercel never serves it.
-2. **Committed aggregates** (`src/data/aggregates/`, hosted demo): counts, rates, smoothed 8-bit density grids, setup summaries (3+ rounds), Op anchor summaries (2+ duels), `p25PeekSec` (4+ duels), and quantized 30-degree `duelAngleBins` (3+ duels); slices under 10 rounds withheld, together with any slice that would let one be computed by subtraction, and mean positions blurred so that subtracting two of them does not locate a single duel ([CONTRACT.md](CONTRACT.md)). The hosted demo switches to simulated profiles by itself when judging ends, because the data license ends then.
+2. **Committed aggregates** (`src/data/aggregates/`, hosted demo): counts, rates, smoothed density grids in 16 levels, setup summaries (3+ rounds), Op anchor summaries (2+ duels), `p25PeekSec` (4+ duels), and quantized 30-degree `duelAngleBins` (3+ duels); slices under 10 rounds withheld, together with any slice that would let one be computed by subtraction, and mean positions blurred so that subtracting two of them does not locate a single duel. The export also tries to recover cast positions from its own density grids and stops if it finds one ([CONTRACT.md](CONTRACT.md) says what was tested). The hosted demo switches to simulated profiles by itself when judging ends, because the data license ends then.
 3. **Imported uploads** (`IMPORTED` badge): user-uploaded Sightline JSONL or Series State snapshots validated with Zod; labeled unverified. One map per file: mixed maps, repeated rounds and missing results are refused, not guessed.
 4. **Simulated demo series** (`SIMULATED` badge): seeded demo telemetry on hand-drawn schematics with fictional teams and players.
 
@@ -70,7 +70,8 @@ Requires **Node.js >= 22.18** (native TypeScript execution for `npm run ingest` 
 ```bash
 npm install
 npm run dev:raw    # Standard Next.js dev server on http://localhost:3000
-# or: npm run dev  (runs via portless at https://sightline-c9.localhost)
+# or: npm run dev  (via portless at https://sightline-c9.localhost; needs portless installed globally.
+#                   With a local GRID cache it serves on 127.0.0.1 only)
 ```
 
 ### Loading the real GRID data (local only)
@@ -109,7 +110,7 @@ node scripts/demo/record-demo.mjs                               # scripted demo 
 
 ## License and legal notice
 
-Licensed under the [MIT License](./LICENSE).
+The source code is licensed under the [MIT License](./LICENSE). The MIT License does not cover the files in [`src/data/aggregates/`](./src/data/aggregates/README.md): they are derived from licensed GRID match data and may be used for this hackathon only.
 
 Sightline is an independent open-source coaching tool and is not endorsed by Riot Games. It does not reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Map layouts are learned from GRID player positions or drawn as original schematics; no Riot artwork is used.
 
