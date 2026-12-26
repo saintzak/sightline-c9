@@ -81,7 +81,11 @@ Before committing, we rebuilt the app and ran the new browser flow at 375, 768 a
 | **Task 6 (Dec 25)** | **Junie Lite in WebStorm Air** | [prompt](./docs/screenshots/junie-air-task6-prompt.png), [result](./docs/screenshots/junie-air-task6-result.jpg), commit `630162f` | Fixed `< radius` bug, added `duelAngleBins` crossing mode, `findOptimalSmokePlan`, `p25` timing, and consistent verdict copy (`+258/-42`, `102` tests / `21` files) |
 | **Task 7 (Dec 25)** | **Junie Lite in WebStorm Air** | [prompt](./docs/screenshots/junie-air-task7-prompt.jpg), [progress](./docs/screenshots/junie-air-task7-progress.jpg), [result](./docs/screenshots/junie-air-task7-result.jpg), commit `2b07ca4` | `runStageHoldoutBacktest` and its tests (`+628/-0`, `110` tests / `22` files) |
 | **Task 8 (Dec 26)** | **Junie Lite in WebStorm Air** | [prompt](./docs/screenshots/junie-air-task8-prompt.jpg), [result](./docs/screenshots/junie-air-task8-result.jpg), commit `21b9fde` | **View on map** and **Back to setups** on small screens, with a browser flow at three sizes (`+180/-34`, `268` tests / `31` files) |
-| IDE setup | WebStorm 2026.3 | `.idea/runConfigurations/`, `.idea/inspectionProfiles/Project_Default.xml`, `requests/` | Shared Vitest + dev server configs, 4-rule inspection profile, `local`/`prod` HTTP Client tests with `client.test(...)` |
+| IDE setup | WebStorm 2026.3 | `.idea/runConfigurations/`, `.idea/inspectionProfiles/Project_Default.xml`, `requests/` | Shared Vitest + dev server configs, 4-rule inspection profile, `local`/`prod` HTTP Client tests with `client.test(...)` ([run against the live app](./docs/screenshots/webstorm-http-client-prod.jpg)) |
+
+The HTTP Client collection also checks the deployed app. On December 26 all five requests in [`requests/local-analytics-api.http`](./requests/local-analytics-api.http) passed with the `prod` environment:
+
+![WebStorm HTTP Client with the prod environment selected and all five requests passing](./docs/screenshots/webstorm-http-client-prod.jpg)
 
 Earlier sessions are preserved below for audit traceability:
 
