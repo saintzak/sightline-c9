@@ -292,6 +292,8 @@ export interface AnchorCounterImpact {
   duelRaysTotal: number;
   /** Deploy time that `smokeWindowFraction` was estimated for. */
   windowDeploySec: number | null;
+  /** Smoke that `windowDeploySec` belongs to; null when it is only the advised time. */
+  windowSmokePinId: string | null;
   smokeWindowFraction: number | null;
   smokeDurationSec: number;
   estimatedWindowDuels: number | null;

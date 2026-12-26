@@ -9,7 +9,7 @@ import {
   isSmokeOnPosition,
 } from "@/domain/engines/autoCounter";
 import { findOptimalSmokePin, findOptimalSmokePlan } from "@/domain/engines/counterOptimizer";
-import { selectTakeawayAnchor, simulateCounterStrats } from "@/domain/engines/counterStrat";
+import { selectTakeawayAnchor, simulateCounterStrats, smokeForTiming } from "@/domain/engines/counterStrat";
 import { computeStageShift } from "@/domain/engines/periodDrift";
 import { DEFAULT_SCOUT_FILTER } from "@/domain/engines/scoutPipeline";
 import { analyzeLoadedSeries } from "@/domain/engines/snapshotAnalysis";
@@ -145,5 +145,50 @@ describe("stage shift for a stage without published numbers", () => {
     for (const event of [undefined, "all", "Game Changers NA - Split 1 2026"]) {
       expect(computeStageShift(bundle, "defense", event)).not.toHaveProperty("unavailableEvent");
     }
+  });
+});
+
+describe("smoke timing for the selected position", () => {
+  const smoke = (id: string, x: number, y: number, deployTimeSec: number): CounterPin => ({
+    id,
+    kind: "smoke",
+    x,
+    y,
+    radius: RADIUS,
+    deployTimeSec,
+  });
+
+  it.each([
+    "grid:cloud9:haven",
+    "grid:flyquest-red:split",
+    "grid:g2-esports:pearl",
+    "grid:3:ascent",
+    "grid:leviat-n-esports:icebox",
+  ])("uses the smoke that covers the position, not the first one on the board: %s", (id) => {
+    const { blueprint, anchors, main } = slice(id, "defense");
+    const impactOf = (pins: CounterPin[]) =>
+      simulateCounterStrats(anchors, blueprint.wallSegments, pins).anchorImpacts.find(
+        (i) => i.anchorId === main.id
+      )!;
+    const plan = findAutoCounterPlan(anchors, blueprint, RADIUS);
+    const impact = impactOf(plan);
+    const shown = smokeForTiming(impact, plan)!;
+
+    expect(plan[0]!.deployTimeSec).not.toBe(impact.windowDeploySec);
+    expect(shown.deployTimeSec).toBe(impact.windowDeploySec);
+    const alone = impactOf([shown]);
+    expect(alone.smokeOccludedPct + alone.duelRaysHit).toBeGreaterThan(0);
+  });
+
+  it("offers no smoke when several are placed and none covers the position", () => {
+    const { blueprint, anchors, main } = slice("grid:cloud9:haven", "defense");
+    const away = [smoke("a", 0.01, 0.01, 20), smoke("b", 0.99, 0.01, 40)];
+    const impact = simulateCounterStrats(anchors, blueprint.wallSegments, away).anchorImpacts.find(
+      (i) => i.anchorId === main.id
+    )!;
+    expect(impact.smokeOccludedPct).toBe(0);
+    expect(smokeForTiming(impact, away)).toBeNull();
+    // A lone smoke stays adjustable wherever it lands.
+    expect(smokeForTiming(impact, [away[1]!])).toBe(away[1]);
   });
 });

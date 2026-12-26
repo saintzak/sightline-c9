@@ -93,7 +93,7 @@ function evaluateDuelRays(
   anchor: OperatorAnchorProfile,
   walls: WallSegment[],
   smokePins: CounterPin[]
-): { hit: number; total: number; earliestHitDeploySec: number | null } {
+): { hit: number; total: number; earliestHitPin: CounterPin | null } {
   const bins = (anchor.duelAngleBins ?? []).filter(
     (bin) =>
       Number.isFinite(bin.angleDeg) &&
@@ -103,12 +103,12 @@ function evaluateDuelRays(
       bin.medianDist > 0
   );
   if (bins.length === 0) {
-    return { hit: 0, total: 0, earliestHitDeploySec: null };
+    return { hit: 0, total: 0, earliestHitPin: null };
   }
 
   let total = 0;
   let hit = 0;
-  let earliestHitDeploySec: number | null = null;
+  let earliestHitPin: CounterPin | null = null;
 
   for (const bin of bins) {
     total += bin.count;
@@ -134,18 +134,15 @@ function evaluateDuelRays(
       );
       if (hitT !== null && hitT <= bin.medianDist && hitT < wallDistance) {
         binHit = true;
-        if (
-          earliestHitDeploySec === null ||
-          pin.deployTimeSec < earliestHitDeploySec
-        ) {
-          earliestHitDeploySec = pin.deployTimeSec;
+        if (earliestHitPin === null || pin.deployTimeSec < earliestHitPin.deployTimeSec) {
+          earliestHitPin = pin;
         }
       }
     }
     if (binHit) hit += bin.count;
   }
 
-  return { hit, total, earliestHitDeploySec };
+  return { hit, total, earliestHitPin };
 }
 
 function angularDifferenceDeg(a: number, b: number): number {
@@ -207,11 +204,11 @@ function evaluateReconCoverage(
   return Number(maxCoverage.toFixed(1));
 }
 
-function earliestCoveringSmokeSec(
+function earliestCoveringSmoke(
   anchor: OperatorAnchorProfile,
   walls: WallSegment[],
   smokePins: CounterPin[]
-): number | null {
+): CounterPin | null {
   const covering =
     smokePins.length === 1
       ? smokePins
@@ -219,7 +216,23 @@ function earliestCoveringSmokeSec(
           (pin) =>
             computeSightlineOcclusion(anchor.anchor, anchor.aimAngleDeg, anchor.fovDeg, walls, [pin]).occludedPct > 0
         );
-  return covering.length > 0 ? Math.min(...covering.map((pin) => pin.deployTimeSec)) : null;
+  return covering.reduce<CounterPin | null>(
+    (earliest, pin) => (earliest && earliest.deployTimeSec <= pin.deployTimeSec ? earliest : pin),
+    null
+  );
+}
+
+/**
+ * Smoke whose timing belongs to one Operator position. With several smokes placed it is the one that
+ * covers the position, or none; a lone smoke is always returned so that it stays adjustable.
+ */
+export function smokeForTiming(
+  impact: AnchorCounterImpact | undefined,
+  pins: CounterPin[]
+): CounterPin | null {
+  const smokes = pins.filter((pin) => pin.kind === "smoke");
+  if (smokes.length === 1) return smokes[0]!;
+  return smokes.find((pin) => pin.id === impact?.windowSmokePinId) ?? null;
 }
 
 export function simulateCounterStrats(
@@ -293,10 +306,10 @@ export function simulateCounterStrats(
         ? Math.max(2, Math.round(peekTargetSec) - 3)
         : null;
     // The window share always belongs to the smoke on the board, or to the advice when none covers this hold.
-    const windowDeploySec =
-      duelRays.earliestHitDeploySec ??
-      (smokeOccludedPct > 0 ? earliestCoveringSmokeSec(anchor, walls, smokePins) : null) ??
-      recommendedDeploySec;
+    const windowSmoke =
+      duelRays.earliestHitPin ??
+      (smokeOccludedPct > 0 ? earliestCoveringSmoke(anchor, walls, smokePins) : null);
+    const windowDeploySec = windowSmoke?.deployTimeSec ?? recommendedDeploySec;
     const smokeWindowFraction =
       windowDeploySec !== null
         ? estimateSmokeWindowFraction(
@@ -345,6 +358,7 @@ export function simulateCounterStrats(
       duelRaysHit: duelRays.hit,
       duelRaysTotal: duelRays.total,
       windowDeploySec,
+      windowSmokePinId: windowSmoke?.id ?? null,
       smokeWindowFraction,
       smokeDurationSec: SMOKE_DURATION_SEC,
       estimatedWindowDuels,
