@@ -22,8 +22,10 @@ interface CoachBriefingModalProps {
   selectedOpponentId: string | null;
   matchPrepPlan: MatchPrepGamePlan | null;
   isLoadingOpponent: boolean;
+  opponentError: string | null;
   initialMode?: ModalTab;
   onSelectOpponent: (seriesId: string) => void;
+  onRetryOpponent: () => void;
   onShowCallOnMap?: (call: MatchPrepCall) => void;
   onSaveMapPng: () => void;
   onClose: () => void;
@@ -75,8 +77,10 @@ export function CoachBriefingModal({
   selectedOpponentId,
   matchPrepPlan,
   isLoadingOpponent,
+  opponentError,
   initialMode = "single",
   onSelectOpponent,
+  onRetryOpponent,
   onShowCallOnMap,
   onSaveMapPng,
   onClose,
@@ -84,7 +88,9 @@ export function CoachBriefingModal({
   const [mode, setMode] = useState<ModalTab>(
     initialMode === "matchprep" && matchupCandidates.length > 0 ? "matchprep" : "single"
   );
-  const [copied, setCopied] = useState<"none" | "md" | "discord">("none");
+  const [copied, setCopied] = useState<"none" | "md" | "discord" | "blocked">("none");
+  // Without a plan, copy and download would hand over the single-team report under a Match prep heading.
+  const isPlanMissing = mode === "matchprep" && !matchPrepPlan;
 
   const activeMarkdown =
     mode === "matchprep" && matchPrepPlan ? matchPrepPlan.markdown : report.markdown;
@@ -97,7 +103,7 @@ export function CoachBriefingModal({
       setCopied(kind);
       setTimeout(() => setCopied("none"), 2000);
     } catch {
-      setCopied("none");
+      setCopied("blocked");
     }
   };
 
@@ -149,6 +155,7 @@ export function CoachBriefingModal({
                 type="button"
                 data-testid="tab-match-prep"
                 disabled={matchupCandidates.length === 0}
+                title={matchupCandidates.length === 0 ? "No other team on this map to prepare against" : undefined}
                 onClick={() => setMode("matchprep")}
                 className={`rounded px-2.5 py-1 font-medium transition disabled:cursor-not-allowed disabled:opacity-40 ${
                   mode === "matchprep"
@@ -244,7 +251,7 @@ export function CoachBriefingModal({
                   <p className="mt-0.5 font-mono text-[11px] text-[#9aa3b2]">
                     {isLoadingOpponent
                       ? "Loading opponent telemetry..."
-                      : matchPrepPlan?.sampleSummary ?? "Pick another team on the same map."}
+                      : matchPrepPlan?.sampleSummary ?? "No plan yet."}
                   </p>
                 </div>
                 <div className="no-print flex items-center gap-2">
@@ -265,6 +272,22 @@ export function CoachBriefingModal({
                   </select>
                 </div>
               </div>
+
+              {opponentError && !matchPrepPlan && (
+                <div
+                  role="alert"
+                  className="flex flex-wrap items-center justify-between gap-3 rounded border border-[#f43f5e]/50 bg-[#f43f5e]/10 px-3 py-2 text-xs text-[#fecdd3]"
+                >
+                  <span>{opponentError}</span>
+                  <button
+                    type="button"
+                    onClick={onRetryOpponent}
+                    className="rounded border border-[#2d3342] bg-[#181b22] px-3 py-1.5 font-medium text-[#edf1f7] transition hover:border-[#00aeef]"
+                  >
+                    Try again
+                  </button>
+                </div>
+              )}
 
               {matchPrepPlan && matchPrepPlan.warnings.length > 0 && (
                 <ul className="space-y-1.5">
@@ -299,6 +322,11 @@ export function CoachBriefingModal({
         </div>
 
         <div className="no-print flex flex-wrap items-center justify-end gap-2 border-t border-[#20242e] bg-[#0c0e13] px-5 py-3">
+          {copied === "blocked" && (
+            <span role="alert" className="mr-auto text-xs text-[#fecdd3]">
+              Copy was blocked by the browser. Use Download .md instead.
+            </span>
+          )}
           <button
             type="button"
             onClick={onSaveMapPng}
@@ -322,7 +350,8 @@ export function CoachBriefingModal({
             <button
               type="button"
               onClick={() => handleCopy("md")}
-              className="flex items-center gap-1.5 rounded border border-[#2d3342] bg-[#181b22] px-3 py-1.5 text-xs font-medium text-[#edf1f7] transition hover:border-[#00aeef]"
+              disabled={isPlanMissing}
+              className="flex items-center gap-1.5 rounded border border-[#2d3342] bg-[#181b22] px-3 py-1.5 text-xs font-medium text-[#edf1f7] transition enabled:hover:border-[#00aeef] disabled:cursor-not-allowed disabled:opacity-40"
             >
               {copied === "md" ? <Check size={14} className="text-[#10b981]" /> : <Copy size={14} />}
               <span>{copied === "md" ? "Copied Markdown" : "Copy Markdown"}</span>
@@ -332,7 +361,8 @@ export function CoachBriefingModal({
           <button
             type="button"
             onClick={handleDownload}
-            className="flex items-center gap-1.5 rounded border border-[#2d3342] bg-[#181b22] px-3 py-1.5 text-xs font-medium text-[#edf1f7] transition hover:border-[#00aeef]"
+            disabled={isPlanMissing}
+            className="flex items-center gap-1.5 rounded border border-[#2d3342] bg-[#181b22] px-3 py-1.5 text-xs font-medium text-[#edf1f7] transition enabled:hover:border-[#00aeef] disabled:cursor-not-allowed disabled:opacity-40"
           >
             <DownloadSimple size={14} />
             <span>Download .md</span>
@@ -341,7 +371,8 @@ export function CoachBriefingModal({
           <button
             type="button"
             onClick={() => window.print()}
-            className="flex items-center gap-1.5 rounded bg-[#00aeef] px-3.5 py-1.5 text-xs font-semibold text-[#041019] transition hover:bg-[#38bdf8]"
+            disabled={isPlanMissing}
+            className="flex items-center gap-1.5 rounded bg-[#00aeef] px-3.5 py-1.5 text-xs font-semibold text-[#041019] transition enabled:hover:bg-[#38bdf8] disabled:cursor-not-allowed disabled:opacity-40"
           >
             <Printer size={14} weight="bold" />
             <span>Print / Save PDF</span>

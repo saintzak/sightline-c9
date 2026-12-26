@@ -389,7 +389,9 @@ export function simulateCounterStrats(
   const tacticalVerdict =
     topImpact && topImpact.combinedMitigationPct >= 25
       ? `Primary impact on ${topImpact.zone} (${topImpact.player}): ${topImpact.combinedMitigationPct}% combined denial on this anchor (${componentLabel}${capNote}), ${rayNote}.${deployNote}`
-      : "Current pin placement misses the opponent's primary sniper corridors. Reposition smoke closer to the choke sightline or flash within line-of-sight of the active anchor.";
+      : duelRaysHitTotal > 0
+        ? `Cuts ${duelRaysHitTotal} of ${duelRaysEvaluatedTotal} mapped duel lines, but covers little of the average aim corridor.`
+        : "Current pin placement misses the opponent's primary sniper corridors. Reposition smoke closer to the choke sightline or flash within line-of-sight of the active anchor.";
 
   return {
     pins,

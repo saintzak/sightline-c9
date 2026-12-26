@@ -414,6 +414,8 @@ export type StageShiftResult =
       absentSetups: StageSetupSummary[];
       anchorChanges: AnchorShiftItem[];
       summaryBullets: string[];
+      /** Stage the user picked that has no published numbers for this side, so two others are compared. */
+      unavailableEvent?: string;
     };
 
 export interface CoachBriefingReport {
