@@ -21,7 +21,7 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllEnvs());
 
 function importMap(mapId: string): Promise<Response> {
-  const line = { eventType: "round_meta", teamName: "My Scrim", mapId, roundNumber: 1, side: "defense", economy: "full_buy", teamCredits: 22000, won: true };
+  const line = { eventType: "round_meta", teamName: "My Scrim", mapId, roundNumber: 1, side: "defense", economy: "full_buy", teamCredits: 22000, won: true, operatorBought: false };
   return postImport(
     new Request("http://localhost/api/grid/import", {
       method: "POST",

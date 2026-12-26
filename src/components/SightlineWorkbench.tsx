@@ -37,6 +37,7 @@ import {
 } from "@/domain/featuredProfiles";
 import { describeBoardMeta } from "@/domain/boardMeta";
 import { FOOTER_LINKS, RIOT_NOTICE, SITE_TAGLINE } from "@/domain/site";
+import { buildImportedBundle, firstFilterFor } from "@/domain/importedSeries";
 import { findNearestCallout, getMapBlueprint } from "@/domain/maps/blueprints";
 import { DEFAULT_SCOUT_FILTER } from "@/domain/engines/scoutPipeline";
 import { findAutoCounterPin, findAutoCounterPlan } from "@/domain/engines/autoCounter";
@@ -86,6 +87,8 @@ interface SightlineWorkbenchProps {
 
 function catalogLabel(e: SeriesCatalogEntry): string {
   if (e.source === "simulated") return `${e.teamName} · ${e.mapName} (simulated)`;
+  // Two versions of one file read the same, so the label also says which upload it is.
+  if (e.source === "imported") return `${e.teamName} · ${e.mapName} · ${e.rounds} rds · ${e.seriesId.replace(":", " ")}`;
   return `${e.teamName} · ${e.mapName} · ${e.rounds} rds · vs ${e.opponentName}`;
 }
 
@@ -167,6 +170,7 @@ export function SightlineWorkbench({
   );
   const [showImport, setShowImport] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
+  const uploadCount = useRef(0);
   // Who is preparing against whom. It stays put while the board shows either of the two teams.
   const [matchup, setMatchup] = useState<Matchup | null>(initialMatchup);
   const [shownCall, setShownCall] = useState<MatchPrepCall | null>(null);
@@ -625,30 +629,15 @@ export function SightlineWorkbench({
   };
 
   const handleImportSeries = (imported: SeriesTelemetry, importedBlueprint: TacticalMapBlueprint) => {
-    const entry: SeriesCatalogEntry = {
-      seriesId: imported.seriesId,
-      source: "imported",
-      focus: "demo",
-      teamName: imported.teamName,
-      opponentName: imported.opponentName,
-      mapId: imported.mapId,
-      mapName: importedBlueprint.name,
-      circuit: imported.circuit,
-      tournament: imported.tournament,
-      gridSeriesRef: imported.gridSeriesRef,
-      patch: imported.patch,
-      date: imported.date,
-      rounds: imported.rounds.length,
-    };
-    setBundles((prev) => ({
-      ...prev,
-      [imported.seriesId]: { kind: "series", entry, series: imported, blueprint: importedBlueprint },
-    }));
-    setCatalog((prev) => [entry, ...prev.filter((e) => e.seriesId !== imported.seriesId)]);
+    uploadCount.current += 1;
+    const bundle = buildImportedBundle(imported, importedBlueprint, uploadCount.current);
+    const { entry } = bundle;
+    setBundles((prev) => ({ ...prev, [entry.seriesId]: bundle }));
+    setCatalog((prev) => [entry, ...prev]);
     setLoadError(null);
-    setActiveSeriesId(imported.seriesId);
+    setActiveSeriesId(entry.seriesId);
     clearBoard();
-    setFilter(DEFAULT_SCOUT_FILTER);
+    setFilter(firstFilterFor(imported));
   };
 
   if (!shownBundle || !analysis) {

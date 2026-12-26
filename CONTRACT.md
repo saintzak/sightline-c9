@@ -84,7 +84,11 @@ Precedence when the same `seriesId` exists in several sources: grid, then aggreg
 Existing convention kept: `{ "error": string, "issues"?: ZodIssue[] }` with 400 or 404, 413 when the body is too large, and 500 `{ "error": "Internal error." }` for anything unexpected. Causes go to the server log only. No stack traces.
 
 ### Import rules
-One payload is one map of one series. The first `round_meta` names the map; later lines may repeat or omit the series fields but not contradict them. A repeated round, a second map, an unknown or misspelled field, an exact copy of an earlier event, an `operator_duel` without `killSecured` or in a round with `operatorBought: false` and, for Series State, a missing side, economy, credits or result are errors. An omitted `operatorBought` means no Operator unless the round has a duel; an omitted `firstContact` or `repositioned` means false. Missing names and dates are labelled as unknown, never filled with a guess. Events may run to 150 s.
+One payload is one map of one series. The first `round_meta` names the map; later lines may repeat or omit the series fields but not contradict them. A repeated round, a second map, an unknown or misspelled field, an exact copy of an earlier event, an `operator_duel` without `killSecured` or in a round with `operatorBought: false` a missing `operatorBought` and, for Series State, a missing side, economy, credits or result are errors. An omitted `firstContact` or `repositioned` means false. Missing names and dates are labelled as unknown, never filled with a guess. Events may run to 150 s.
+
+Positions are `x` and `y` from 0 to 1, with `y` growing downward. On Ascent, Haven, Split, Bind and Lotus they refer to Sightline's own schematic drawing. On the other eight maps they refer to the square around GRID's `map.bounds` (`src/data/grid/mapGeometry.ts`, `createMapFrame`). Raw GRID centimetres are refused.
+
+Every upload gets an id of its own (`upload:1`, `upload:2`) in the browser. The `seriesId` in the file is shown as the reference and never replaces another profile.
 
 ## Limits and budgets
 - Request bodies: 64 KB for the analysis routes, 1.2 MB for imports (512,000 characters of payload in either format). At most 12 pins per request.
