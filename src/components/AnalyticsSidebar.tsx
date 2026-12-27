@@ -21,11 +21,15 @@ import type {
 import {
   REPORT_THRESHOLDS,
   SMOKE_DURATION_SEC,
+  clockPhrase,
+  describeClock,
   estimateSmokeWindowFraction,
   formatRoundClock,
+  isAfterTimer,
   selectTakeawayAnchor,
   smokeForTiming,
 } from "@/domain/engines/counterStrat";
+import { countNoun } from "@/domain/countNoun";
 import { handleTabKeys, tabPanelProps, tabProps } from "@/components/tabs";
 import { isSmokeOnPosition } from "@/domain/engines/autoCounter";
 import { describeHoldoutComparison, describeHoldoutTiming } from "@/domain/engines/counterBacktest";
@@ -149,14 +153,13 @@ export function AnalyticsSidebar({
     counterSim.anchorImpacts.find((imp) => imp.anchorId === windowAnchor?.id),
     counterPins
   );
-  const effectiveDeploySec =
+  const suggestedDeploySec =
     windowAnchor && windowAnchor.medianPeekSec !== null
-      ? (activeSmokePin?.deployTimeSec ??
-          Math.max(
-            2,
-            Math.round(windowAnchor.p25PeekSec ?? windowAnchor.medianPeekSec) - 3
-          ))
+      ? Math.max(2, Math.round(windowAnchor.p25PeekSec ?? windowAnchor.medianPeekSec) - 3)
       : null;
+  const effectiveDeploySec =
+    suggestedDeploySec !== null ? (activeSmokePin?.deployTimeSec ?? suggestedDeploySec) : null;
+  const isPostPlantHold = suggestedDeploySec !== null && isAfterTimer(suggestedDeploySec);
   const windowOverlap =
     windowAnchor && effectiveDeploySec !== null
       ? estimateSmokeWindowFraction(
@@ -212,7 +215,7 @@ export function AnalyticsSidebar({
           <Flame size={13} weight="bold" />
           <span>Setups</span>
           <span className="text-[11px] text-[#828b9c]">
-            {signatureSetups.length}
+            {analysis.suppressed ? "-" : signatureSetups.length}
           </span>
         </button>
 
@@ -229,7 +232,7 @@ export function AnalyticsSidebar({
           <Crosshair size={13} weight="bold" />
           <span>Operator</span>
           <span className="text-[11px] text-[#828b9c]">
-            {operatorProfile.anchors.length}
+            {analysis.suppressed ? "-" : operatorProfile.anchors.length}
           </span>
         </button>
 
@@ -281,7 +284,7 @@ export function AnalyticsSidebar({
                 Repeated Setups
               </h2>
               <span className="font-mono text-[11px] text-[#828b9c]">
-                {heatmap.sampleCount} casts
+                {analysis.suppressed ? "not published" : countNoun(heatmap.sampleCount, "cast")}
               </span>
             </div>
 
@@ -323,8 +326,8 @@ export function AnalyticsSidebar({
                           title={`Median cast ${setup.medianTimestampSec}s into the round`}
                         >
                           {setup.abilities.length > 1 ? "at least one of these in " : ""}
-                          {setup.roundCount} of {analysis.matchedRounds} rounds · around{" "}
-                          {formatRoundClock(setup.medianTimestampSec)} · {setup.winRatePct}%{" "}
+                          {setup.roundCount} of {countNoun(analysis.matchedRounds, "round")} ·{" "}
+                          {clockPhrase("around", setup.medianTimestampSec)} · {setup.winRatePct}%{" "}
                           {isSelfScout ? "team" : "opponent"} wins
                         </div>
 
@@ -397,85 +400,89 @@ export function AnalyticsSidebar({
 
         {activeTab === "operator" && (
           <>
-            {/* Sniper Summary Metrics */}
-            <dl className="grid grid-cols-2 gap-x-3 gap-y-3">
-              {[
-                {
-                  label: "Op in hand",
-                  value: operatorProfile.totalRounds > 0 ? `${operatorProfile.opBuyRatePct}%` : "-",
-                  sample: `${operatorProfile.opBuyRounds} of ${operatorProfile.totalRounds} rounds`,
-                  hint: "Rounds that start with an Operator in hand, including ones saved from the previous round.",
-                },
-                {
-                  label: "Op Duel Win %",
-                  value: lowDuels ? "-" : `${operatorProfile.overallFirstKillPct}%`,
-                  sample: `${operatorProfile.totalDuels} duels${lowDuels ? " (low n)" : ""}`,
-                  hint: "Kills divided by all duels involving a player who started the round with an Operator.",
-                },
-                {
-                  label: "Repositions after contact",
-                  value: lowDuels ? "-" : `${operatorProfile.repositionRatePct}%`,
-                  sample: `${operatorProfile.totalDuels} duels${lowDuels ? " (low n)" : ""}`,
-                  hint: "Share of duels after which the Operator moved to another position.",
-                },
-                {
-                  label: "Position concentration",
-                  value: lowDuels ? "-" : `${operatorProfile.predictabilityIndex}/100`,
-                  sample: "100 = always the same zone",
-                  hint: "How unevenly duels are spread over zones (1 minus normalized entropy). 0 = spread evenly.",
-                },
-              ].map((metric) => (
-                <div key={metric.label} title={metric.hint}>
-                  <dt className="text-[11px] text-[#9aa3b2]">{metric.label}</dt>
-                  <dd>
-                    <div className="mt-0.5 font-mono text-lg font-bold text-[#edf1f7]">
-                      {metric.value}
+            {analysis.suppressed ? null : (
+              <>
+                {/* Sniper Summary Metrics */}
+                <dl className="grid grid-cols-2 gap-x-3 gap-y-3">
+                  {[
+                    {
+                      label: "Op in hand",
+                      value: operatorProfile.totalRounds > 0 ? `${operatorProfile.opBuyRatePct}%` : "-",
+                      sample: `${operatorProfile.opBuyRounds} of ${countNoun(operatorProfile.totalRounds, "round")}`,
+                      hint: "Rounds that start with an Operator in hand, including ones saved from the previous round.",
+                    },
+                    {
+                      label: "Op Duel Win %",
+                      value: lowDuels ? "-" : `${operatorProfile.overallFirstKillPct}%`,
+                      sample: `${countNoun(operatorProfile.totalDuels, "duel")}${lowDuels ? " (low n)" : ""}`,
+                      hint: "Kills divided by all duels involving a player who started the round with an Operator.",
+                    },
+                    {
+                      label: "Repositions after contact",
+                      value: lowDuels ? "-" : `${operatorProfile.repositionRatePct}%`,
+                      sample: `${countNoun(operatorProfile.totalDuels, "duel")}${lowDuels ? " (low n)" : ""}`,
+                      hint: "Share of duels after which the Operator moved to another position.",
+                    },
+                    {
+                      label: "Position concentration",
+                      value: lowDuels ? "-" : `${operatorProfile.predictabilityIndex}/100`,
+                      sample: "100 = always the same zone",
+                      hint: "How unevenly duels are spread over zones (1 minus normalized entropy). 0 = spread evenly.",
+                    },
+                  ].map((metric) => (
+                    <div key={metric.label} title={metric.hint}>
+                      <dt className="text-[11px] text-[#9aa3b2]">{metric.label}</dt>
+                      <dd>
+                        <div className="mt-0.5 font-mono text-lg font-bold text-[#edf1f7]">
+                          {metric.value}
+                        </div>
+                        <div className="text-[11px] text-[#828b9c]">{metric.sample}</div>
+                      </dd>
                     </div>
-                    <div className="text-[11px] text-[#828b9c]">{metric.sample}</div>
-                  </dd>
-                </div>
-              ))}
-            </dl>
+                  ))}
+                </dl>
 
-            {/* Economy Buy-Trigger Curve */}
-            <div className="border-t border-[#20242e] pt-4">
-              <div className="flex items-baseline justify-between gap-2">
-                <h3 className="text-xs font-semibold uppercase tracking-wider text-[#9aa3b2]">
-                  Op rate by team credits
-                </h3>
-                <span className="text-[11px] text-[#d0d6e0]">
-                  {operatorProfile.buyTriggerLabel}
-                </span>
-              </div>
-
-              <div className="mt-3 space-y-2">
-                {operatorProfile.economyCurve.map((bucket) => (
-                  <div key={bucket.label} className="space-y-1">
-                    <div className="flex justify-between font-mono text-[11px]">
-                      <span className="text-[#d0d6e0]">{bucket.label} cr</span>
-                      <span className="text-[#9aa3b2]">
-                        {bucket.buyRatePct}% ({bucket.opRounds}/{bucket.totalRounds})
-                      </span>
-                    </div>
-                    <div className="h-1.5 w-full overflow-hidden rounded bg-[#1c202a]">
-                      <div
-                        style={{ width: `${Math.min(100, bucket.buyRatePct)}%` }}
-                        className="h-full bg-[#3e8dc7]"
-                      />
-                    </div>
+                {/* Economy Buy-Trigger Curve */}
+                <div className="border-t border-[#20242e] pt-4">
+                  <div className="flex items-baseline justify-between gap-2">
+                    <h3 className="text-xs font-semibold uppercase tracking-wider text-[#9aa3b2]">
+                      Op rate by team credits
+                    </h3>
+                    <span className="text-[11px] text-[#d0d6e0]">
+                      {operatorProfile.buyTriggerLabel}
+                    </span>
                   </div>
-                ))}
-              </div>
-            </div>
 
-              {/* Operator Positions */}
-              <div className="space-y-2 border-t border-[#20242e] pt-4">
-                <h3
-                  className="text-xs font-semibold uppercase tracking-wider text-[#9aa3b2]"
-                  title="Computed using wall-occluded raycast visibility cones"
-                >
-                  Operator Positions{sniperHeadingSuffix}
-                </h3>
+                  <div className="mt-3 space-y-2">
+                    {operatorProfile.economyCurve.map((bucket) => (
+                      <div key={bucket.label} className="space-y-1">
+                        <div className="flex justify-between font-mono text-[11px]">
+                          <span className="text-[#d0d6e0]">{bucket.label} cr</span>
+                          <span className="text-[#9aa3b2]">
+                            {bucket.buyRatePct}% ({bucket.opRounds}/{bucket.totalRounds})
+                          </span>
+                        </div>
+                        <div className="h-1.5 w-full overflow-hidden rounded bg-[#1c202a]">
+                          <div
+                            style={{ width: `${Math.min(100, bucket.buyRatePct)}%` }}
+                            className="h-full bg-[#3e8dc7]"
+                          />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </>
+            )}
+
+            {/* Operator Positions */}
+            <div className={`space-y-2 ${analysis.suppressed ? "" : "border-t border-[#20242e] pt-4"}`}>
+              <h3
+                className="text-xs font-semibold uppercase tracking-wider text-[#9aa3b2]"
+                title="Computed using wall-occluded raycast visibility cones"
+              >
+                Operator Positions{sniperHeadingSuffix}
+              </h3>
               {operatorProfile.anchors.length === 0 ? (
                 <div className="rounded border border-dashed border-[#2d3342] bg-[#0c0e13] p-3 text-xs text-[#9aa3b2]">
                   {analysis.suppressed
@@ -518,7 +525,7 @@ export function AnalyticsSidebar({
                       </div>
                       <div className="mt-0.5 text-[11px] text-[#828b9c]">
                         {anchor.medianPeekSec !== null
-                          ? `Median peek ${formatRoundClock(anchor.medianPeekSec)} · `
+                          ? `Median peek ${describeClock(anchor.medianPeekSec)} · `
                           : ""}
                         repositions {anchor.repositionRatePct}%
                       </div>
@@ -610,9 +617,11 @@ export function AnalyticsSidebar({
 
             {/* What the current pins achieve */}
             <section className="space-y-3 border-t border-[#20242e] pt-4">
-              {counterPins.length === 0 ? (
+              {counterPins.length === 0 || analysis.suppressed ? (
                 <p className="text-xs leading-relaxed text-[#9aa3b2]">
-                  {operatorProfile.anchors.length === 0
+                  {analysis.suppressed
+                    ? "Operator positions are not published for this slice."
+                    : operatorProfile.anchors.length === 0
                     ? "No Operator positions in this slice. Pick a broader economy tier or the other side."
                     : "No smoke placed yet. Use Auto-Counter, or pick a counter tool and click the map."}
                 </p>
@@ -625,7 +634,7 @@ export function AnalyticsSidebar({
                         {counterSim.totalCorridorOccludedPct}%
                       </div>
                       <div className="text-[11px] text-[#828b9c]">
-                        weighted by {anchoredDuels} duels
+                        weighted by {countNoun(anchoredDuels, "duel")}
                       </div>
                     </div>
                     <div>
@@ -680,12 +689,12 @@ export function AnalyticsSidebar({
                               />
                             </div>
                             <div className="mt-1 text-[11px] text-[#828b9c]">
-                              {imp.duelCount} duels
+                              {countNoun(imp.duelCount, "duel")}
                               {parts.length > 1
                                 ? ` · ${parts.map((part) => `${part.label} ${part.pct}%`).join(", ")}`
                                 : ""}
                               {imp.recommendedDeploySec !== null
-                                ? ` · deploy by ${formatRoundClock(imp.recommendedDeploySec)}`
+                                ? ` · deploy ${isAfterTimer(imp.recommendedDeploySec) ? "post-plant" : `by ${formatRoundClock(imp.recommendedDeploySec)}`}`
                                 : ""}
                             </div>
                           </div>
@@ -718,76 +727,87 @@ export function AnalyticsSidebar({
                     <span className="text-[11px] text-[#d0d6e0]">{windowAnchor.zone}</span>
                   </div>
 
-                  <div className="relative h-6 w-full overflow-hidden rounded-sm bg-[#181b22]">
-                    {hasPeekRange && (
-                      <div
-                        style={{
-                          left: `${clampPct(windowAnchor.p25PeekSec!)}%`,
-                          width: `${Math.max(
-                            2,
-                            clampPct(windowAnchor.p75PeekSec!) - clampPct(windowAnchor.p25PeekSec!)
-                          )}%`,
-                        }}
-                        className="absolute inset-y-1.5 rounded-sm bg-[#f43f5e]/35"
-                      />
-                    )}
-                    <div
-                      style={{
-                        left: `${clampPct(effectiveDeploySec)}%`,
-                        width: `${Math.max(2, clampPct(smokeEndSec) - clampPct(effectiveDeploySec))}%`,
-                      }}
-                      className="absolute inset-y-0 border-x border-[#10b981] bg-[#10b981]/25"
-                    />
-                    <div
-                      style={{ left: `${clampPct(windowAnchor.medianPeekSec)}%` }}
-                      className="absolute inset-y-0 w-0.5 -translate-x-1/2 bg-[#f43f5e]"
-                    />
-                  </div>
-
-                  <div className="flex justify-between font-mono text-[11px] text-[#828b9c]">
-                    {[0, 25, 50, 75, 100].map((sec) => (
-                      <span key={sec}>{formatRoundClock(sec)}</span>
-                    ))}
-                  </div>
-
-                  <dl className="space-y-1 text-[11px] text-[#9aa3b2]">
-                    <div className="flex items-center justify-between gap-2">
-                      <dt className="flex items-center gap-1.5">
-                        <span className="h-2 w-3 border-x border-[#10b981] bg-[#10b981]/25" />
-                        {activeSmokePin ? "Smoke up" : "Smoke up (suggested)"}
-                      </dt>
-                      <dd className="font-mono text-[#d0d6e0]">
-                        {formatRoundClock(effectiveDeploySec)} to {formatRoundClock(smokeEndSec)}
-                      </dd>
-                    </div>
-                    {hasPeekRange && (
-                      <div className="flex items-center justify-between gap-2">
-                        <dt className="flex items-center gap-1.5">
-                          <span className="h-2 w-3 rounded-sm bg-[#f43f5e]/35" />
-                          Middle half of Op peeks
-                        </dt>
-                        <dd className="font-mono text-[#d0d6e0]">
-                          {formatRoundClock(windowAnchor.p25PeekSec!)} to{" "}
-                          {formatRoundClock(windowAnchor.p75PeekSec!)}
-                        </dd>
+                  {isPostPlantHold ? (
+                    <p className="text-xs leading-relaxed text-[#d0d6e0]" data-testid="post-plant-note">
+                      The median Operator peek here is post-plant, after the round timer, so there
+                      is no time on the clock to suggest ({countNoun(windowAnchor.duelCount, "duel")}).
+                    </p>
+                  ) : (
+                    <>
+                      <div className="relative h-6 w-full overflow-hidden rounded-sm bg-[#181b22]">
+                        {hasPeekRange && (
+                          <div
+                            style={{
+                              left: `${clampPct(windowAnchor.p25PeekSec!)}%`,
+                              width: `${Math.max(
+                                2,
+                                clampPct(windowAnchor.p75PeekSec!) - clampPct(windowAnchor.p25PeekSec!)
+                              )}%`,
+                            }}
+                            className="absolute inset-y-1.5 rounded-sm bg-[#f43f5e]/35"
+                          />
+                        )}
+                        <div
+                          style={{
+                            left: `${clampPct(effectiveDeploySec)}%`,
+                            width: `${Math.max(2, clampPct(smokeEndSec) - clampPct(effectiveDeploySec))}%`,
+                          }}
+                          className="absolute inset-y-0 border-x border-[#10b981] bg-[#10b981]/25"
+                        />
+                        <div
+                          style={{ left: `${clampPct(windowAnchor.medianPeekSec)}%` }}
+                          className="absolute inset-y-0 w-0.5 -translate-x-1/2 bg-[#f43f5e]"
+                        />
                       </div>
-                    )}
-                    <div className="flex items-center justify-between gap-2">
-                      <dt className="flex items-center gap-1.5">
-                        <span className="mx-[5px] h-2.5 w-0.5 bg-[#f43f5e]" />
-                        Median Op peek
-                      </dt>
-                      <dd className="font-mono text-[#d0d6e0]">
-                        {formatRoundClock(windowAnchor.medianPeekSec)}
-                      </dd>
-                    </div>
-                  </dl>
 
-                  <p className="text-xs text-[#d0d6e0]">
-                    {windowOverlap !== null
-                      ? `Timing only: an estimated ${Math.round(windowOverlap * 100)}% of peeks (${windowAnchor.duelCount} duels) come while the ${SMOKE_DURATION_SEC}s smoke is up.`
-                      : `Too few duels (${windowAnchor.duelCount}) to estimate how many peeks the smoke covers.`}
-                  </p>
+                      <div className="flex justify-between font-mono text-[11px] text-[#828b9c]">
+                        {[0, 25, 50, 75, 100].map((sec) => (
+                          <span key={sec}>{formatRoundClock(sec)}</span>
+                        ))}
+                      </div>
+
+                      <dl className="space-y-1 text-[11px] text-[#9aa3b2]">
+                        <div className="flex items-center justify-between gap-2">
+                          <dt className="flex items-center gap-1.5">
+                            <span className="h-2 w-3 border-x border-[#10b981] bg-[#10b981]/25" />
+                            {activeSmokePin ? "Smoke up" : "Smoke up (suggested)"}
+                          </dt>
+                          <dd className="font-mono text-[#d0d6e0]">
+                            {isAfterTimer(effectiveDeploySec)
+                              ? "post-plant"
+                              : `${formatRoundClock(effectiveDeploySec)} to ${formatRoundClock(smokeEndSec)}`}
+                          </dd>
+                        </div>
+                        {hasPeekRange && (
+                          <div className="flex items-center justify-between gap-2">
+                            <dt className="flex items-center gap-1.5">
+                              <span className="h-2 w-3 rounded-sm bg-[#f43f5e]/35" />
+                              Middle half of Op peeks
+                            </dt>
+                            <dd className="font-mono text-[#d0d6e0]">
+                              {describeClock(windowAnchor.p25PeekSec!)} to{" "}
+                              {describeClock(windowAnchor.p75PeekSec!)}
+                            </dd>
+                          </div>
+                        )}
+                        <div className="flex items-center justify-between gap-2">
+                          <dt className="flex items-center gap-1.5">
+                            <span className="mx-[5px] h-2.5 w-0.5 bg-[#f43f5e]" />
+                            Median Op peek
+                          </dt>
+                          <dd className="font-mono text-[#d0d6e0]">
+                            {describeClock(windowAnchor.medianPeekSec)}
+                          </dd>
+                        </div>
+                      </dl>
+
+                      <p className="text-xs text-[#d0d6e0]">
+                        {windowOverlap !== null
+                          ? `Timing only: an estimated ${Math.round(windowOverlap * 100)}% of peeks (${countNoun(windowAnchor.duelCount, "duel")}) come while the ${SMOKE_DURATION_SEC}s smoke is up.`
+                          : `Too few duels (${windowAnchor.duelCount}) to estimate how many peeks the smoke covers.`}
+                      </p>
+                    </>
+                  )}
 
                   {activeSmokePin && onUpdatePinDeployTime && (
                     <div className="space-y-1">
@@ -797,7 +817,7 @@ export function AnalyticsSidebar({
                       >
                         <span>Deploy at</span>
                         <span className="font-mono text-[#edf1f7]">
-                          {formatRoundClock(activeSmokePin.deployTimeSec)}
+                          {describeClock(activeSmokePin.deployTimeSec)}
                         </span>
                       </label>
                       <input
@@ -807,7 +827,11 @@ export function AnalyticsSidebar({
                         max={100}
                         step={1}
                         value={Math.max(2, Math.min(100, activeSmokePin.deployTimeSec))}
-                        aria-valuetext={`${formatRoundClock(activeSmokePin.deployTimeSec)} on the round clock`}
+                        aria-valuetext={
+                          isAfterTimer(activeSmokePin.deployTimeSec)
+                            ? "post-plant"
+                            : `${formatRoundClock(activeSmokePin.deployTimeSec)} on the round clock`
+                        }
                         onChange={(e) =>
                           onUpdatePinDeployTime(activeSmokePin.id, Number(e.target.value))
                         }
@@ -906,9 +930,9 @@ export function AnalyticsSidebar({
                   <p className="text-[11px] leading-relaxed text-[#828b9c]">
                     Planned on {holdoutBacktest.trainEvents.length} stage
                     {holdoutBacktest.trainEvents.length === 1 ? "" : "s"} (
-                    {holdoutBacktest.trainDuels} duels), tested on{" "}
+                    {countNoun(holdoutBacktest.trainDuels, "duel")}), tested on{" "}
                     {shortEventName(holdoutBacktest.holdoutEvent)} (
-                    {holdoutBacktest.holdoutDuels} duels).
+                    {countNoun(holdoutBacktest.holdoutDuels, "duel")}).
                     {holdoutTiming ? ` ${holdoutTiming}` : ""}
                     {holdoutBacktest.skippedLaterEvents &&
                     holdoutBacktest.skippedLaterEvents.length > 0
@@ -953,8 +977,9 @@ export function AnalyticsSidebar({
                     <li key={pin.id} className="flex items-center justify-between py-1 text-xs">
                       <span className="text-[#d0d6e0]">
                         <span className="font-semibold capitalize text-[#edf1f7]">{pin.kind}</span>
-                        {describePoint ? ` near ${describePoint(pin)}` : ""} at{" "}
-                        <span className="font-mono">{formatRoundClock(pin.deployTimeSec)}</span>
+                        {describePoint ? ` near ${describePoint(pin)}` : ""}
+                        {isAfterTimer(pin.deployTimeSec) ? ", " : " at "}
+                        <span className="font-mono">{describeClock(pin.deployTimeSec)}</span>
                       </span>
                       <button
                         type="button"
@@ -1194,9 +1219,9 @@ export function AnalyticsSidebar({
                           {anc.status === "player-changed"
                             ? `${anc.fromPlayer} → ${anc.toPlayer}`
                             : anc.status === "retained"
-                              ? `${anc.toPlayer} (${anc.fromDuelCount} → ${anc.toDuelCount} duels)`
+                              ? `${anc.toPlayer} (${anc.fromDuelCount} → ${countNoun(anc.toDuelCount ?? 0, "duel")})`
                               : anc.status === "new"
-                                ? `New: ${anc.toPlayer} (${anc.toDuelCount} duels)`
+                                ? `New: ${anc.toPlayer} (${countNoun(anc.toDuelCount ?? 0, "duel")})`
                                 : `No matching position now (was ${anc.fromPlayer})`}
                         </span>
                       </div>

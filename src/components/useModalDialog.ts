@@ -58,7 +58,10 @@ export function useModalDialog(onClose: () => void, fallbackFocusId: string) {
       document.removeEventListener("keydown", onKeyDown);
       page.classList.remove("dialog-open");
       const target =
-        opener instanceof HTMLElement && opener !== document.body && opener.isConnected
+        opener instanceof HTMLElement &&
+        opener !== document.body &&
+        opener.isConnected &&
+        !opener.closest("[inert]")
           ? opener
           : document.getElementById(fallbackFocusId);
       target?.focus({ preventScroll: true });

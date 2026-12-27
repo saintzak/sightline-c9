@@ -145,6 +145,10 @@ async (page) => {
   );
   const lateTitle = await planTitle();
   check(/^Match Prep: FlyQuest Red vs /.test(lateTitle || ""), `plan opened during a load is "${lateTitle}"`);
+  // The address follows the board one render later.
+  await page
+    .waitForFunction(() => new URLSearchParams(location.search).get("p") === "grid:flyquest-red:haven", null, { timeout: 8000 })
+    .catch(() => {});
   check(page.url().includes("p=grid%3Aflyquest-red") || page.url().includes("p=grid:flyquest-red"), "late plan has another team in its link");
   await page.unroute("**/api/series/**flyquest-red**");
 

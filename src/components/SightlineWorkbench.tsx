@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import {
   Broadcast,
   CaretDown,
@@ -28,6 +29,7 @@ import type {
 import {
   SOURCE_LABELS,
   groupCatalogBySource,
+  isSlicePublished,
   type LoadedSeries,
   type SeriesCatalogEntry,
 } from "@/domain/seriesSources";
@@ -35,6 +37,7 @@ import {
   resolveFeaturedProfiles,
   type FeaturedProfilePreset,
 } from "@/domain/featuredProfiles";
+import { countNoun } from "@/domain/countNoun";
 import { describeBoardMeta } from "@/domain/boardMeta";
 import { FOOTER_LINKS, RIOT_NOTICE, SITE_TAGLINE } from "@/domain/site";
 import { buildImportedBundle, firstFilterFor } from "@/domain/importedSeries";
@@ -92,11 +95,55 @@ function catalogLabel(e: SeriesCatalogEntry): string {
   return `${e.teamName} · ${e.mapName} · ${e.rounds} rds · vs ${e.opponentName}`;
 }
 
-function loadFailureMessage(what: string, status: number): string {
+function loadFailureMessage(status: number): string {
   return status === 429
     ? "Too many requests. Wait a minute, then try again."
-    : `Could not load ${what} (${status}).`;
+    : `Could not load this team (${status}).`;
 }
+
+/** The board is blocked while a team loads, so a request that never ends must fail. */
+const LOAD_TIMEOUT_MS = 30_000;
+const NETWORK_FAILURE = "Could not load this team. Check your connection.";
+
+/** A failure with a message for the coach. Anything else that is thrown while loading is the network. */
+class LoadFailure extends Error {}
+
+/**
+ * Loads one team. The returned function drops the request, and neither callback runs after it: a
+ * late answer or failure must not touch what the coach picked next.
+ */
+function requestSeries(
+  seriesId: string,
+  onLoaded: (bundle: LoadedSeries) => void,
+  onFailed: (message: string) => void
+): () => void {
+  const controller = new AbortController();
+  let isCurrent = true;
+  const timeout = window.setTimeout(() => controller.abort(), LOAD_TIMEOUT_MS);
+  fetch(`/api/series/${encodeURIComponent(seriesId)}`, { signal: controller.signal })
+    .then(async (res) => {
+      if (!res.ok) throw new LoadFailure(loadFailureMessage(res.status));
+      const bundle = (await res.json()) as LoadedSeries;
+      if (isCurrent) onLoaded(bundle);
+    })
+    .catch((err: unknown) => {
+      if (isCurrent) onFailed(err instanceof LoadFailure ? err.message : NETWORK_FAILURE);
+    })
+    .finally(() => window.clearTimeout(timeout));
+  return () => {
+    isCurrent = false;
+    window.clearTimeout(timeout);
+    controller.abort();
+  };
+}
+
+const ECONOMY_OPTIONS: { value: EconomyTier | "all"; label: string }[] = [
+  { value: "all", label: "All Economies" },
+  { value: "full_buy", label: "Full Buy (19k+)" },
+  { value: "force", label: "Force / Half Buy" },
+  { value: "eco", label: "Eco / Save" },
+  { value: "pistol", label: "Pistol Rounds" },
+];
 
 function formatPeriodOption(name: string): string {
   return name
@@ -227,24 +274,11 @@ export function SightlineWorkbench({
   useEffect(() => {
     if (!showBriefing || !missingPlanTeamId) return;
     if (opponentError?.seriesId === missingPlanTeamId) return;
-    const fail = (message: string) => setOpponentError({ seriesId: missingPlanTeamId, message });
-    const controller = new AbortController();
-    fetch(`/api/series/${encodeURIComponent(missingPlanTeamId)}`, {
-      signal: controller.signal,
-    })
-      .then(async (res) => {
-        if (controller.signal.aborted) return;
-        if (!res.ok) {
-          fail(loadFailureMessage("this team", res.status));
-          return;
-        }
-        const bundle = (await res.json()) as LoadedSeries;
-        setBundles((prev) => ({ ...prev, [bundle.entry.seriesId]: bundle }));
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) fail("Could not load this team. Check your connection.");
-      });
-    return () => controller.abort();
+    return requestSeries(
+      missingPlanTeamId,
+      (bundle) => setBundles((prev) => ({ ...prev, [bundle.entry.seriesId]: bundle })),
+      (message) => setOpponentError({ seriesId: missingPlanTeamId, message })
+    );
   }, [showBriefing, missingPlanTeamId, opponentError]);
 
   const blueprint = useMemo(
@@ -277,31 +311,24 @@ export function SightlineWorkbench({
       setShownSeriesId(activeSeriesId);
       return;
     }
-    const controller = new AbortController();
     setLoadError(null);
-    fetch(`/api/series/${encodeURIComponent(activeSeriesId)}`, {
-      signal: controller.signal,
-    })
-      .then(async (res) => {
-        if (!res.ok) throw new Error(loadFailureMessage("profile", res.status));
-        return (await res.json()) as LoadedSeries;
-      })
-      .then((bundle) => {
+    return requestSeries(
+      activeSeriesId,
+      (bundle) => {
         boardBeforeSwitch.current = null;
         setBundles((prev) => ({ ...prev, [bundle.entry.seriesId]: bundle }));
-      })
-      .catch((err: unknown) => {
-        if (controller.signal.aborted) return;
+      },
+      (message) => {
         if (boardBeforeSwitch.current) {
           setCounterPins(boardBeforeSwitch.current.pins);
           setFilter(boardBeforeSwitch.current.filter);
           setMatchup(boardBeforeSwitch.current.matchup);
           boardBeforeSwitch.current = null;
         }
-        setLoadError(err instanceof Error ? err.message : "Could not load profile.");
+        setLoadError(message);
         setActiveSeriesId(shownSeriesId);
-      });
-    return () => controller.abort();
+      }
+    );
   }, [activeSeriesId, bundles, shownSeriesId]);
 
   const counterSim = useMemo(() => {
@@ -364,11 +391,13 @@ export function SightlineWorkbench({
       ? matchup
       : null;
   const isPlanOpen = showBriefing && briefingMode === "matchprep";
+  // Pins and filters already belong to the team that was picked, so the link names it while it loads.
+  const linkedSeriesId = bundles[activeSeriesId] ? shownSeriesId : activeSeriesId;
 
   const shareQuery = useMemo(
     () =>
       buildShareUrlSearch({
-        seriesId: shownSeriesId,
+        seriesId: linkedSeriesId,
         side: filter.side,
         economy: isSnapshot && periodActive ? "all" : filter.economy,
         event: filter.event,
@@ -378,7 +407,7 @@ export function SightlineWorkbench({
         ourSeriesId: linkedMatchup?.ours,
         view: isPlanOpen ? "prep" : undefined,
       }),
-    [shownSeriesId, filter.side, filter.economy, filter.event, isSnapshot, periodActive, activeTab, counterPins, linkedMatchup?.theirs, linkedMatchup?.ours, isPlanOpen]
+    [linkedSeriesId, filter.side, filter.economy, filter.event, isSnapshot, periodActive, activeTab, counterPins, linkedMatchup?.theirs, linkedMatchup?.ours, isPlanOpen]
   );
 
   // Sync full workbench state to the URL cleanly outside state updaters.
@@ -390,11 +419,11 @@ export function SightlineWorkbench({
   // The server names the board a link opens; keep the tab title right after the coach changes it.
   useEffect(() => {
     document.title = describeBoardMeta(catalog, {
-      shownId: shownSeriesId,
+      shownId: linkedSeriesId,
       matchup: linkedMatchup,
       side: filter.side,
     }).title;
-  }, [catalog, shownSeriesId, linkedMatchup, filter.side]);
+  }, [catalog, linkedSeriesId, linkedMatchup, filter.side]);
 
   const matchPrepPlan = useMemo(() => {
     const ourBundle = bundles[ourSeriesId];
@@ -436,7 +465,7 @@ export function SightlineWorkbench({
 
       if (e.code === "Space") {
         // Space presses the focused control. Aggregate profiles have no round clock to play.
-        if (isSnapshot || target?.closest("button, a")) return;
+        if (isSnapshot || isLoadingSeries || target?.closest("button, a")) return;
         e.preventDefault();
         setIsPlaying((p) => !p);
       } else if (e.key === "1") {
@@ -454,7 +483,7 @@ export function SightlineWorkbench({
 
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [isSnapshot]);
+  }, [isSnapshot, isLoadingSeries]);
 
   const startSeriesSwitch = (seriesId: string) => {
     if (seriesId === shownSeriesId || bundles[seriesId]) {
@@ -593,6 +622,7 @@ export function SightlineWorkbench({
     (call: MatchPrepCall) => {
       if (!call.targetSeriesId) return;
       const side = call.targetSide ?? "defense";
+      setIsPlaying(false);
       setLoadError(null);
       setActiveSeriesId(call.targetSeriesId);
       if (bundles[call.targetSeriesId]) {
@@ -669,13 +699,15 @@ export function SightlineWorkbench({
 
   const handleViewSetupOnMap = () => {
     if (!selectedSetupId) return;
-    setSetupMapView({ id: selectedSetupId, slice: setupSlice, filter, tab: activeTab });
+    // "Back to setups" appears above the map. It must be there before the scroll starts: a page that
+    // shifts under a smooth scroll makes WebKit give up on it.
+    flushSync(() => setSetupMapView({ id: selectedSetupId, slice: setupSlice, filter, tab: activeTab }));
     const map = document.querySelector<HTMLElement>('[data-testid="tactical-canvas-wrap"]');
     if (map) scrollToCenter(map);
   };
 
   const handleBackToSetups = () => {
-    setSetupMapView(null);
+    flushSync(() => setSetupMapView(null));
     const selectedCard = document.querySelector<HTMLButtonElement>(
       '[data-testid="setup-card"][aria-pressed="true"]'
     );
@@ -690,6 +722,7 @@ export function SightlineWorkbench({
   };
 
   const handleImportSeries = (imported: SeriesTelemetry, importedBlueprint: TacticalMapBlueprint) => {
+    setIsPlaying(false);
     uploadCount.current += 1;
     const bundle = buildImportedBundle(imported, importedBlueprint, uploadCount.current);
     const { entry } = bundle;
@@ -883,7 +916,10 @@ export function SightlineWorkbench({
       {/* Workbench grid: 1 column, then map + analysis with filters below (1024-1279px), then 3 columns (xl+) */}
       <main
         data-loaded-series={shownSeriesId}
-        className="no-print mx-auto grid w-full max-w-[1600px] flex-1 grid-cols-1 gap-3.5 p-3.5 lg:grid-cols-[minmax(0,1fr)_350px] lg:grid-rows-[auto_1fr] xl:grid-cols-[250px_minmax(0,1fr)_360px] xl:grid-rows-none"
+        // The old team stays on screen until the next one arrives. Nothing done to it may carry over.
+        inert={isLoadingSeries}
+        aria-busy={isLoadingSeries}
+        className="no-print mx-auto grid w-full max-w-[1600px] flex-1 grid-cols-1 gap-3.5 p-3.5 transition-opacity aria-busy:opacity-60 lg:grid-cols-[minmax(0,1fr)_350px] lg:grid-rows-[auto_1fr] xl:grid-cols-[250px_minmax(0,1fr)_360px] xl:grid-rows-none"
       >
         {/* Left Control Rail: Tactical Filters + Counter Tool + Flat Layers */}
         <section className="order-2 space-y-3 rounded-md border border-[#20242e] bg-[#111318] p-3 lg:col-start-1 lg:row-start-2 lg:grid lg:grid-cols-2 lg:content-start lg:items-start lg:gap-x-5 lg:gap-y-4 lg:space-y-0 xl:row-start-1 xl:block xl:space-y-3">
@@ -990,11 +1026,14 @@ export function SightlineWorkbench({
                 }
                 className="w-full appearance-none rounded border border-[#20242e] bg-[#0c0e13] py-1.5 pl-2.5 pr-7 text-xs text-[#edf1f7] focus:border-[#00aeef] focus:outline-none disabled:cursor-not-allowed disabled:opacity-40"
               >
-                <option value="all">All Economies</option>
-                <option value="full_buy">Full Buy (19k+)</option>
-                <option value="force">Force / Half Buy</option>
-                <option value="eco">Eco / Save</option>
-                <option value="pistol">Pistol Rounds</option>
+                {ECONOMY_OPTIONS.map(({ value, label }) => {
+                  const isPublished = isSlicePublished(shownBundle, filter.side, value);
+                  return (
+                    <option key={value} value={value} disabled={!isPublished}>
+                      {isPublished ? label : `${label} · not published`}
+                    </option>
+                  );
+                })}
               </select>
               <CaretDown
                 size={12}
@@ -1027,11 +1066,14 @@ export function SightlineWorkbench({
                   className="w-full min-w-0 appearance-none rounded border border-[#20242e] bg-[#0c0e13] py-1.5 pl-2.5 pr-7 text-xs text-[#edf1f7] focus:border-[#00aeef] focus:outline-none"
                 >
                   <option value="all">All periods ({analysis.availableEvents.reduce((n, e) => n + e.rounds, 0)} rds)</option>
-                  {analysis.availableEvents.map((e) => (
-                    <option key={e.name} value={e.name} title={e.name}>
-                      {formatPeriodOption(e.name)} ({e.rounds} rds)
-                    </option>
-                  ))}
+                  {analysis.availableEvents.map((e) => {
+                    const isPublished = isSlicePublished(shownBundle, filter.side, "all", e.name);
+                    return (
+                      <option key={e.name} value={e.name} title={e.name} disabled={!isPublished}>
+                        {formatPeriodOption(e.name)} ({isPublished ? `${e.rounds} rds` : "not published"})
+                      </option>
+                    );
+                  })}
                 </select>
                 <CaretDown
                   size={12}
@@ -1287,7 +1329,7 @@ export function SightlineWorkbench({
                   {analysis.heatmap.sampleCount}
                 </div>
                 <div className="text-[11px] text-[#828b9c]">
-                  {analysis.signatureSetups.length} repeated setups
+                  {countNoun(analysis.signatureSetups.length, "repeated setup")}
                 </div>
               </div>
 
@@ -1304,7 +1346,7 @@ export function SightlineWorkbench({
                       -
                     </div>
                     <div className="font-mono text-[11px] text-[#fbbf24]">
-                      {analysis.operatorProfile.totalDuels} duels (low n){" "}
+                      {countNoun(analysis.operatorProfile.totalDuels, "duel")} (low n){" "}
                       <span className="text-[#828b9c]">
                         · Op in {analysis.operatorProfile.opBuyRounds}/{analysis.operatorProfile.totalRounds} rds
                       </span>
@@ -1541,6 +1583,7 @@ export function SightlineWorkbench({
       {showBriefing && briefingReport && (
         <CoachBriefingModal
           report={briefingReport}
+          isLoadingReport={isLoadingSeries}
           matchupCandidates={matchupCandidates}
           selectedOpponentId={effectiveOpponentId}
           matchPrepPlan={matchPrepPlan}

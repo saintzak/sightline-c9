@@ -7,7 +7,7 @@ import type {
 } from "@/domain/types";
 import {
   decodeHeatmapValues,
-  snapshotKey,
+  findSnapshot,
   type AggregateProfile,
   type LoadedSeries,
 } from "@/domain/seriesSources";
@@ -41,12 +41,7 @@ export function analyzeSnapshot(
     opponentName: entry.opponentName,
     mapId: entry.mapId,
   };
-  const period = filter.event && filter.event !== "all" ? filter.event : undefined;
-  const snap = period
-    ? filter.economy === "all"
-      ? profile.snapshots[snapshotKey(filter.side, "all", period)] ?? null
-      : null
-    : profile.snapshots[snapshotKey(filter.side, filter.economy)] ?? null;
+  const snap = findSnapshot(profile, filter.side, filter.economy, filter.event || "all");
   const availableEvents = profile.events ?? [];
 
   if (!snap) {

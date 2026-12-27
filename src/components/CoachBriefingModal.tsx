@@ -24,6 +24,8 @@ export type BriefingMode = "single" | "matchprep";
 
 interface CoachBriefingModalProps {
   report: CoachBriefingReport;
+  /** True while the picked team loads: until then `report` is about the team before it. */
+  isLoadingReport: boolean;
   matchupCandidates: SeriesCatalogEntry[];
   selectedOpponentId: string | null;
   matchPrepPlan: MatchPrepGamePlan | null;
@@ -80,6 +82,7 @@ function CallList({
 
 export function CoachBriefingModal({
   report,
+  isLoadingReport,
   matchupCandidates,
   selectedOpponentId,
   matchPrepPlan,
@@ -98,7 +101,7 @@ export function CoachBriefingModal({
   const dialogRef = useModalDialog(onClose, BRIEFING_BUTTON_ID);
   const [copied, setCopied] = useState<"none" | "md" | "discord" | "blocked">("none");
   // Without a plan, copy and download would hand over the single-team report under a Match prep heading.
-  const isPlanMissing = mode === "matchprep" && !matchPrepPlan;
+  const isReportMissing = mode === "matchprep" ? !matchPrepPlan : isLoadingReport;
 
   const activeMarkdown =
     mode === "matchprep" && matchPrepPlan ? matchPrepPlan.markdown : report.markdown;
@@ -203,7 +206,11 @@ export function CoachBriefingModal({
           tabIndex={0}
           className="flex-1 space-y-5 overflow-y-auto p-5 focus-visible:-outline-offset-2"
         >
-          {mode === "single" ? (
+          {mode === "single" && isLoadingReport ? (
+            <p role="status" className="text-xs text-[#9aa3b2]">
+              Loading team report...
+            </p>
+          ) : mode === "single" ? (
             <>
               <div className="rounded-md border border-[#20242e] bg-[#0c0e13] p-4">
                 <h3 className="text-sm font-bold text-[#edf1f7]">{report.headline}</h3>
@@ -363,7 +370,8 @@ export function CoachBriefingModal({
           <button
             type="button"
             onClick={onSaveMapPng}
-            className="flex items-center gap-1.5 rounded border border-[#2d3342] bg-[#181b22] px-3 py-1.5 text-xs font-medium text-[#edf1f7] transition hover:border-[#00aeef]"
+            disabled={isLoadingReport}
+            className="flex items-center gap-1.5 rounded border border-[#2d3342] bg-[#181b22] px-3 py-1.5 text-xs font-medium text-[#edf1f7] transition enabled:hover:border-[#00aeef] disabled:cursor-not-allowed disabled:opacity-40"
           >
             <ImageIcon size={14} />
             <span>Save Map PNG</span>
@@ -383,7 +391,7 @@ export function CoachBriefingModal({
             <button
               type="button"
               onClick={() => handleCopy("md")}
-              disabled={isPlanMissing}
+              disabled={isReportMissing}
               className="flex items-center gap-1.5 rounded border border-[#2d3342] bg-[#181b22] px-3 py-1.5 text-xs font-medium text-[#edf1f7] transition enabled:hover:border-[#00aeef] disabled:cursor-not-allowed disabled:opacity-40"
             >
               {copied === "md" ? <Check size={14} className="text-[#10b981]" /> : <Copy size={14} />}
@@ -394,7 +402,7 @@ export function CoachBriefingModal({
           <button
             type="button"
             onClick={handleDownload}
-            disabled={isPlanMissing}
+            disabled={isReportMissing}
             className="flex items-center gap-1.5 rounded border border-[#2d3342] bg-[#181b22] px-3 py-1.5 text-xs font-medium text-[#edf1f7] transition enabled:hover:border-[#00aeef] disabled:cursor-not-allowed disabled:opacity-40"
           >
             <DownloadSimple size={14} />
@@ -404,7 +412,7 @@ export function CoachBriefingModal({
           <button
             type="button"
             onClick={() => window.print()}
-            disabled={isPlanMissing}
+            disabled={isReportMissing}
             className="flex items-center gap-1.5 rounded bg-[#00aeef] px-3.5 py-1.5 text-xs font-semibold text-[#041019] transition enabled:hover:bg-[#38bdf8] disabled:cursor-not-allowed disabled:opacity-40"
           >
             <Printer size={14} weight="bold" />

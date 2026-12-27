@@ -1,3 +1,4 @@
+import { countNoun } from "@/domain/countNoun";
 import type { LoadedSeries } from "@/domain/seriesSources";
 import { findOptimalSmokePin, findOptimalSmokePlan } from "@/domain/engines/counterOptimizer";
 import {
@@ -375,10 +376,10 @@ export function runStageHoldoutBacktest(
 
   const reasons: string[] = [];
   if (trainDuels < minDuels) {
-    reasons.push(`Training data has ${trainDuels} duels; at least ${minDuels} are required.`);
+    reasons.push(`Training data has ${countNoun(trainDuels, "duel")}; at least ${minDuels} are required.`);
   }
   if (holdoutDuels < minDuels) {
-    reasons.push(`Holdout stage has ${holdoutDuels} duels; at least ${minDuels} are required.`);
+    reasons.push(`Holdout stage has ${countNoun(holdoutDuels, "duel")}; at least ${minDuels} are required.`);
   }
   if (trainAnchors.length === 0) reasons.push("Training data has no Operator anchors.");
   if (holdoutAnchors.length === 0) reasons.push("Holdout stage has no Operator anchors.");

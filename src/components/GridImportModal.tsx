@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Database, UploadSimple, WarningCircle, X } from "@phosphor-icons/react";
 import { useModalDialog } from "@/components/useModalDialog";
 import { SAMPLE_GRID_JSONL } from "@/data/gridAdapter";
@@ -24,7 +24,13 @@ export function GridImportModal({
   const [errors, setErrors] = useState<string[]>([]);
   const [errorsTruncated, setErrorsTruncated] = useState(false);
 
+  // Closing the dialog cancels the upload: a late answer must not replace the board.
+  const pendingImport = useRef<AbortController | null>(null);
+  useEffect(() => () => pendingImport.current?.abort(), []);
+
   const handleImport = async () => {
+    const controller = new AbortController();
+    pendingImport.current = controller;
     setIsSubmitting(true);
     setErrors([]);
     setErrorsTruncated(false);
@@ -33,6 +39,7 @@ export function GridImportModal({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ format: "jsonl", payload: rawJsonl }),
+        signal: controller.signal,
       });
 
       const data = (await response.json()) as {
@@ -42,6 +49,7 @@ export function GridImportModal({
         truncated?: boolean;
         error?: string;
       };
+      if (controller.signal.aborted) return;
 
       if (!response.ok || !data.series || !data.blueprint) {
         setErrors(
@@ -56,6 +64,7 @@ export function GridImportModal({
       onImportSuccess(data.series, data.blueprint);
       onClose();
     } catch {
+      if (controller.signal.aborted) return;
       setErrors(["Network error while contacting /api/grid/import."]);
     } finally {
       setIsSubmitting(false);

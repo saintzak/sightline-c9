@@ -61,6 +61,36 @@ async (page) => {
   await page.screenshot({ path: "e2e-output/upload-error-1440.png" });
   await page.keyboard.press("Escape");
 
+  // A round that is playing stops: the upload opens with all of its rounds.
+  await page.keyboard.press("Escape");
+  await page.locator("#series-select").selectOption("sim-haven-demo");
+  await settle("sim-haven-demo");
+  await page.getByRole("button", { name: "Play round timeline" }).click();
+  await page.getByRole("button", { name: "Pause round timeline" }).waitFor();
+  await upload();
+  await dialog.waitFor({ state: "detached" });
+  await settle("upload:4");
+  check(
+    (await page.getByRole("button", { name: "Pause round timeline" }).count()) === 0,
+    "an upload opens with the clock of the last team running"
+  );
+  await page.getByTestId("quick-scout-chip").filter({ hasText: "Cloud9 · Haven" }).click();
+  await settle("grid:cloud9:haven");
+
+  // Closing the dialog during the check cancels the upload.
+  const uploadsBefore = await options("upload:");
+  await page.route("**/api/grid/import", async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 800));
+    await route.continue().catch(() => {});
+  });
+  await upload();
+  await page.keyboard.press("Escape");
+  await dialog.waitFor({ state: "detached" });
+  await page.waitForTimeout(1600);
+  check((await shown()) === "grid:cloud9:haven", `a cancelled upload opened as ${await shown()}`);
+  check((await options("upload:")) === uploadsBefore, "a cancelled upload is in the list");
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+
   if (failures.length > 0) throw new Error(`import flow FAILED:\n- ${failures.join("\n- ")}`);
-  return "import flow PASS (own ids, side with rounds, Operator flag)";
+  return "import flow PASS (own ids, side with rounds, Operator flag, cancel)";
 }
