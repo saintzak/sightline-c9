@@ -9,12 +9,18 @@ import {
   snapshotKey,
 } from "@/data/grid/aggregateExport";
 import { mergeSmallCreditBuckets } from "@/domain/engines/operatorProfiler";
-import { generateCoachBriefing, simulateCounterStrats } from "@/domain/engines/counterStrat";
+import { describeScope, generateCoachBriefing, simulateCounterStrats } from "@/domain/engines/counterStrat";
 import { analyzeSnapshot } from "@/domain/engines/snapshotAnalysis";
 import { runScoutAnalysis, DEFAULT_SCOUT_FILTER } from "@/domain/engines/scoutPipeline";
 import { CURATED_SERIES_LIST } from "@/data/datasets/tournamentTelemetry";
 import { getMapBlueprint } from "@/domain/maps/blueprints";
-import { HEATMAP_STEPS, coarsenDensity } from "@/domain/seriesSources";
+import {
+  HEATMAP_STEPS,
+  SNAPSHOT_ECONOMIES,
+  SNAPSHOT_SIDES,
+  coarsenDensity,
+  isSlicePublished,
+} from "@/domain/seriesSources";
 import type { SeriesCatalogEntry } from "@/data/seriesRepository";
 import type { SeriesTelemetry } from "@/domain/types";
 
@@ -241,14 +247,30 @@ describe("analyzeSnapshot", () => {
   });
 
   it("never reports a withheld slice as zero rounds or zero duels", () => {
-    const res = analyzeSnapshot(profile, blueprint, { ...DEFAULT_SCOUT_FILTER, side: "defense", economy: "pistol" }, []);
+    const filter = { ...DEFAULT_SCOUT_FILTER, side: "defense" as const, economy: "pistol" as const };
+    const res = analyzeSnapshot(profile, blueprint, filter, []);
     const report = generateCoachBriefing(res, simulateCounterStrats([], blueprint.wallSegments, []), {
       source: "aggregate",
       mapName: blueprint.name,
-      scope: "Defense side",
+      scope: describeScope(filter, res),
     });
     expect(report.keyTakeaways).toEqual([expect.stringContaining("not published")]);
     expect(report.summary).toContain("not published");
-    expect(JSON.stringify([report.keyTakeaways, report.summary, report.warnings])).not.toMatch(/\b0 (rounds|duels)|No Operator duels/);
+    const text = JSON.stringify([report.keyTakeaways, report.summary, report.warnings, report.sections, report.markdown]);
+    expect(text).not.toMatch(/\b0 (of \d+ )?(rounds|duels)|No Operator duels|No utility setup|Not enough/);
+    for (const section of report.sections) expect(section.bullets.join(" ")).toContain("not published");
+  });
+
+  it("knows which slices have published numbers", () => {
+    const loaded = { kind: "snapshot" as const, entry: profile.entry, blueprint, profile };
+    for (const side of SNAPSHOT_SIDES) {
+      for (const economy of SNAPSHOT_ECONOMIES) {
+        const res = analyzeSnapshot(profile, blueprint, { ...DEFAULT_SCOUT_FILTER, side, economy }, []);
+        expect(isSlicePublished(loaded, side, economy)).toBe(!res.suppressed);
+      }
+    }
+    expect(isSlicePublished(loaded, "defense", "pistol")).toBe(false);
+    expect(isSlicePublished(loaded, "defense", "all")).toBe(true);
+    expect(isSlicePublished(loaded, "defense", "all", "No such stage")).toBe(false);
   });
 });

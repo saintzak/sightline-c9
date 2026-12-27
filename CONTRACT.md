@@ -48,7 +48,7 @@ No field may hold a round number, an event id, an exact event timestamp or an in
 
 ### Disclosure control
 **Slices and density grids** (`src/data/grid/complementarySuppression.ts`). A withheld slice must not follow from published ones: all minus defense is attack. Every slice is a sum of side x economy or side x stage cells, and a group is exposed when its cells lie in the linear span of the published slices. Cells that the published numbers prove to be empty are ignored, so a slice plus such a cell counts as that slice.
-- A withheld slice, including the stages too small to list, must not be exposed at all.
+- A withheld slice, including the stages too small to list, must not be exposed by the published slices at all. What the map count still tells is under Known limits.
 - Any other mix of cells must not be exposed below `MIN_MIXED_GROUP_ROUNDS` rounds. Mixes of 5 to 9 rounds that no file or screen names can still be derived.
 - Density grids follow the same rule at `MIN_HEATMAP_SAMPLES` casts.
 
@@ -105,5 +105,6 @@ The license ends with the hackathon, judging included (LICENSE.md sections 2 and
 
 ## Known limits
 - Snapshot profiles cannot filter by round phase, clock, agent or utility type, and draw no per-cast utility vectors or timeline ticks.
-- Aggregates committed before 2026-12-26 remain in the public git history. They contain slices that are withheld now and density grids in the older, finer format, so the protection above holds for the current files, not for that history.
+- Aggregates exported before 2026-12-26 contained slices that are withheld now and density grids in a finer format. They were removed from the branch and tag history on that date. The protection above was tested on the current files only.
+- The number of rounds in a withheld pistol or eco slice can still be worked out. A profile states how many maps it covers, and every map has one pistol round per side; when force and full buy are published, the rest of the side is eco. This gives the round count of each. Wins, casts and Operator rounds follow for the two together only, as the rule on mixes allows; a total of zero is zero for both.
 - The switch at the end of the license covers the hosted demo, not the aggregate files in the public repository.

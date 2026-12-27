@@ -2,13 +2,17 @@ import path from "node:path";
 import { tmpdir } from "node:os";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { listSeriesCatalog, loadSeriesBundle } from "@/data/seriesRepository";
+import { countNoun } from "@/domain/countNoun";
 import type { LoadedSeries } from "@/domain/seriesSources";
 import type { CounterPin, EconomyBuyBucket, ScoutFilter } from "@/domain/types";
 import { findAutoCounterPin } from "@/domain/engines/autoCounter";
 import { describeHoldoutTiming } from "@/domain/engines/counterBacktest";
 import {
+  clockPhrase,
+  describeClock,
   describeScope,
   estimateSmokeWindowFraction,
+  formatRoundClock,
   generateCoachBriefing,
   holdStance,
   selectTakeawayAnchor,
@@ -345,3 +349,52 @@ describe("match prep call wording", () => {
   });
 });
 
+describe("peeks after the round timer", () => {
+  it("calls them post-plant, and keeps the clock for everything before", () => {
+    expect(describeClock(29)).toBe("1:11");
+    expect(describeClock(99)).toBe("0:01");
+    expect(describeClock(100)).toBe("post-plant");
+    expect(describeClock(114)).toBe("post-plant");
+    expect(clockPhrase("before", 29)).toBe("before 1:11");
+    expect(clockPhrase("around", 114)).toBe("in post-plant");
+    // The end of the time axis is still a clock.
+    expect(formatRoundClock(100)).toBe("0:00");
+  });
+
+  it("never tells a coach to act at 0:00", () => {
+    // Cloud9 on Lotus attack: the main position is peeked at T+114s.
+    const lotus = profile("grid:cloud9:lotus");
+    const { analysis } = briefing(lotus, { side: "attack" });
+    const main = selectTakeawayAnchor(analysis.operatorProfile.anchors)!;
+    expect(main.medianPeekSec).toBeGreaterThan(100);
+    const pins = [findAutoCounterPin(main, lotus.blueprint, 0.068)];
+    const { report, sim } = briefing(lotus, { side: "attack" }, pins);
+    expect(sim.tacticalVerdict).toContain("post-plant");
+    expect(report.markdown).toContain("post-plant (T+111s");
+    for (const bundle of profiles) {
+      for (const side of ["attack", "defense", "all"] as const) {
+        expect(briefing(bundle, { side }).report.markdown).not.toContain("0:00");
+      }
+    }
+  });
+});
+
+describe("counts of one", () => {
+  it("uses the singular noun", () => {
+    expect(countNoun(1, "duel")).toBe("1 duel");
+    expect(countNoun(0, "duel")).toBe("0 duels");
+    expect(countNoun(7, "Op duel")).toBe("7 Op duels");
+  });
+
+  it("writes no plural after 1 in any report", () => {
+    for (const bundle of profiles) {
+      for (const side of ["attack", "defense"] as const) {
+        for (const economy of ["all", "force", "full_buy"] as const) {
+          expect(briefing(bundle, { side, economy }).report.markdown).not.toMatch(
+            /(?<![\d.,/T+-])1 (duels|rounds|casts|stages|Op duels|Operator duels)\b/
+          );
+        }
+      }
+    }
+  });
+});

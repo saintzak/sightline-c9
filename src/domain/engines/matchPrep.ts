@@ -1,11 +1,14 @@
 import type { OperatorAnchorProfile, ScoutAnalysisResult, Side, StageShiftResult, Vec2 } from "@/domain/types";
+import { countNoun } from "@/domain/countNoun";
 import { SOURCE_LABELS, type LoadedSeries, type SeriesCatalogEntry } from "@/domain/seriesSources";
 import { DEFAULT_SCOUT_FILTER } from "@/domain/engines/scoutPipeline";
 import { analyzeLoadedSeries } from "@/domain/engines/snapshotAnalysis";
 import { computeStageShift, SETUP_CLUSTER_MAX_DIST } from "@/domain/engines/periodDrift";
 import {
   REPORT_THRESHOLDS,
-  formatRoundClock,
+  clockPhrase,
+  describeClock,
+  isAfterTimer,
   holdStance,
   opponentAnchorAdvice,
   selectTakeawayAnchor,
@@ -154,10 +157,10 @@ function buildAttackCalls(
   if (topAnchor && oppDef.operatorProfile.totalDuels >= 2) {
     const wins = anchorWinCount(topAnchor);
     const targetSec = deploySecForAnchor(topAnchor);
-    const timingTitle = targetSec !== null ? ` before ${formatRoundClock(targetSec)}` : "";
+    const timingTitle = targetSec !== null ? ` ${clockPhrase("before", targetSec)}` : "";
     // A hold they lose is one to take on, so it gets no smoke and no deadline.
     const isWeakHold = holdStance(topAnchor.firstKillWinPct) === "challenge";
-    const record = `${oppTeam} holds ${topAnchor.zone} with ${topAnchor.primaryPlayer} (${topAnchor.agents.join("/")}) winning ${wins} of ${topAnchor.duelCount} Op duels (${topAnchor.firstKillWinPct}%).`;
+    const record = `${oppTeam} holds ${topAnchor.zone} with ${topAnchor.primaryPlayer} (${topAnchor.agents.join("/")}) winning ${wins} of ${countNoun(topAnchor.duelCount, "Op duel")} (${topAnchor.firstKillWinPct}%).`;
     calls.push({
       tag: isWeakHold ? "OP DUEL" : "OP DENIAL",
       title: isWeakHold ? `Challenge the Operator at ${topAnchor.zone}` : `Smoke ${topAnchor.zone}${timingTitle}`,
@@ -165,7 +168,7 @@ function buildAttackCalls(
         ? `${record} ${opponentAnchorAdvice(topAnchor.primaryPlayer, topAnchor.zone, wins, topAnchor.duelCount, topAnchor.firstKillWinPct, targetSec)}`
         : record,
       evidence: `${topAnchor.duelCount}/${oppDef.operatorProfile.totalDuels} Op duels`,
-      ...(targetSec !== null && !isWeakHold ? { timing: `T+${targetSec}s (${formatRoundClock(targetSec)})` } : {}),
+      ...(targetSec !== null && !isWeakHold ? { timing: `T+${targetSec}s (${describeClock(targetSec)})` } : {}),
       targetSeriesId: oppSeriesId,
       targetAnchorId: topAnchor.id,
       targetZone: topAnchor.zone,
@@ -203,9 +206,9 @@ function buildAttackCalls(
     calls.push({
       tag: "ANTI-STRAT",
       title: `Counter ${setup.label}`,
-      detail: `${oppTeam} on defense: ${setupUsePhrase(setup.abilities)} ${setup.frequencyPct}% of rounds (${setup.winRatePct}% opp WR) around ${formatRoundClock(setup.medianTimestampSec)}.`,
+      detail: `${oppTeam} on defense: ${setupUsePhrase(setup.abilities)} ${setup.frequencyPct}% of rounds (${setup.winRatePct}% opp WR) ${clockPhrase("around", setup.medianTimestampSec)}.`,
       evidence: `${setup.roundCount}/${oppDef.matchedRounds} def rds`,
-      timing: `T+${setup.medianTimestampSec}s (${formatRoundClock(setup.medianTimestampSec)})`,
+      timing: `T+${setup.medianTimestampSec}s (${describeClock(setup.medianTimestampSec)})`,
       targetSeriesId: oppSeriesId,
       targetSetupId: setup.id,
       targetZone: setup.zone,
@@ -223,7 +226,7 @@ function buildAttackCalls(
     calls.push({
       tag: "MAP CONTROL",
       title: `Draw out utility at ${secondaryHotspot.nearestCallout}`,
-      detail: `${oppTeam} cast ${secondaryHotspot.eventCount} of ${oppDef.heatmap.sampleCount} abilities near ${secondaryHotspot.nearestCallout} across ${oppDef.matchedRounds} defense rounds. Show presence there early, then commit elsewhere.`,
+      detail: `${oppTeam} cast ${secondaryHotspot.eventCount} of ${oppDef.heatmap.sampleCount} abilities near ${secondaryHotspot.nearestCallout} across ${countNoun(oppDef.matchedRounds, "defense round")}. Show presence there early, then commit elsewhere.`,
       evidence: `${secondaryHotspot.eventCount}/${oppDef.heatmap.sampleCount} casts`,
       targetSeriesId: oppSeriesId,
       targetZone: secondaryHotspot.nearestCallout,
@@ -253,7 +256,7 @@ function buildDefenseCalls(
     const smokeExpectation = isWeakHold
       ? selfScoutAnchorAdvice(ourAnchor.primaryPlayer, wins, ourAnchor.duelCount, ourAnchor.firstKillWinPct)
       : targetSec !== null
-        ? `Expect early smoke denial around ${formatRoundClock(targetSec)}; pair an off-angle or trade flash.`
+        ? `Expect ${isAfterTimer(targetSec) ? "" : "early "}smoke denial ${clockPhrase("around", targetSec)}; pair an off-angle or trade flash.`
         : "Pair an off-angle or trade flash for early contact.";
     calls.push({
       tag: "SELF-SCOUT",
@@ -262,7 +265,7 @@ function buildDefenseCalls(
         : `Protect ${ourAnchor.primaryPlayer} at ${ourAnchor.zone}`,
       detail: `${ourTeam}'s most scoutable Operator hold is ${ourAnchor.zone} (${wins}/${ourAnchor.duelCount} Op duels won). ${smokeExpectation}`,
       evidence: `${ourAnchor.duelCount}/${ourDef.operatorProfile.totalDuels} Op duels`,
-      ...(targetSec !== null ? { timing: `T+${targetSec}s (${formatRoundClock(targetSec)})` } : {}),
+      ...(targetSec !== null ? { timing: `T+${targetSec}s (${describeClock(targetSec)})` } : {}),
       targetSeriesId: ourSeriesId,
       targetAnchorId: ourAnchor.id,
       targetZone: ourAnchor.zone,
@@ -280,9 +283,9 @@ function buildDefenseCalls(
     calls.push({
       tag: phase.tag,
       title: `Answer ${oppTeam}'s ${phase.noun} at ${oppSetup.zone}`,
-      detail: `${oppSetup.label} on attack: ${setupUsePhrase(oppSetup.abilities)} ${oppSetup.frequencyPct}% of rounds, around ${formatRoundClock(oppSetup.medianTimestampSec)} (${oppSetup.winRatePct}% opp WR). Hold counter-utility for that window.`,
+      detail: `${oppSetup.label} on attack: ${setupUsePhrase(oppSetup.abilities)} ${oppSetup.frequencyPct}% of rounds, ${clockPhrase("around", oppSetup.medianTimestampSec)} (${oppSetup.winRatePct}% opp WR). Hold counter-utility for that window.`,
       evidence: `${oppSetup.roundCount}/${oppAtk.matchedRounds} atk rds`,
-      timing: `T+${oppSetup.medianTimestampSec}s (${formatRoundClock(oppSetup.medianTimestampSec)})`,
+      timing: `T+${oppSetup.medianTimestampSec}s (${describeClock(oppSetup.medianTimestampSec)})`,
       targetSeriesId: oppSeriesId,
       targetSetupId: oppSetup.id,
       targetZone: oppSetup.zone,
@@ -324,8 +327,8 @@ function buildDefenseCalls(
         title: `Expect rifles from ${oppTeam}`,
         detail: `${
           opBuyRounds === 0
-            ? `No attack Operator from ${oppTeam} in ${atkRounds} rounds`
-            : `${oppTeam} held an attack Operator in ${opBuyRounds} of ${atkRounds} rounds`
+            ? `No attack Operator from ${oppTeam} in ${countNoun(atkRounds, "round")}`
+            : `${oppTeam} held an attack Operator in ${opBuyRounds} of ${countNoun(atkRounds, "round")}`
         }: prioritize anti-rifle crossfires and trade setups over Operator jump-peeks.`,
         evidence,
       });
@@ -378,7 +381,7 @@ export function buildMatchPrepPlan(
     warnings.push(`${ourTeam} defense slice is small (${ourDef.matchedRounds} rds). Self-scout notes are directional.`);
   }
   if (oppDef.operatorProfile.totalDuels < REPORT_THRESHOLDS.lowDuels) {
-    warnings.push(`${oppTeam} defense has only ${oppDef.operatorProfile.totalDuels} Op duels.`);
+    warnings.push(`${oppTeam} defense has only ${countNoun(oppDef.operatorProfile.totalDuels, "Op duel")}.`);
   }
 
   const attackCalls = buildAttackCalls(

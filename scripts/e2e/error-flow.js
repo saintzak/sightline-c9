@@ -114,6 +114,63 @@ async (page) => {
       `${width}: Shift does not say that it compares other stages`
     );
     await shot(`shift-withheld-${width}`);
+
+    // A slice without published numbers is named in the menu, and a link to one shows no zeros.
+    await open({ p: "grid:cloud9:haven", side: "defense", eco: "pistol", tab: "operator" });
+    const pistol = page.locator('#economy-select option[value="pistol"]');
+    check(
+      (await pistol.isDisabled()) && /not published/.test((await pistol.textContent()) || ""),
+      `${width}: the menu offers Pistol as if it had numbers`
+    );
+    check(
+      !(await page.locator('#economy-select option[value="full_buy"]').isDisabled()),
+      `${width}: Full Buy cannot be picked`
+    );
+    check((await page.getByTestId("slice-not-published").count()) === 1, `${width}: a withheld slice has no banner`);
+    const withheldText = await mainText();
+    check(!/\b0 of 0|\b0 duels|0% \(0\/0\)/.test(withheldText), `${width}: a withheld slice shows zeros`);
+    for (const id of ["utility", "operator"]) {
+      const badge = (await page.locator(`#analysis-tab-${id}`).textContent()) || "";
+      check(!/0/.test(badge), `${width}: the tab of a withheld slice reads "${badge}"`);
+    }
+    await shot(`slice-withheld-${width}`);
+
+    // The same with a smoke on the board, which survives a change of side.
+    await open({ p: "grid:cloud9:haven", side: "defense", eco: "pistol", tab: "counter", pins: "s:0.500,0.500,10" });
+    check(
+      !/Op Corridors Smoked|\b0 duels|No Operator anchors/.test(await mainText()) && /Placed pins \(1\)/.test(await mainText()),
+      `${width}: a smoke on a withheld slice gets a score of zero`
+    );
+    await page.getByRole("button", { name: /Coach Briefing/ }).click();
+    check(
+      !/\b0 of \d+ rounds/.test((await page.getByRole("dialog").textContent()) || ""),
+      `${width}: the report of a withheld slice names zero rounds`
+    );
+    await page.getByRole("button", { name: "Close briefing dialog" }).click();
+
+    // A stage withheld on this side cannot be picked.
+    await open({ p: FLYQUEST, side: "defense" });
+    check(
+      await page.locator(`#period-select option[value="${withheld}"]`).isDisabled(),
+      `${width}: the menu offers a withheld stage`
+    );
+
+    // Peeks just after the timer still leave a time for the smoke: card, report and slider agree.
+    await open({ p: "grid:nrg:corrode", side: "attack" });
+    await page.getByTestId("kpi-auto-counter").click();
+    await page.getByTestId("smoke-window-bar").waitFor();
+    check(
+      (await page.getByTestId("post-plant-note").count()) === 0 && (await page.locator("#smoke-deploy-slider").count()) === 1,
+      `${width}: a smoke at 0:03 has no timing card`
+    );
+
+    // Peeks after the round timer have no clock time.
+    await open({ p: "grid:cloud9:lotus", side: "attack" });
+    await page.getByTestId("kpi-auto-counter").click();
+    await page.getByTestId("post-plant-note").waitFor();
+    check(/smoke near [^,]+, post-plant/.test(await mainText()), `${width}: the post-plant smoke still shows a clock`);
+    check((await overflow()) <= 0, `${width}: overflow with the post-plant note`);
+    await shot(`post-plant-${width}`);
   }
   await page.setViewportSize({ width: 1440, height: 900 });
 
@@ -151,6 +208,99 @@ async (page) => {
   check(!/Op Corridors Smoked(?:Clear)?0%/.test(await mainText()), "Auto-Counter still offers 0%");
   await shot("position-fallback-1440");
 
+  // A slow team: nothing done on the old board may follow the coach to the new one. Raw coordinates,
+  // because a locator click waits for the board to be usable and would act on the new team.
+  await page.unrouteAll();
+  const slowLoad = async () => {
+    await page.route("**/api/series/**", async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+      await route.continue().catch(() => {});
+    });
+    await page.locator("#series-select").selectOption(FLYQUEST);
+  };
+  const centerOf = async (locator) => {
+    const box = await locator.boundingBox();
+    return [box.x + box.width / 2, box.y + box.height / 2];
+  };
+  const lateActions = {
+    "Auto-Counter": () => page.getByTestId("kpi-auto-counter"),
+    "2-Smoke Plan": () => page.getByRole("button", { name: "2-Smoke Plan" }),
+    "a smoke placed by hand": () => page.getByTestId("tactical-canvas-wrap"),
+  };
+  for (const [name, target] of Object.entries(lateActions)) {
+    await open({ p: "grid:cloud9:haven", side: "defense", tab: "counter" });
+    await page.getByRole("button", { name: "Smoke", exact: true }).click();
+    const [x, y] = await centerOf(target());
+    await slowLoad();
+    await page.mouse.click(x, y);
+    await loaded(FLYQUEST);
+    await page.waitForTimeout(200);
+    check(!page.url().includes("pins="), `${name}, pressed during a load, puts a pin on the next team: ${page.url()}`);
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+  }
+  await open({ p: "grid:cloud9:haven", side: "defense", tab: "operator" });
+  const [cardX, cardY] = await centerOf(page.getByTestId("anchor-card").first());
+  await slowLoad();
+  await page.mouse.click(cardX, cardY);
+  await loaded(FLYQUEST);
+  check(
+    (await page.locator('[data-testid="anchor-card"][aria-pressed="true"]').count()) === 0,
+    "a position selected during a load is selected on the next team"
+  );
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+
+  // The link and the report are about the team that was picked, not the one still on the board.
+  await open({ p: "grid:cloud9:haven", side: "defense", pins: "s:0.500,0.500,10" });
+  await slowLoad();
+  await page.waitForFunction(() => document.querySelector("main")?.getAttribute("aria-busy") === "true");
+  const linkedTeam = await page.evaluate(() => new URLSearchParams(location.search).get("p"));
+  check(linkedTeam === FLYQUEST, `during a load the link names ${linkedTeam}`);
+  await page.getByRole("button", { name: /Coach Briefing/ }).click();
+  const earlyReport = (await page.getByRole("dialog").textContent()) || "";
+  check(!/Cloud9 on Haven/.test(earlyReport), "a report opened during a load is about the old team");
+  check(
+    await page.getByRole("button", { name: "Copy Markdown" }).isDisabled(),
+    "a report can be copied before its team has loaded"
+  );
+  await loaded(FLYQUEST);
+  await page.getByRole("dialog").getByText("Scouting report: FlyQuest Red on Haven").waitFor();
+  check(
+    await page.getByRole("button", { name: "Copy Markdown" }).isEnabled(),
+    "a loaded report cannot be copied"
+  );
+  await page.keyboard.press("Escape");
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+
+  // Closing the report during a load gives the focus to a control that can take it.
+  await open({ p: G2, us: "grid:cloud9:haven", vs: G2 });
+  await page.route("**/api/series/**", async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    await route.continue().catch(() => {});
+  });
+  // By keyboard: not every browser focuses a button on a mouse click.
+  await page.getByTestId("back-to-plan-btn").focus();
+  await page.keyboard.press("Enter");
+  await page.locator("#matchprep-opponent").selectOption("grid:sentinels:haven");
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(100);
+  const focused = await page.evaluate(() => document.activeElement?.tagName);
+  check(focused === "BUTTON", `closing the report during a load leaves the focus on ${focused}`);
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+
+  // The network drops: say so in plain words, keep the board, and keep it usable.
+  await open({ p: "grid:cloud9:haven", side: "defense" });
+  await page.route("**/api/series/**", (route) => route.abort());
+  await page.locator("#series-select").selectOption(FLYQUEST);
+  await page.locator("header").getByRole("alert").waitFor();
+  check(
+    (await headerAlert()) === "Could not load this team. Check your connection.",
+    `a dropped network reads "${await headerAlert()}"`
+  );
+  await page.getByTestId("kpi-auto-counter").click();
+  await page.waitForFunction(() => location.search.includes("pins="));
+  await page.unrouteAll();
+  await open({ p: "grid:sentinels:bind", side: "defense" });
+
   // The same block inside the report.
   await blockClipboard();
   await page.getByRole("button", { name: /Coach Briefing/ }).click();
@@ -160,6 +310,33 @@ async (page) => {
     /Copy was blocked/.test((await page.getByRole("dialog").textContent()) || ""),
     "a blocked report copy is silent"
   );
+
+  // A load that never ends fails after 30 s and gives the board back.
+  await page.clock.install();
+  await open({ p: "grid:cloud9:haven", side: "defense", pins: "s:0.500,0.500,10" });
+  await page.route("**/api/series/**", () => {});
+  await page.locator("#series-select").selectOption(FLYQUEST);
+  await page.waitForFunction(() => document.querySelector("main")?.getAttribute("aria-busy") === "true");
+  await page.clock.fastForward(31_000);
+  await page.locator("header").getByRole("alert").waitFor();
+  check(
+    /Placed pins \(1\)/.test(await mainText()) && !(await page.locator("main").evaluate((el) => el.inert)),
+    "a load that never ends keeps the board blocked"
+  );
+  // The address follows the board one render later.
+  const namesOldTeam = () => new URLSearchParams(location.search).get("p") === "grid:cloud9:haven";
+  await page.waitForFunction(namesOldTeam, null, { timeout: 3000 }).catch(() => {});
+  check(await page.evaluate(namesOldTeam), "after a failed load the link does not name the team on the board");
+
+  // The same for the other team of a plan, which can then be asked for again.
+  await page.getByRole("button", { name: /Coach Briefing/ }).click();
+  await page.getByTestId("tab-match-prep").click();
+  await page.getByText("Loading opponent telemetry...").waitFor();
+  await page.clock.fastForward(31_000);
+  const retry = page.getByRole("button", { name: "Try again" });
+  await retry.waitFor({ timeout: 5000 }).catch(() => {});
+  check((await retry.count()) === 1, "a plan whose opponent never loads waits for ever");
+  await page.unrouteAll({ behavior: "ignoreErrors" });
 
   if (failures.length > 0) throw new Error(`error flow FAILED:\n- ${failures.join("\n- ")}`);
   return "error flow PASS (1440, 390)";

@@ -129,6 +129,27 @@ export type LoadedSeries = { entry: SeriesCatalogEntry; blueprint: TacticalMapBl
   | { kind: "snapshot"; profile: AggregateProfile }
 );
 
+/** The committed numbers for one slice, or null when they are withheld. A stage exists for all economies only. */
+export function findSnapshot(
+  profile: AggregateProfile,
+  side: Side | "all",
+  economy: EconomyTier | "all",
+  event = "all"
+): AggregateSnapshot | null {
+  if (event === "all") return profile.snapshots[snapshotKey(side, economy)] ?? null;
+  return economy === "all" ? profile.snapshots[snapshotKey(side, "all", event)] ?? null : null;
+}
+
+/** False when the public build has no numbers for this slice. Full telemetry can always be sliced. */
+export function isSlicePublished(
+  loaded: LoadedSeries,
+  side: Side | "all",
+  economy: EconomyTier | "all",
+  event = "all"
+): boolean {
+  return loaded.kind !== "snapshot" || findSnapshot(loaded.profile, side, economy, event) !== null;
+}
+
 /** Stages a request may filter by. Snapshots list only the stages that are large enough to name. */
 export function listEventNames(loaded: LoadedSeries): string[] {
   if (loaded.kind === "snapshot") return (loaded.profile.events ?? []).map((e) => e.name);

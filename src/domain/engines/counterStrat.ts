@@ -19,6 +19,7 @@ import {
   raySegmentIntersection,
 } from "@/domain/engines/sightlineRaycast";
 import { casterPinnedAbilitiesIn } from "@/domain/abilityLanding";
+import { countNoun } from "@/domain/countNoun";
 import { describeOperatorEconomy, summarizeOperatorEconomy } from "@/domain/engines/operatorProfiler";
 import { describeStageCount, setupUsePhrase } from "@/domain/engines/setupCluster";
 
@@ -401,9 +402,9 @@ export function simulateCounterStrats(
       : "";
   const peekBasis =
     topAnchor && Number.isFinite(topAnchor.p25PeekSec)
-      ? `early p25 Op peek at T+${topAnchor.p25PeekSec}s (clock ${formatRoundClock(topAnchor.p25PeekSec!)})`
+      ? `early p25 Op peek at ${elapsedWithClock(topAnchor.p25PeekSec!)}`
       : topImpact && topImpact.medianPeekSec !== null
-        ? `median Op peek at T+${topImpact.medianPeekSec}s (clock ${formatRoundClock(topImpact.medianPeekSec)})`
+        ? `median Op peek at ${elapsedWithClock(topImpact.medianPeekSec)}`
         : "peek timing unavailable";
   const rayNote =
     topImpact && topImpact.duelRaysTotal > 0
@@ -414,11 +415,11 @@ export function simulateCounterStrats(
     topImpact.smokeOccludedPct > 0 &&
     topImpact.smokeWindowFraction !== null &&
     topImpact.windowDeploySec !== null
-      ? ` A smoke at T+${topImpact.windowDeploySec}s (clock ${formatRoundClock(topImpact.windowDeploySec)}) is up for ~${Math.round(topImpact.smokeWindowFraction * 100)}% of these duels (${SMOKE_DURATION_SEC}s window).`
+      ? ` A smoke at ${elapsedWithClock(topImpact.windowDeploySec)} is up for ~${Math.round(topImpact.smokeWindowFraction * 100)}% of these duels (${SMOKE_DURATION_SEC}s window).`
       : "";
   const deployNote =
     topImpact && topImpact.recommendedDeploySec !== null
-      ? ` Deploy counter-utility by T+${topImpact.recommendedDeploySec}s (clock ${formatRoundClock(topImpact.recommendedDeploySec)}) before ${peekBasis}.${windowNote}`
+      ? ` Deploy counter-utility by ${elapsedWithClock(topImpact.recommendedDeploySec)} before ${peekBasis}.${windowNote}`
       : "";
   const tacticalVerdict =
     topImpact && topImpact.combinedMitigationPct >= 25
@@ -450,6 +451,28 @@ export function formatRoundClock(elapsedSec: number): string {
   return `${mins}:${secs.toString().padStart(2, "0")}`;
 }
 
+/**
+ * The clock of something that happens in a round. The timer ends at 100 s and the round goes on only
+ * when the spike is down, so a peek or a smoke from then on has no clock to read.
+ */
+export function describeClock(elapsedSec: number): string {
+  return isAfterTimer(elapsedSec) ? "post-plant" : formatRoundClock(elapsedSec);
+}
+
+/** "before 1:11", or "in post-plant" when the timer is over by then. */
+export function clockPhrase(preposition: "before" | "around", elapsedSec: number): string {
+  return isAfterTimer(elapsedSec) ? "in post-plant" : `${preposition} ${formatRoundClock(elapsedSec)}`;
+}
+
+export function isAfterTimer(elapsedSec: number): boolean {
+  return Math.round(elapsedSec) >= 100;
+}
+
+function elapsedWithClock(elapsedSec: number): string {
+  const clock = isAfterTimer(elapsedSec) ? "post-plant" : `clock ${formatRoundClock(elapsedSec)}`;
+  return `T+${elapsedSec}s (${clock})`;
+}
+
 /** Below these sizes the report warns that rates are directional only. */
 export const REPORT_THRESHOLDS = {
   smallSampleRounds: 20,
@@ -476,7 +499,9 @@ export function describeScope(filter: ScoutFilter, analysis: ScoutAnalysisResult
     if (filter.phase !== "all") parts.push(`${filter.phase} round`);
     else if (filter.maxClockSec < 100) parts.push(`first ${filter.maxClockSec}s`);
   }
-  parts.push(`${analysis.matchedRounds} of ${analysis.totalRounds} rounds`);
+  parts.push(
+    analysis.suppressed ? "not published" : `${analysis.matchedRounds} of ${countNoun(analysis.totalRounds, "round")}`
+  );
   return parts.join(" · ");
 }
 
@@ -538,7 +563,7 @@ export function opponentAnchorAdvice(
   winPct: number,
   targetSec: number | null
 ): string {
-  const beforeClause = targetSec !== null ? ` before ${formatRoundClock(targetSec)}` : "";
+  const beforeClause = targetSec !== null ? ` ${clockPhrase("before", targetSec)}` : "";
   const stance = holdStance(winPct);
   if (duelCount < 5) {
     if (stance === "challenge") {
@@ -597,23 +622,23 @@ export function generateCoachBriefing(
     warnings.push("This slice is not published in the aggregate build because it, or one it would reveal, has too few rounds. Widen the economy or stage filter.");
   } else if (matchedRounds < REPORT_THRESHOLDS.smallSampleRounds) {
     warnings.push(
-      `Small sample: ${matchedRounds} rounds in this slice. Treat every rate as directional, not as a tendency.`
+      `Small sample: ${countNoun(matchedRounds, "round")} in this slice. Treat every rate as directional, not as a tendency.`
     );
   }
   if (duels === 0 && !analysis.suppressed) {
     warnings.push("No Operator duels recorded in this slice, so the sniper section has nothing to report.");
   } else if (duels > 0 && duels < REPORT_THRESHOLDS.lowDuels) {
-    warnings.push(`Only ${duels} Operator duels in this slice. Sniper rates are low confidence.`);
+    warnings.push(`Only ${countNoun(duels, "Operator duel")} in this slice. Sniper rates are low confidence.`);
   }
 
   const headline = `Scouting report: ${seriesMeta.teamName} on ${mapName}`;
   const summary = analysis.suppressed
-    ? `This slice is not published (${scope}).`
+    ? `No numbers for this slice: ${scope}.`
     : matchedRounds === 0
       ? `No rounds match this slice (${scope}).`
       : isSelfScout
-        ? `Self-scout view: ${seriesMeta.teamName} won ${pct(matchedWinRatePct)} of ${matchedRounds} rounds in this slice (showing what opponents can read). Events: ${events}.`
-        : `${seriesMeta.teamName} won ${pct(matchedWinRatePct)} of ${matchedRounds} rounds in this slice. Events: ${events}.`;
+        ? `Self-scout view: ${seriesMeta.teamName} won ${pct(matchedWinRatePct)} of ${countNoun(matchedRounds, "round")} in this slice (showing what opponents can read). Events: ${events}.`
+        : `${seriesMeta.teamName} won ${pct(matchedWinRatePct)} of ${countNoun(matchedRounds, "round")} in this slice. Events: ${events}.`;
 
   // Priority-ordered deterministic key takeaways (max 3), each sample-gated and citing sample sizes.
   const keyTakeaways: string[] = [];
@@ -626,15 +651,15 @@ export function generateCoachBriefing(
           ? Math.max(2, Math.round(peekRef) - 3)
           : null;
       const kills = anchorKills(primaryAnchor);
-      const duelDetail = `won ${kills} of ${primaryAnchor.duelCount} Op duels there (${primaryAnchor.duelCount} of ${duels} Op duels)`;
+      const duelDetail = `won ${kills} of ${countNoun(primaryAnchor.duelCount, "Op duel")} there (${primaryAnchor.duelCount} of ${countNoun(duels, "Op duel")})`;
       const timingPhrase =
         primaryAnchor.medianPeekSec !== null
-          ? ` around ${formatRoundClock(primaryAnchor.medianPeekSec)}`
+          ? ` ${clockPhrase("around", primaryAnchor.medianPeekSec)}`
           : "";
       keyTakeaways.push(
         isSelfScout
           ? `Opponents can expect ${primaryAnchor.primaryPlayer} at ${primaryAnchor.zone}${timingPhrase}: ${duelDetail}. ${selfScoutAnchorAdvice(primaryAnchor.primaryPlayer, kills, primaryAnchor.duelCount, primaryAnchor.firstKillWinPct)}`
-          : `${opponentAnchorAdvice(primaryAnchor.primaryPlayer, primaryAnchor.zone, kills, primaryAnchor.duelCount, primaryAnchor.firstKillWinPct, targetSec)} (${primaryAnchor.duelCount} of ${duels} Op duels)`
+          : `${opponentAnchorAdvice(primaryAnchor.primaryPlayer, primaryAnchor.zone, kills, primaryAnchor.duelCount, primaryAnchor.firstKillWinPct, targetSec)} (${primaryAnchor.duelCount} of ${countNoun(duels, "Op duel")})`
       );
     }
 
@@ -643,7 +668,7 @@ export function generateCoachBriefing(
       keyTakeaways.push(
         isSelfScout
           ? `Your ${primarySetup.label}: ${setupUsePhrase(primarySetup.abilities)} ${pct(primarySetup.frequencyPct)} of rounds (${primarySetup.roundCount}/${matchedRounds} rounds, ${pct(primarySetup.winRatePct)} win rate). Easy to anti-strat, add a timing variation.`
-          : `Prep against ${primarySetup.label}: ${setupUsePhrase(primarySetup.abilities)} ${pct(primarySetup.frequencyPct)} of rounds (${primarySetup.roundCount}/${matchedRounds} rounds, ${pct(primarySetup.winRatePct)} win rate) around ${formatRoundClock(primarySetup.medianTimestampSec)}.`
+          : `Prep against ${primarySetup.label}: ${setupUsePhrase(primarySetup.abilities)} ${pct(primarySetup.frequencyPct)} of rounds (${primarySetup.roundCount}/${matchedRounds} rounds, ${pct(primarySetup.winRatePct)} win rate) ${clockPhrase("around", primarySetup.medianTimestampSec)}.`
       );
     }
 
@@ -676,7 +701,7 @@ export function generateCoachBriefing(
     keyTakeaways.push(
       analysis.suppressed
         ? "No calls for this slice: its numbers are not published. Widen economy or period filters."
-        : `Insufficient sample (${matchedRounds} rounds, ${duels} duels): widen economy or period filters before making match calls.`
+        : `Insufficient sample (${countNoun(matchedRounds, "round")}, ${countNoun(duels, "duel")}): widen economy or period filters before making match calls.`
     );
   }
 
@@ -684,7 +709,7 @@ export function generateCoachBriefing(
   const topHotspot = heatmap.hotspots[0];
   if (topHotspot) {
     utilityBullets.push(
-      `Most utility activity around ${topHotspot.nearestCallout} (remote and placed abilities counted at cast position): ${topHotspot.eventCount} of ${heatmap.sampleCount} casts across ${matchedRounds} rounds.`
+      `Most utility activity around ${topHotspot.nearestCallout} (remote and placed abilities counted at cast position): ${topHotspot.eventCount} of ${countNoun(heatmap.sampleCount, "cast")} across ${countNoun(matchedRounds, "round")}.`
     );
   }
   for (const setup of signatureSetups.slice(0, 3)) {
@@ -692,7 +717,7 @@ export function generateCoachBriefing(
     const pinned = source !== "simulated" && source !== "imported" ? casterPinnedAbilitiesIn(setup.abilities) : [];
     const castNote = pinned.length > 0 ? ` [cast position: ${pinned.join(", ")}]` : "";
     utilityBullets.push(
-      `${setup.label}${lowN}: ${setupUsePhrase(setup.abilities)} ${pct(setup.frequencyPct)} of rounds (${setup.roundCount}/${matchedRounds} rounds), median clock ${formatRoundClock(setup.medianTimestampSec)} (T+${setup.medianTimestampSec}s), ${setup.abilities.join(", ")}${castNote}. ${seriesMeta.teamName} won ${pct(setup.winRatePct)} of those ${setup.roundCount} rounds.`
+      `${setup.label}${lowN}: ${setupUsePhrase(setup.abilities)} ${pct(setup.frequencyPct)} of rounds (${setup.roundCount}/${matchedRounds} rounds), median clock ${describeClock(setup.medianTimestampSec)} (T+${setup.medianTimestampSec}s), ${setup.abilities.join(", ")}${castNote}. ${seriesMeta.teamName} won ${pct(setup.winRatePct)} of those ${setup.roundCount} rounds.`
     );
   }
   if (stageShift?.status === "compared" && stageShift.persistentSetups.length > 0) {
@@ -702,22 +727,28 @@ export function generateCoachBriefing(
     );
   }
   if (utilityBullets.length === 0) {
-    utilityBullets.push("No utility setup repeats across enough rounds in this slice.");
+    utilityBullets.push(
+      analysis.suppressed
+        ? "Utility setups are not published for this slice."
+        : "No utility setup repeats across enough rounds in this slice."
+    );
   }
 
   const operatorBullets: string[] = [];
-  if (duels === 0) {
+  if (analysis.suppressed) {
+    operatorBullets.push("Operator rounds and duels are not published for this slice.");
+  } else if (duels === 0) {
     operatorBullets.push(
-      `No Operator duels recorded. Operator in hand in ${operatorProfile.opBuyRounds} of ${operatorProfile.totalRounds} rounds.`
+      `No Operator duels recorded. Operator in hand in ${operatorProfile.opBuyRounds} of ${countNoun(operatorProfile.totalRounds, "round")}.`
     );
   } else {
     operatorBullets.push(
-      `Operator in hand in ${pct(operatorProfile.opBuyRatePct)} of rounds (${operatorProfile.opBuyRounds}/${operatorProfile.totalRounds} rounds). Op duel win rate ${pct(operatorProfile.overallFirstKillPct)} over ${duels} duels.`
+      `Operator in hand in ${pct(operatorProfile.opBuyRatePct)} of rounds (${operatorProfile.opBuyRounds}/${operatorProfile.totalRounds} rounds). Op duel win rate ${pct(operatorProfile.overallFirstKillPct)} over ${countNoun(duels, "duel")}.`
     );
     const economyText = describeOperatorEconomy(operatorProfile.economyCurve);
     if (economyText) operatorBullets.push(`Op-in-hand rate ${economyText}.`);
     operatorBullets.push(
-      `After first contact the sniper repositions in ${pct(operatorProfile.repositionRatePct)} of ${duels} duels.`
+      `After first contact the sniper repositions in ${pct(operatorProfile.repositionRatePct)} of ${countNoun(duels, "duel")}.`
     );
     if (duels >= REPORT_THRESHOLDS.lowDuels) {
       operatorBullets.push(
@@ -727,10 +758,10 @@ export function generateCoachBriefing(
     for (const anchor of operatorProfile.anchors.slice(0, 3)) {
       const peekText =
         anchor.medianPeekSec !== null
-          ? `, median peek ${formatRoundClock(anchor.medianPeekSec)} (T+${anchor.medianPeekSec}s)`
+          ? `, median peek ${describeClock(anchor.medianPeekSec)} (T+${anchor.medianPeekSec}s)`
           : "";
       operatorBullets.push(
-        `Anchor ${anchor.zone} (${anchor.primaryPlayer} on ${anchor.agents.join("/")}): ${anchor.duelCount} duels, Op duel win ${pct(anchor.firstKillWinPct)} of ${anchor.duelCount} duels${peekText}.`
+        `Anchor ${anchor.zone} (${anchor.primaryPlayer} on ${anchor.agents.join("/")}): ${countNoun(anchor.duelCount, "duel")}, Op duel win ${pct(anchor.firstKillWinPct)} of ${countNoun(anchor.duelCount, "duel")}${peekText}.`
       );
     }
   }
@@ -741,14 +772,14 @@ export function generateCoachBriefing(
     counterBullets.push(counterSim.tacticalVerdict);
     const mappedLineSummary =
       counterSim.duelRaysEvaluatedTotal > 0
-        ? ` Mapped duel lines cut: ${counterSim.duelRaysHitTotal} of ${counterSim.duelRaysEvaluatedTotal} duels (30-deg sectors, n>=3).`
+        ? ` Mapped duel lines cut: ${counterSim.duelRaysHitTotal} of ${countNoun(counterSim.duelRaysEvaluatedTotal, "duel")} (30-deg sectors, n>=3).`
         : " No 30-deg duel sectors meet the n>=3 threshold in this slice; corridor coverage only.";
     const deploySummary =
       counterSim.recommendedDeployWindowSec !== null
-        ? ` Earliest deploy target: ${formatRoundClock(counterSim.recommendedDeployWindowSec)} (T+${counterSim.recommendedDeployWindowSec}s, ${counterSim.smokeDurationSec}s smoke window).`
+        ? ` Earliest deploy target: ${describeClock(counterSim.recommendedDeployWindowSec)} (T+${counterSim.recommendedDeployWindowSec}s, ${counterSim.smokeDurationSec}s smoke window).`
         : "";
     counterBullets.push(
-      `Op corridors smoked: ${pct(counterSim.totalCorridorOccludedPct)} (smoke only, weighted by ${simDuels} duels).${mappedLineSummary}${deploySummary}`
+      `Op corridors smoked: ${pct(counterSim.totalCorridorOccludedPct)} (smoke only, weighted by ${countNoun(simDuels, "duel")}).${mappedLineSummary}${deploySummary}`
     );
   } else {
     const topAnchor = selectTakeawayAnchor(operatorProfile.anchors);
@@ -758,9 +789,9 @@ export function generateCoachBriefing(
         typeof peekRef === "number" && Number.isFinite(peekRef)
           ? Math.max(2, Math.round(peekRef) - 3)
           : null;
-      const clockPhrase =
+      const deadline =
         targetSec !== null
-          ? ` before clock ${formatRoundClock(targetSec)} (T+${targetSec}s)`
+          ? ` ${isAfterTimer(targetSec) ? "in post-plant" : `before clock ${formatRoundClock(targetSec)}`} (T+${targetSec}s)`
           : "";
       const kills = anchorKills(topAnchor);
       const { highest } = summarizeOperatorEconomy(operatorProfile.economyCurve);
@@ -769,8 +800,8 @@ export function generateCoachBriefing(
         : "";
       const selfScoutRisk =
         holdStance(topAnchor.firstKillWinPct) === "challenge"
-          ? `Expect opponents to challenge ${topAnchor.zone}: ${topAnchor.primaryPlayer} won ${kills} of ${topAnchor.duelCount} Op duels there.`
-          : `Expect opponents to smoke ${topAnchor.zone}${clockPhrase} (${topAnchor.duelCount} duels).`;
+          ? `Expect opponents to challenge ${topAnchor.zone}: ${topAnchor.primaryPlayer} won ${kills} of ${countNoun(topAnchor.duelCount, "Op duel")} there.`
+          : `Expect opponents to smoke ${topAnchor.zone}${deadline} (${countNoun(topAnchor.duelCount, "duel")}).`;
       counterBullets.push(
         `${
           isSelfScout
@@ -790,12 +821,16 @@ export function generateCoachBriefing(
     if (topSetup) {
       counterBullets.push(
         isSelfScout
-          ? `Your ${topSetup.label} repeats around ${formatRoundClock(topSetup.medianTimestampSec)} (${topSetup.roundCount}/${matchedRounds} rounds); vary timing or site assignment to reduce opponent counter-prep.`
-          : `Bait or delay ${topSetup.label} around ${formatRoundClock(topSetup.medianTimestampSec)} before committing site-hit utility (${topSetup.roundCount}/${matchedRounds} rounds).`
+          ? `Your ${topSetup.label} repeats ${clockPhrase("around", topSetup.medianTimestampSec)} (${topSetup.roundCount}/${matchedRounds} rounds); vary timing or site assignment to reduce opponent counter-prep.`
+          : `Bait or delay ${topSetup.label} ${clockPhrase("around", topSetup.medianTimestampSec)} before committing site-hit utility (${topSetup.roundCount}/${matchedRounds} rounds).`
       );
     }
     if (counterBullets.length === 0) {
-      counterBullets.push("Not enough repeated setups or Operator anchors in this slice to recommend a counter.");
+      counterBullets.push(
+        analysis.suppressed
+          ? "No counter for this slice: its numbers are not published."
+          : "Not enough repeated setups or Operator anchors in this slice to recommend a counter."
+      );
     }
   }
 
