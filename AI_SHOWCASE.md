@@ -38,6 +38,12 @@ Would the smoke still work at the next tournament stage? Junie built that test (
 
 With one smoke on defense, across the 31 profiles with enough data, our tool covers 19.1% of the snipers' view and the simple rule covers 19.3%. **Our tool does not beat the simple rule.** The app and the [README](./README.md#does-the-smoke-hold-up-on-the-next-tournament-stage) both say so.
 
+## 4. What I turned down myself
+
+On December 25, I rejected the interface the agents had built. It looked AI-made, cluttered and unscientific. The rework (`211425a`) replaced an unexplained "Threat" score with the sniper's real duel record, such as 8 wins in 15, and gave each color one meaning.
+
+On December 27, after the agents fixed eight bugs, I still did not publish. I asked for one more review and a full test. They found three more bugs, and we fixed those before the release (`ff35e9a`).
+
 ## What I would do again
 
 1. **Have a different AI review passing code.** Tests check what someone thought of. Nobody had thought of this one.
@@ -93,7 +99,7 @@ The commits for Tasks 6, 7 and 8 contain Junie's code as written. Later fixes ar
 | **Junie Lite in WebStorm Air** | Tests for the line-of-sight math and file import, coaching advice, strict import checks, the smoke search and its fix, the stage test, small-screen navigation | Commits `463c39e`, `29b7e4e`, `a6edb6b`, `25ddc72`, `06a332f` |
 | **WebStorm 2026.3** | Shared run configurations, inspection profile, HTTP Client tests | `.idea/`, [`requests/`](./requests/local-analytics-api.http) |
 | **Claude Code and Antigravity** | Match data from GRID, map outlines, the game plan, share links, most of the interface, code review, the fixes after Tasks 6 and 7, demo pipeline | `src/data/grid/`, `src/domain/maps/`, `src/components/`, `scripts/`, commits `19e0b7c`, `52b3046`, `7d48917` |
-| **The contestant** | Ran all eight Junie sessions in WebStorm, captured the screenshots, and approved the plans, releases, demo video and Devpost updates | Sessions: screenshots above |
+| **The contestant** | Ran all eight Junie sessions in WebStorm, captured the screenshots, sent the interface back for a rework, held the last release for a second review, and approved the plans, releases, demo video and Devpost updates | Sessions: screenshots above. Rework: `211425a`. Second review: `ff35e9a` |
 
 <a id="history-rewrite-2026-12-26"></a>
 
